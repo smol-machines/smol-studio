@@ -216,7 +216,9 @@ mod tests {
         };
         #[cfg(windows)]
         let output = std::process::Command::new(
-            PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe"),
+            PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+                .join("System32")
+                .join("cmd.exe"),
         )
         .args(["/d", "/c", "docker --version"])
         .env("PATH", &directory)
