@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
-import platform
 import plistlib
 import shutil
 import subprocess
@@ -14,6 +13,7 @@ import tempfile
 import tomllib
 import zipfile
 from runtime_bundle import archive_guest_rootfs, seal_runtime, validate_disk_templates, validate_matching_runtimes
+from docker_tools import bundle as bundle_docker_tools, target, verify_machine
 
 def runtime_filter(member, destination):
     # Absolute symlinks inside the guest filesystem are interpreted relative to
@@ -36,6 +36,7 @@ parser.add_argument('--cli-checksums', type=Path, required=True)
 parser.add_argument('--runtime-archive', type=Path, required=True)
 parser.add_argument('--checksums', type=Path, required=True)
 parser.add_argument('--output', type=Path, default=app / 'dist')
+parser.add_argument('--tool-cache', type=Path, default=app / 'target' / 'docker-tools-cache')
 args = parser.parse_args()
 def verified_archive(path, checksums):
     path = path.resolve()
@@ -50,8 +51,7 @@ def verified_archive(path, checksums):
 archive, actual = verified_archive(args.runtime_archive, args.checksums)
 cli_archive, cli_digest = verified_archive(args.cli_archive, args.cli_checksums)
 version = tomllib.loads((app / 'Cargo.toml').read_text())['package']['version']
-system = platform.system().lower()
-arch = {'aarch64': 'arm64', 'AMD64': 'x86_64'}.get(platform.machine(), platform.machine())
+system, arch = target()
 if system not in ('linux', 'darwin', 'windows'):
     raise SystemExit('Supported desktop platforms are macOS, Linux and Windows.')
 for distribution in (archive, cli_archive):
@@ -60,7 +60,17 @@ for distribution in (archive, cli_archive):
 if (not archive.name.startswith('smolvm-') or not cli_archive.name.startswith('smol-') or
         archive.name.removeprefix('smolvm-') != cli_archive.name.removeprefix('smol-')):
     raise SystemExit('Smol CLI and engine archives must have matching versions and formats.')
-subprocess.run(['cargo', 'build', '--release', '--locked', '--manifest-path', str(app / 'Cargo.toml')], check=True)
+# Cargo reports the actual artifact, including CARGO_TARGET_DIR / configured targets.
+built = subprocess.run(['cargo', 'build', '--release', '--locked', '--message-format=json',
+                        '--manifest-path', str(app / 'Cargo.toml')],
+                       check=True, stdout=subprocess.PIPE, text=True)
+executables = [Path(item['executable']) for line in built.stdout.splitlines()
+               if (item := json.loads(line)).get('reason') == 'compiler-artifact'
+               and item.get('target', {}).get('name') == 'smol-studio'
+               and item.get('executable')]
+if len(executables) != 1:
+    raise SystemExit('Cargo must report exactly one Studio executable.')
+verify_machine(executables[0], system, arch)
 args.output.mkdir(parents=True, exist_ok=True)
 name = f'smol-studio-{version}-{system}-{arch}'
 with tempfile.TemporaryDirectory() as temporary:
@@ -100,12 +110,13 @@ with tempfile.TemporaryDirectory() as temporary:
     else:
         binaries = root
     studio = 'smol-studio.exe' if system == 'windows' else 'smol-studio'
-    shutil.copy2(app / 'target' / 'release' / studio, binaries / studio)
+    shutil.copy2(executables[0], binaries / studio)
     resources = contents / 'Resources' if system == 'darwin' else binaries
     (resources / 'licenses').mkdir(parents=True, exist_ok=True)
     shutil.copy2(app / 'assets/Inter-LICENSE.txt', resources / 'licenses/Inter.txt')
     shutil.copytree(cli, resources / 'runtime', symlinks=True)
     shutil.copytree(engine, resources / 'engine', symlinks=True)
+    docker_tools = bundle_docker_tools(resources / 'docker', args.tool_cache, system, arch)
     if system == 'darwin':
         # Guest-only symlinks are invalid host links under strict macOS signing.
         # The engine discovers these archives and extracts them into its cache.
@@ -118,7 +129,8 @@ with tempfile.TemporaryDirectory() as temporary:
     (root / 'build.json').write_text(json.dumps({
         'studioVersion': version, 'cliArchive': cli_archive.name, 'cliSha256': cli_digest,
         'runtimeArchive': archive.name, 'runtimeSha256': actual,
-        'platform': system, 'architecture': arch}, indent=2))
+        'platform': system, 'architecture': arch,
+        'dockerTools': {item['name']: item['version'] for item in docker_tools['artifacts']}}, indent=2))
     if system == 'linux':
         shutil.copy2(app / 'packaging' / 'smol-studio.svg', root)
         (root / 'smol-studio.desktop').write_text('[Desktop Entry]\nType=Application\nName=Smol Studio\nExec=smol-studio\nIcon=smol-studio\nTerminal=false\nCategories=Development;System;\n')

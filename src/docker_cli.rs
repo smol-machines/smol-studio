@@ -38,6 +38,12 @@ fn fallback_directories() -> Vec<PathBuf> {
 }
 
 pub(crate) fn executable() -> PathBuf {
+    if let Some(directory) = bundled_directory() {
+        let cli = directory.join("bin").join(name());
+        if cli.is_file() {
+            return cli;
+        }
+    }
     let found = crate::runtime::find_tool(name());
     if found.is_file() {
         return found;
@@ -47,6 +53,20 @@ pub(crate) fn executable() -> PathBuf {
         .map(|directory| directory.join(name()))
         .find(|path| path.is_file())
         .unwrap_or(found)
+}
+
+fn bundle_beside(studio: &Path) -> Option<PathBuf> {
+    let binaries = studio.parent()?;
+    let resources = if cfg!(target_os = "macos") && binaries.file_name()? == "MacOS" {
+        binaries.parent()?.join("Resources")
+    } else {
+        binaries.to_path_buf()
+    };
+    Some(resources.join("docker"))
+}
+
+pub(crate) fn bundled_directory() -> Option<PathBuf> {
+    bundle_beside(&env::current_exe().ok()?).filter(|path| path.is_dir())
 }
 
 fn path_for(cli: &Path, inherited: Option<&OsStr>, fallbacks: Vec<PathBuf>) -> Option<OsString> {
@@ -112,6 +132,25 @@ pub(crate) fn command() -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_tools_follow_the_native_package_layout() {
+        let root = tempfile::tempdir().unwrap();
+        let flat = root.path().join("smol-studio");
+        assert_eq!(bundle_beside(&flat), Some(root.path().join("docker")));
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            bundle_beside(
+                &root
+                    .path()
+                    .join("Smol Studio.app/Contents/MacOS/smol-studio")
+            ),
+            Some(
+                root.path()
+                    .join("Smol Studio.app/Contents/Resources/docker")
+            )
+        );
+    }
 
     #[test]
     fn inherited_precedence_is_preserved_and_fallbacks_are_unique() {

@@ -25,12 +25,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev dbus-daemon
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev libsecret-1-0 dbus-daemon
       - run: cargo fmt --all -- --check
       - name: Runtime bundle permissions
         run: python -m unittest discover -s packaging -p "test_*.py"
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Verify bundled Docker tools
+        env:
+          SMOL_STUDIO_DOCKER_TOOLS: ${{ runner.temp }}/studio-docker-tools
+        run: |
+          python packaging/docker_tools.py --output "${{ runner.temp }}/studio-docker-tools" --cache "${{ runner.temp }}/studio-docker-downloads"
+          cargo test --locked --lib docker_tools::tests::real_bundled_plugins_work_without_an_existing_docker_installation -- --ignored
       - run: cargo build --locked
       - uses: actions/upload-artifact@v4
         with:

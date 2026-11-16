@@ -94,7 +94,7 @@ impl DockerView {
                     }
                 }
                 Some(state) if state != State::Ready && ui.add_enabled(self.pending.is_none(), design::primary(ui,
-                        if state == State::MissingContext { "Set up Docker…" } else { "Restore connection…" },
+                        if matches!(state, State::MissingContext | State::MissingTools) { "Set up Docker…" } else { "Restore connection…" },
                     )).clicked() => {
                     self.connection_open = false;
                     self.confirm = Some(Action::Configure);
@@ -211,6 +211,8 @@ impl DockerView {
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             setup_item(ui, "Docker & Compose", "Select smol as your default Docker context. Docker commands in your terminal will use Smol.");
+                            ui.separator();
+                            setup_item(ui, "Included tools", "Install Compose and Buildx, and update copies previously installed by Studio. Existing tools you installed yourself are preserved.");
                             ui.separator();
                             setup_item(ui, "Buildx", "Register Smol’s build service and configure its builder.");
                             ui.separator();

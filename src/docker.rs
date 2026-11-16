@@ -403,6 +403,7 @@ fn execute_with_progress(
     }
     let mut command;
     if matches!(action, Action::Configure) {
+        crate::docker_tools::install()?;
         command = Command::new(crate::runtime::find_tool(if cfg!(windows) {
             "smolvm.exe"
         } else {
@@ -413,6 +414,9 @@ fn execute_with_progress(
             command.arg("--state-dir").arg(path);
         }
         command.arg("engine");
+        if let Some(path) = crate::docker_cli::helper_path(&crate::docker_cli::executable()) {
+            command.env("PATH", path);
+        }
     } else {
         command = crate::docker_cli::command();
         command.args(docker_args(action)?);

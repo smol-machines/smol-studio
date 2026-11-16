@@ -8,6 +8,7 @@ pub enum State {
     Ready,
     MissingCli,
     MissingContext,
+    MissingTools,
     Unavailable,
     WrongEngine,
 }
@@ -26,6 +27,7 @@ impl Connection {
             State::Ready => "Connected to Smol",
             State::MissingCli => "Docker CLI is missing",
             State::MissingContext => "Connect your Docker tools",
+            State::MissingTools => "Finish setting up Docker tools",
             State::Unavailable => "Smol could not be reached",
             State::WrongEngine => "The smol context points to another engine",
         }
@@ -37,6 +39,7 @@ impl Connection {
             State::MissingContext => {
                 "Set up Smol once to use Docker, Compose and Buildx with your machines."
             }
+            State::MissingTools => "Set up the Compose and Buildx tools included with Studio.",
             State::Unavailable => {
                 "Check the connection again, or restore Smol’s Docker setup if the socket is no longer registered."
             }
@@ -131,7 +134,14 @@ fn check_with(cli: &Path, shutdown: &AtomicBool) -> Connection {
             256 * 1024,
             shutdown,
         )?;
-        server(&mut report, &bytes)
+        server(&mut report, &bytes)?;
+        if report.state == State::Ready {
+            report.state = State::MissingTools;
+            if !crate::docker_tools::needs_install()? {
+                report.state = State::Ready;
+            }
+        }
+        Ok(())
     })();
     if let Err(error) = check {
         report.detail = Some(error);

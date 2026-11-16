@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "targets": {
+    "darwin-arm64": [
+      {
+        "name": "docker",
+        "version": "29.10.0",
+        "url": "https://download.docker.com/mac/static/stable/aarch64/docker-cli_29.10.0.tgz",
+        "sha256": "0d8d39a9e30d74de006848add638d7f9fdf44cfd0fe9fd390934dd748b994ac8",
+        "format": "tgz",
+        "member": "bin/docker",
+        "license_member": "doc/LICENSE",
+        "destination": "bin/docker"
+      },
+      {
+        "name": "compose",
+        "version": "5.7.1",
+        "url": "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-darwin-aarch64",
+        "sha256": "5a9aa8b5fb5b1e3cd83f39c80e570ae30aafd74cd9b47264fbe4ff7e6e6251ca",
+        "format": "file",
+        "destination": "cli-plugins/docker-compose"
+      },
+      {
+        "name": "buildx",
+        "version": "0.39.0",
+        "url": "https://github.com/docker/buildx/releases/download/v0.39.0/buildx-v0.39.0.darwin-arm64",
+        "sha256": "0190e4b9c85510974290f9a597e86c4d8200be782aeaa3df7d756ab4423d6b2d",
+        "format": "file",
+        "destination": "cli-plugins/docker-buildx"
+      },
+      {
+        "name": "credentials",
+        "version": "0.9.13",
+        "url": "https://github.com/docker/docker-credential-helpers/releases/download/v0.9.13/docker-credential-osxkeychain-v0.9.13.darwin-arm64",
+        "sha256": "72512a79a6f1757a0b104548614dedc9de26825efcb6a4ee3e719be25578ccc2",
+        "format": "file",
+        "destination": "bin/docker-credential-osxkeychain"
+      }
+    ],
+    "darwin-x86_64": [
+      {
+        "name": "docker",
+        "version": "29.10.0",
+        "url": "https://download.docker.com/mac/static/stable/x86_64/docker-cli_29.10.0.tgz",
+        "sha256": "7ac54c9f33063a1dab107612a7c78b6f3b003f81e073fe87f411a5d8a9aa5462",
+        "format": "tgz",
+        "member": "bin/docker",
+        "license_member": "doc/LICENSE",
+        "destination": "bin/docker"
+      },
+      {
+        "name": "compose",
+        "version": "5.7.1",
+        "url": "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-darwin-x86_64",
+        "sha256": "c28b37c7bf1cc315acdf511c2c0f34ce19d4d33b6038611617063a99c45417c6",
+        "format": "file",
+        "destination": "cli-plugins/docker-compose"
+      },
+      {
+        "name": "buildx",
+        "version": "0.39.0",
+        "url": "https://github.com/docker/buildx/releases/download/v0.39.0/buildx-v0.39.0.darwin-amd64",
+        "sha256": "dda7fe88c8ac15ebc4fd57c452ee3ba44336967c74221a0b229b6cff68bec538",
+        "format": "file",
+        "destination": "cli-plugins/docker-buildx"
+      },
+      {
+        "name": "credentials",
+        "version": "0.9.13",
+        "url": "https://github.com/docker/docker-credential-helpers/releases/download/v0.9.13/docker-credential-osxkeychain-v0.9.13.darwin-amd64",
+        "sha256": "6609c5ca7117b2863c59470e662bd055772ec682efbc5383b87b4093ebf47a42",
+        "format": "file",
+        "destination": "bin/docker-credential-osxkeychain"
+      }
+    ],
+    "linux-arm64": [
+      {
+        "name": "docker",
+        "version": "29.10.0",
+        "url": "https://download.docker.com/linux/static/stable/aarch64/docker-cli_29.10.0.tgz",
+        "sha256": "622eedf878e44548a70cadbb43e54374e112cfa101f82eefbb4f62d1a2efffda",
+        "format": "tgz",
+        "member": "bin/docker",
+        "license_member": "doc/LICENSE",
+        "destination": "bin/docker"
+      },
+      {
+        "name": "compose",
+        "version": "5.7.1",
+        "url": "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-linux-aarch64",
+        "sha256": "f2f49f903240895fa764c0dca3a14548b754ad9426f6b609ccaf55ec5a3aa2a5",
+        "format": "file",
+        "destination": "cli-plugins/docker-compose"
+      },
+      {
+        "name": "buildx",
+        "version": "0.39.0",
+        "url": "https://github.com/docker/buildx/releases/download/v0.39.0/buildx-v0.39.0.linux-arm64",
+        "sha256": "722cdcdfdd6f3fb943fa1ba75102d057feb18ba72aab93b1b0a8cf2b2b48a25f",
+        "format": "file",
+        "destination": "cli-plugins/docker-buildx"
+      },
+      {
+        "name": "credentials",
+        "version": "0.9.13",
+        "url": "https://github.com/docker/docker-credential-helpers/releases/download/v0.9.13/docker-credential-secretservice-v0.9.13.linux-arm64",
+        "sha256": "3ad619667bc886e30df7d3d4d1c453cacd6b9eeda3e168749921c9c09e0013dc",
+        "format": "file",
+        "destination": "bin/docker-credential-secretservice"
+      }
+    ],
+    "linux-x86_64": [
+      {
+        "name": "docker",
+        "version": "29.10.0",
+        "url": "https://download.docker.com/linux/static/stable/x86_64/docker-cli_29.10.0.tgz",
+        "sha256": "94e8261e6e566c719973a81b22906d7b0a2655440b83fca0ea9c26215437541a",
+        "format": "tgz",
+        "member": "bin/docker",
+        "license_member": "doc/LICENSE",
+        "destination": "bin/docker"
+      },
+      {
+        "name": "compose",
+        "version": "5.7.1",
+        "url": "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-linux-x86_64",
+        "sha256": "af426722a8af5de812fcee30cc1c39f0639f5f723cbadefb25e5d4db054064cf",
+        "format": "file",
+        "destination": "cli-plugins/docker-compose"
+      },
+      {
+        "name": "buildx",
+        "version": "0.39.0",
+        "url": "https://github.com/docker/buildx/releases/download/v0.39.0/buildx-v0.39.0.linux-amd64",
+        "sha256": "5fb31a097304fbf6dd4038649a0decf32c2b9510e4047acd7d68b9d700c46194",
+        "format": "file",
+        "destination": "cli-plugins/docker-buildx"
+      },
+      {
+        "name": "credentials",
+        "version": "0.9.13",
+        "url": "https://github.com/docker/docker-credential-helpers/releases/download/v0.9.13/docker-credential-secretservice-v0.9.13.linux-amd64",
+        "sha256": "66e48d8e318afa2cda54c2d3e51d42ee78ed06834b5b931abe4f88df640e11ae",
+        "format": "file",
+        "destination": "bin/docker-credential-secretservice"
+      }
+    ],
+    "windows-x86_64": [
+      {
+        "name": "docker",
+        "version": "29.10.0",
+        "url": "https://download.docker.com/win/static/stable/x86_64/docker-cli_29.10.0.zip",
+        "sha256": "e428b071af307f94125a26f1bf066b252b34b73bf7cd1c30d51707add7af70e0",
+        "format": "zip",
+        "member": "bin/docker.exe",
+        "license_member": "doc/LICENSE",
+        "destination": "bin/docker.exe"
+      },
+      {
+        "name": "compose",
+        "version": "5.7.1",
+        "url": "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-windows-x86_64.exe",
+        "sha256": "e4316597452650ae92fe9719a2a7c2fce8f56c5ceafed88d2aed6e39b2b2b2d0",
+        "format": "file",
+        "destination": "cli-plugins/docker-compose.exe"
+      },
+      {
+        "name": "buildx",
+        "version": "0.39.0",
+        "url": "https://github.com/docker/buildx/releases/download/v0.39.0/buildx-v0.39.0.windows-amd64.exe",
+        "sha256": "b51a432f9013fe9b506e34df9eb4e3d2464350ddf792d579ce07f36cc57cb743",
+        "format": "file",
+        "destination": "cli-plugins/docker-buildx.exe"
+      },
+      {
+        "name": "credentials",
+        "version": "0.9.13",
+        "url": "https://github.com/docker/docker-credential-helpers/releases/download/v0.9.13/docker-credential-wincred-v0.9.13.windows-amd64.exe",
+        "sha256": "5d22527531c4234f8a0bca7f803cb4f8a0834a6a7913042f7bc6f462f0af2ac2",
+        "format": "file",
+        "destination": "bin/docker-credential-wincred.exe"
+      }
+    ]
+  },
+  "licenses": [
+    {
+      "name": "compose-LICENSE",
+      "url": "https://raw.githubusercontent.com/docker/compose/v5.7.1/LICENSE",
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "destination": "licenses/compose-LICENSE.txt"
+    },
+    {
+      "name": "compose-NOTICE",
+      "url": "https://raw.githubusercontent.com/docker/compose/v5.7.1/NOTICE",
+      "sha256": "b7dca0a6b01fa7365e4892877a6321179ee343d72ee87a96cfc222141b99a1e6",
+      "destination": "licenses/compose-NOTICE.txt"
+    },
+    {
+      "name": "buildx-LICENSE",
+      "url": "https://raw.githubusercontent.com/docker/buildx/v0.39.0/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "destination": "licenses/buildx-LICENSE.txt"
+    },
+    {
+      "name": "credentials-LICENSE",
+      "url": "https://raw.githubusercontent.com/docker/docker-credential-helpers/v0.9.13/LICENSE",
+      "sha256": "a6c2a5fdf40879f644bdb0da9042f245e7e263237d623264aafcf2470610ad8c",
+      "destination": "licenses/credentials-LICENSE.txt"
+    }
+  ]
+}
