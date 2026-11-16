@@ -39,7 +39,9 @@ impl Connection {
             State::MissingContext => {
                 "Set up Smol once to use Docker, Compose and Buildx with your machines."
             }
-            State::MissingTools => "Set up the Compose and Buildx tools included with Studio.",
+            State::MissingTools => {
+                "Set up the Docker, Compose and Buildx tools included with Studio."
+            }
             State::Unavailable => {
                 "Check the connection again, or restore Smol’s Docker setup if the socket is no longer registered."
             }

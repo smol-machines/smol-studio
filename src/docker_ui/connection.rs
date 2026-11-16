@@ -123,6 +123,7 @@ impl DockerView {
             ui.label(design::heading("Use Smol from your terminal", 14.0));
             ui.add_space(8.0);
             ui.label(RichText::new("These commands select Smol explicitly, regardless of your default Docker context.").size(12.0).color(design::palette(ui).muted));
+            ui.label(RichText::new("After first-time setup, restart your terminal to use the included Docker tools.").size(12.0).color(design::palette(ui).muted));
             ui.add_space(10.0);
             design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -212,7 +213,7 @@ impl DockerView {
                             ui.set_width(ui.available_width());
                             setup_item(ui, "Docker & Compose", "Select smol as your default Docker context. Docker commands in your terminal will use Smol.");
                             ui.separator();
-                            setup_item(ui, "Included tools", "Install Compose and Buildx, and update copies previously installed by Studio. Existing tools you installed yourself are preserved.");
+                            setup_item(ui, "Included tools", "Install Docker and its credential helper in your user account, add them to your shell’s PATH, and set up Compose and Buildx. Existing tools keep their precedence; Studio updates only its own copies.");
                             ui.separator();
                             setup_item(ui, "Buildx", "Register Smol’s build service and configure its builder.");
                             ui.separator();

@@ -8,7 +8,7 @@ use std::{
 };
 
 #[derive(Deserialize, Serialize)]
-struct OwnedPlugin {
+struct OwnedTool {
     sha256: String,
     previous_sha256: Option<String>,
 }
@@ -20,7 +20,7 @@ fn digest(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-fn save_marker(path: &Path, value: &OwnedPlugin) -> Result<(), String> {
+fn save_marker(path: &Path, value: &OwnedTool) -> Result<(), String> {
     let mut file =
         tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(|e| e.to_string())?;
     serde_json::to_writer(&mut file, value).map_err(|e| e.to_string())?;
@@ -30,7 +30,7 @@ fn save_marker(path: &Path, value: &OwnedPlugin) -> Result<(), String> {
     Ok(())
 }
 
-fn install_plugin(source: &Path, directory: &Path) -> Result<(), String> {
+pub(crate) fn install_owned_tool(source: &Path, directory: &Path) -> Result<(), String> {
     let name = source
         .file_name()
         .ok_or("Missing bundled plugin filename")?;
@@ -54,7 +54,7 @@ fn install_plugin(source: &Path, directory: &Path) -> Result<(), String> {
         ));
     }
     let previous = if marker.exists() {
-        let record: OwnedPlugin =
+        let record: OwnedTool =
             serde_json::from_slice(&fs::read(&marker).map_err(|e| e.to_string())?)
                 .map_err(|_| "The Studio plugin ownership record is invalid.")?;
         if existing.is_some() {
@@ -76,7 +76,7 @@ fn install_plugin(source: &Path, directory: &Path) -> Result<(), String> {
     if previous.as_ref() == Some(&expected) {
         return save_marker(
             &marker,
-            &OwnedPlugin {
+            &OwnedTool {
                 sha256: expected,
                 previous_sha256: None,
             },
@@ -105,7 +105,7 @@ fn install_plugin(source: &Path, directory: &Path) -> Result<(), String> {
     // can resume without claiming ownership of unrelated files.
     save_marker(
         &marker,
-        &OwnedPlugin {
+        &OwnedTool {
             sha256: expected.clone(),
             previous_sha256: previous.clone(),
         },
@@ -122,7 +122,7 @@ fn install_plugin(source: &Path, directory: &Path) -> Result<(), String> {
     }
     save_marker(
         &marker,
-        &OwnedPlugin {
+        &OwnedTool {
             sha256: expected,
             previous_sha256: None,
         },
@@ -166,7 +166,7 @@ fn install_at(bundle: &Path, config: &Path) -> Result<(), String> {
     fs2::FileExt::try_lock_exclusive(&lock)
         .map_err(|_| "Docker tools setup is already running.")?;
     for name in names {
-        install_plugin(&bundle.join("cli-plugins").join(name), &directory)?;
+        install_owned_tool(&bundle.join("cli-plugins").join(name), &directory)?;
     }
     Ok(())
 }
@@ -183,6 +183,8 @@ pub(crate) fn install() -> Result<(), String> {
     let Some(bundle) = crate::docker_cli::bundled_directory() else {
         return Ok(());
     };
+    let home = directories::BaseDirs::new().ok_or("Cannot locate your home directory.")?;
+    crate::shell_tools::install(&bundle, home.home_dir())?;
     install_at(&bundle, &config_directory()?)
 }
 
@@ -206,7 +208,7 @@ fn needs_install_at(bundle: &Path, config: &Path) -> Result<bool, String> {
         }
         let marker = directory.join(format!(".smol-studio-{name}.json"));
         if marker.exists() {
-            let record: OwnedPlugin =
+            let record: OwnedTool =
                 serde_json::from_slice(&fs::read(marker).map_err(|e| e.to_string())?)
                     .map_err(|_| "The Studio plugin ownership record is invalid.")?;
             if item["installed_sha256"].as_str() != Some(&record.sha256)
@@ -223,7 +225,9 @@ pub(crate) fn needs_install() -> Result<bool, String> {
     let Some(bundle) = crate::docker_cli::bundled_directory() else {
         return Ok(false);
     };
-    needs_install_at(&bundle, &config_directory()?)
+    let home = directories::BaseDirs::new().ok_or("Cannot locate your home directory.")?;
+    Ok(crate::shell_tools::needs_install(&bundle, home.home_dir())?
+        || needs_install_at(&bundle, &config_directory()?)?)
 }
 
 #[cfg(test)]
@@ -242,25 +246,25 @@ mod tests {
         let directory = config.join("cli-plugins");
         fs::create_dir(&directory).unwrap();
         fs::write(&source, b"first version").unwrap();
-        install_plugin(&source, &directory).unwrap();
+        install_owned_tool(&source, &directory).unwrap();
         let installed = directory.join("docker-compose");
         let old_hash = digest(&installed).unwrap();
         fs::write(&source, b"second version").unwrap();
         let marker = directory.join(".smol-studio-docker-compose.json");
         save_marker(
             &marker,
-            &OwnedPlugin {
+            &OwnedTool {
                 sha256: digest(&source).unwrap(),
                 previous_sha256: Some(old_hash),
             },
         )
         .unwrap();
-        install_plugin(&source, &directory).unwrap();
+        install_owned_tool(&source, &directory).unwrap();
         assert_eq!(fs::read(&installed).unwrap(), b"second version");
-        install_plugin(&source, &directory).unwrap();
+        install_owned_tool(&source, &directory).unwrap();
         assert_eq!(fs::read(config.join("config.json")).unwrap(), config_bytes);
         fs::write(&installed, b"user modification").unwrap();
-        assert!(install_plugin(&source, &directory).is_err());
+        assert!(install_owned_tool(&source, &directory).is_err());
         assert_eq!(fs::read(&installed).unwrap(), b"user modification");
     }
 
@@ -272,7 +276,7 @@ mod tests {
         let directory = root.path().join("plugins");
         fs::create_dir(&directory).unwrap();
         fs::write(directory.join("docker-buildx"), b"user plugin").unwrap();
-        install_plugin(&source, &directory).unwrap();
+        install_owned_tool(&source, &directory).unwrap();
         assert_eq!(
             fs::read(directory.join("docker-buildx")).unwrap(),
             b"user plugin"
@@ -290,7 +294,7 @@ mod tests {
         fs::create_dir(&directory).unwrap();
         std::os::unix::fs::symlink("missing-user-plugin", directory.join("docker-compose"))
             .unwrap();
-        assert!(install_plugin(&source, &directory).is_err());
+        assert!(install_owned_tool(&source, &directory).is_err());
         assert_eq!(
             fs::read_link(directory.join("docker-compose")).unwrap(),
             Path::new("missing-user-plugin")
@@ -369,14 +373,14 @@ mod tests {
         let marker = directory.join(".smol-studio-docker-compose.json");
         save_marker(
             &marker,
-            &OwnedPlugin {
+            &OwnedTool {
                 sha256: digest(&source).unwrap(),
                 previous_sha256: Some("previous version".into()),
             },
         )
         .unwrap();
-        install_plugin(&source, &directory).unwrap();
-        let record: OwnedPlugin = serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+        install_owned_tool(&source, &directory).unwrap();
+        let record: OwnedTool = serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
         assert!(record.previous_sha256.is_none());
     }
 

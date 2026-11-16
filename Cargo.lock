@@ -4042,6 +4042,8 @@ dependencies = [
  "tar",
  "tempfile",
  "vt100",
+ "windows-sys 0.61.2",
+ "winreg",
  "zbus 5.19.0",
 ]
 
