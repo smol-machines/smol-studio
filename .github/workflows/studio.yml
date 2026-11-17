@@ -25,7 +25,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev libsecret-1-0 dbus-daemon fish zsh
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev libsecret-1-0 dbus-daemon gnome-keyring fish zsh
       - run: cargo fmt --all -- --check
       - name: Runtime bundle permissions
         run: python -m unittest discover -s packaging -p "test_*.py"
@@ -39,6 +39,17 @@ jobs:
           cargo test --locked --lib docker_tools::tests::real_bundled_plugins_work_without_an_existing_docker_installation -- --ignored
           cargo test --locked --lib shell_tools::tests::real_bundled_cli_is_available_from_a_clean_shell_path -- --ignored
           cargo test --locked --lib shell_tools::tests::real_bundled_terminal_tools_can_be_removed_and_reinstalled -- --ignored
+          cargo test --locked --lib registry_credentials::tests::real_docker_client_resolves_migrated_credentials_without_desktop -- --ignored --exact
+      - name: Verify native registry sign-in migration
+        if: runner.os != 'Linux'
+        env:
+          SMOL_STUDIO_DOCKER_TOOLS: ${{ runner.temp }}/studio-docker-tools
+        run: cargo test --locked --lib registry_credentials::tests::native_store_retains_signin_after_source_helper_is_removed -- --ignored --exact
+      - name: Verify registry sign-ins in isolated Linux credential store
+        if: runner.os == 'Linux'
+        env:
+          SMOL_STUDIO_DOCKER_TOOLS: ${{ runner.temp }}/studio-docker-tools
+        run: python tests/native_registry_linux.py
       - run: cargo build --locked
       - uses: actions/upload-artifact@v4
         with:

@@ -4,6 +4,7 @@ mod image_archive;
 mod image_tag;
 mod migration;
 mod project_form;
+mod registry_signins;
 mod rename_container;
 mod resources;
 mod run_container;
@@ -40,6 +41,7 @@ pub struct DockerView {
     connection: Option<smol_studio::docker_connection::Connection>,
     connection_open: bool,
     migration: Option<migration::Form>,
+    registry_signins: Option<registry_signins::Form>,
     connection_error: Option<String>,
     terminal_tools_notice: Option<String>,
     refresh_after_check: bool,
@@ -166,6 +168,7 @@ impl DockerView {
             connection: None,
             connection_open: false,
             migration: None,
+            registry_signins: None,
             connection_error: None,
             terminal_tools_notice: None,
             refresh_after_check: false,
@@ -274,6 +277,8 @@ impl DockerView {
     pub fn status(&self) -> &str {
         match &self.pending {
             Some(Action::ScanDesktop) => "Scanning Docker Desktop…",
+            Some(Action::ReviewRegistrySignins) => "Checking registry sign-ins…",
+            Some(Action::MigrateRegistrySignins(_)) => "Migrating registry sign-ins…",
             Some(Action::ImportDesktop(_)) => "Importing from Docker Desktop…",
             Some(Action::Status) => "Checking Docker connection…",
             Some(Action::Projects | Action::List(_)) => "Refreshing Docker resources…",
@@ -411,6 +416,18 @@ impl DockerView {
                     }
                     if std::mem::take(&mut self.refresh_after_check) && ready {
                         self.refresh(runtime);
+                    }
+                }
+                Ok(Output::RegistrySignins(plan)) => {
+                    if let Some(form) = &mut self.registry_signins {
+                        form.plan = Some(std::sync::Arc::new(plan));
+                        form.error = None;
+                    }
+                }
+                Ok(Output::RegistrySigninsMigrated(message)) => {
+                    if let Some(form) = &mut self.registry_signins {
+                        form.complete = Some(message);
+                        form.plan = None;
                     }
                 }
                 Ok(Output::DesktopPlan(plan)) => {
@@ -722,6 +739,16 @@ impl DockerView {
                         continue;
                     }
 
+                    if matches!(
+                        done.action,
+                        Action::ReviewRegistrySignins | Action::MigrateRegistrySignins(_)
+                    ) {
+                        if let Some(form) = &mut self.registry_signins {
+                            form.error = Some(e);
+                            form.plan = None;
+                        }
+                        continue;
+                    }
                     if matches!(done.action, Action::ScanDesktop | Action::ImportDesktop(_)) {
                         if let Some(form) = &mut self.migration {
                             form.error = Some(e);
@@ -1578,6 +1605,7 @@ impl DockerView {
             self.refresh(runtime);
         }
         if self.migration.is_some()
+            || self.registry_signins.is_some()
             || self.confirm.is_some()
             || self.run_container.is_some()
             || self.rename_container.is_some()
@@ -1874,6 +1902,7 @@ impl DockerView {
         }
         self.run_container_dialog(&ctx, runtime, frame);
         self.migration_dialog(&ctx, runtime);
+        self.registry_signins_dialog(&ctx, runtime);
         self.connection_dialog(&ctx, runtime);
         self.resource_dialog(&ctx, runtime);
         self.image_tag_dialog(&ctx, runtime);
