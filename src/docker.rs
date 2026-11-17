@@ -41,6 +41,8 @@ pub enum Action {
     ScanDesktop,
     ImportDesktop(crate::docker_migration::Selection),
     Configure,
+    InstallTerminalTools,
+    RemoveTerminalTools,
     RunImages,
     RunContainer(crate::container_run::Draft),
     List(Kind),
@@ -165,6 +167,7 @@ pub enum Output {
     Storage(crate::storage::Details),
     Network(crate::network::Details),
     Text(String),
+    TerminalToolsChanged(String),
     Details(Box<crate::container_details::ContainerDetails>),
     Stats {
         id: String,
@@ -400,6 +403,21 @@ fn execute_with_progress(
         return Ok(Output::Connection(crate::docker_connection::check(
             shutdown,
         )));
+    }
+    if matches!(
+        action,
+        Action::InstallTerminalTools | Action::RemoveTerminalTools
+    ) {
+        let bundle = crate::docker_cli::bundled_directory()
+            .ok_or("This Studio installation does not include terminal tools.")?;
+        let home = directories::BaseDirs::new().ok_or("Cannot locate your home directory.")?;
+        let message = if matches!(action, Action::RemoveTerminalTools) {
+            crate::shell_tools::remove(&bundle, home.home_dir())?
+        } else {
+            crate::shell_tools::install(&bundle, home.home_dir())?;
+            "Terminal tools installed. Restart your terminal to use Docker.".into()
+        };
+        return Ok(Output::TerminalToolsChanged(message));
     }
     let mut command;
     if matches!(action, Action::Configure) {

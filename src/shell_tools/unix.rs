@@ -152,24 +152,57 @@ fn zsh_directory(shell: &Path, inherited: Option<&Path>) -> Result<PathBuf, Stri
     Ok(directory)
 }
 
+#[cfg(test)]
 pub(super) fn register(path: &Path, snippet: &str) -> Result<(), String> {
+    register_recorded(path, snippet, None)
+}
+
+pub(super) fn register_recorded(
+    path: &Path,
+    snippet: &str,
+    mut journal: Option<(&mut super::receipt::Receipt, &Path)>,
+) -> Result<(), String> {
     fs::create_dir_all(path.parent().ok_or("Missing shell profile directory")?)
         .map_err(|e| e.to_string())?;
+    if fs::metadata(path).is_ok_and(|m| !m.is_file()) {
+        return Err("The shell profile is not a regular file; it has been preserved.".into());
+    }
     // Append to the existing file handle, preserving profile symlinks, modes and content.
-    let mut file = fs::OpenOptions::new()
+    let file = fs::OpenOptions::new()
         .create(true)
         .read(true)
         .append(true)
         .open(path)
         .map_err(|e| e.to_string())?;
-    fs2::FileExt::try_lock_exclusive(&file).map_err(|_| "Shell setup is already running.")?;
+    let mut file = super::LockedFile::new(file, "Shell setup is already running.")?;
     if file.metadata().map_err(|e| e.to_string())?.len() > 1024 * 1024 {
         return Err("The shell profile is too large to update automatically.".into());
     }
     let mut current = String::new();
     file.read_to_string(&mut current)
         .map_err(|e| e.to_string())?;
+    let target = path.canonicalize().map_err(|e| e.to_string())?;
+    if let Some((receipt, _)) = &journal
+        && receipt
+            .profiles
+            .iter()
+            .any(|record| record.path == path && record.target != target)
+    {
+        return Err(
+            "The shell profile now points to a different file; it has been preserved.".into(),
+        );
+    }
     if current.contains(snippet) {
+        if let Some((receipt, record_path)) = journal.as_mut()
+            && !receipt.profiles.iter().any(|record| record.path == path)
+            && !receipt
+                .preserved_profiles
+                .iter()
+                .any(|existing| existing == path)
+        {
+            receipt.preserved_profiles.push(path.into());
+            super::receipt::save(record_path, receipt)?;
+        }
         return Ok(());
     }
     if current.contains(START) || current.contains(END) {
@@ -179,9 +212,141 @@ pub(super) fn register(path: &Path, snippet: &str) -> Result<(), String> {
         ));
     }
     let addition = format!("\n{snippet}");
+    if let Some((receipt, record_path)) = journal {
+        if !receipt.profiles.iter().any(|record| record.path == path) {
+            receipt.profiles.push(super::receipt::Profile {
+                path: path.into(),
+                target,
+                addition: addition.clone(),
+            });
+        }
+        // Persist intent while holding the profile lock, before changing it.
+        super::receipt::save(record_path, receipt)?;
+    }
     file.write_all(addition.as_bytes())
         .map_err(|e| e.to_string())?;
     file.sync_all().map_err(|e| e.to_string())
+}
+
+pub(super) struct Removal {
+    target: PathBuf,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    file: super::LockedFile,
+}
+
+pub(super) fn prepare_removal(
+    receipt: &super::receipt::Receipt,
+    bin: &Path,
+) -> Result<Vec<Removal>, String> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let allowed = [
+        format!("\n{}", snippet(bin, false)?),
+        format!("\n{}", snippet(bin, true)?),
+    ];
+    let mut edits = Vec::new();
+    for record in &receipt.profiles {
+        if !record.path.is_absolute()
+            || !record.target.is_absolute()
+            || !allowed.contains(&record.addition)
+        {
+            return Err("The shell removal record is invalid; profiles were preserved.".into());
+        }
+        let target = match record.path.canonicalize() {
+            Ok(target) => target,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        if target != record.target {
+            return Err(format!(
+                "{} now points to a different file; it has been preserved.",
+                record.path.display()
+            ));
+        }
+        let metadata = fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
+        if !metadata.is_file()
+            || metadata.nlink() != 1
+            || metadata.uid() != unsafe { libc::getuid() }
+            || metadata.len() > 1024 * 1024
+        {
+            return Err(format!(
+                "{} cannot be updated safely; it has been preserved.",
+                record.path.display()
+            ));
+        }
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&target)
+            .map_err(|e| e.to_string())?;
+        let mut file =
+            super::LockedFile::new(file, "A shell profile is being edited; retry removal.")?;
+        let mut before = String::new();
+        file.read_to_string(&mut before)
+            .map_err(|e| e.to_string())?;
+        let count = before.matches(&record.addition).count();
+        if count == 0 && !before.contains(START) && !before.contains(END) {
+            continue;
+        }
+        if count != 1 || before.matches(START).count() != 1 || before.matches(END).count() != 1 {
+            return Err(format!(
+                "The Smol block in {} was edited; it has been preserved.",
+                record.path.display()
+            ));
+        }
+        let (prefix, suffix) = before.split_once(&record.addition).unwrap();
+        let separator = if !prefix.is_empty()
+            && !prefix.ends_with('\n')
+            && !suffix.is_empty()
+            && !suffix.starts_with('\n')
+        {
+            "\n"
+        } else {
+            ""
+        };
+        let after = format!("{prefix}{separator}{suffix}").into_bytes();
+        edits.push(Removal {
+            target,
+            before: before.into_bytes(),
+            after,
+            file,
+        });
+    }
+    Ok(edits)
+}
+
+pub(super) fn remove(edits: Vec<Removal>) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    for edit in edits {
+        let mut staged = tempfile::NamedTempFile::new_in(
+            edit.target.parent().ok_or("Missing profile directory")?,
+        )
+        .map_err(|e| e.to_string())?;
+        staged.write_all(&edit.after).map_err(|e| e.to_string())?;
+        staged
+            .as_file()
+            .set_permissions(
+                edit.file
+                    .metadata()
+                    .map_err(|e| e.to_string())?
+                    .permissions(),
+            )
+            .map_err(|e| e.to_string())?;
+        staged.as_file().sync_all().map_err(|e| e.to_string())?;
+        let current = fs::symlink_metadata(&edit.target).map_err(|e| e.to_string())?;
+        let original = edit.file.metadata().map_err(|e| e.to_string())?;
+        if !current.is_file()
+            || current.ino() != original.ino()
+            || current.dev() != original.dev()
+            || fs::read(&edit.target).map_err(|e| e.to_string())? != edit.before
+        {
+            return Err(
+                "A shell profile changed during removal; retry to preserve its edits.".into(),
+            );
+        }
+        staged.persist(&edit.target).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

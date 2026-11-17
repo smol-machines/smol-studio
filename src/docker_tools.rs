@@ -129,6 +129,72 @@ pub(crate) fn install_owned_tool(source: &Path, directory: &Path) -> Result<(), 
     )
 }
 
+pub(crate) struct ToolRemoval {
+    pub(crate) destination: PathBuf,
+    marker: PathBuf,
+    hash: Option<String>,
+}
+
+pub(crate) fn prepare_tool_removal(
+    directory: &Path,
+    name: &std::ffi::OsStr,
+) -> Result<Option<ToolRemoval>, String> {
+    let destination = directory.join(name);
+    let marker = directory.join(format!(".smol-studio-{}.json", name.to_string_lossy()));
+    if marker.is_symlink() {
+        return Err("The tool ownership record is a symlink; it has been preserved.".into());
+    }
+    if !marker.exists() {
+        return Ok(None);
+    }
+    let record: OwnedTool = serde_json::from_slice(&fs::read(&marker).map_err(|e| e.to_string())?)
+        .map_err(|_| "The tool ownership record is invalid.")?;
+    let hash = match fs::symlink_metadata(&destination) {
+        Ok(metadata) => {
+            if !metadata.is_file() {
+                return Err(format!(
+                    "{} is no longer a Studio-managed file; it has been preserved.",
+                    destination.display()
+                ));
+            }
+            let current = digest(&destination)?;
+            if current != record.sha256 && record.previous_sha256.as_ref() != Some(&current) {
+                return Err(format!(
+                    "{} was changed outside Studio; it has been preserved.",
+                    destination.display()
+                ));
+            }
+            Some(current)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    Ok(Some(ToolRemoval {
+        destination,
+        marker,
+        hash,
+    }))
+}
+
+pub(crate) fn remove_owned_tools(tools: Vec<ToolRemoval>) -> Result<(), String> {
+    for tool in tools {
+        if let Some(hash) = tool.hash {
+            if !fs::symlink_metadata(&tool.destination)
+                .map_err(|e| e.to_string())?
+                .is_file()
+                || digest(&tool.destination)? != hash
+            {
+                return Err(
+                    "A terminal tool changed during removal; it has been preserved.".into(),
+                );
+            }
+            fs::remove_file(&tool.destination).map_err(|e| e.to_string())?;
+        }
+        fs::remove_file(&tool.marker).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn install_at(bundle: &Path, config: &Path) -> Result<(), String> {
     let directory = config.join("cli-plugins");
     let names: Vec<_> = ["docker-compose", "docker-buildx"]
