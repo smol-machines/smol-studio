@@ -1,5 +1,5 @@
 use super::*;
-use smol_studio::container_inventory::{Entry, Inventory, entries};
+use smol_studio::container_inventory::{Entry, Inventory};
 
 impl DockerView {
     pub(super) fn receive_container_inventory(
@@ -11,6 +11,7 @@ impl DockerView {
         self.error = warning;
         self.rows = inventory.rows;
         self.projects = inventory.projects;
+        self.list_entries.invalidate();
         self.valid = true;
         self.projects_valid = true;
         self.collapsed_projects
@@ -99,7 +100,7 @@ impl DockerView {
                 ui.add_space(12.0);
                 design::eyebrow(ui, &format!("CONTAINERS  /  {}", self.rows.len()));
                 ui.add_space(8.0);
-                let visible = entries(
+                let visible = self.list_entries.get(
                     &self.rows,
                     &self.projects,
                     &self.collapsed_projects,
@@ -153,9 +154,11 @@ impl DockerView {
                                                     "Expand app"
                                                 })
                                                 .clicked()
-                                                && !self.collapsed_projects.remove(&name)
                                             {
-                                                self.collapsed_projects.insert(name.clone());
+                                                if !self.collapsed_projects.remove(&name) {
+                                                    self.collapsed_projects.insert(name.clone());
+                                                }
+                                                self.list_entries.invalidate();
                                             }
                                             if design::resource_row(
                                                 ui,

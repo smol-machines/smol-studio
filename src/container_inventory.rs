@@ -2,6 +2,7 @@
 use crate::compose::Project;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 pub struct Inventory {
     pub rows: Vec<Value>,
@@ -28,6 +29,35 @@ impl Inventory {
 pub enum Entry {
     Project(usize),
     Container { index: usize, grouped: bool },
+}
+
+/// Reuse list ordering during redraws; labels and live details still come from
+/// the current inventory. Invalidate when inventory or expansion state changes.
+#[derive(Default)]
+pub struct ViewEntries {
+    query: String,
+    entries: Option<Rc<[Entry]>>,
+}
+
+impl ViewEntries {
+    pub fn invalidate(&mut self) {
+        self.entries = None;
+    }
+
+    pub fn get(
+        &mut self,
+        rows: &[Value],
+        projects: &[Project],
+        collapsed: &HashSet<String>,
+        query: &str,
+    ) -> Rc<[Entry]> {
+        if self.entries.is_none() || self.query != query {
+            self.entries = Some(entries(rows, projects, collapsed, query).into());
+            self.query.clear();
+            self.query.push_str(query);
+        }
+        Rc::clone(self.entries.as_ref().unwrap())
+    }
 }
 
 pub fn entries(
@@ -184,5 +214,91 @@ mod tests {
         let line = json!({"id":"aa","name":"web","image":"alpine","state":"exited","project":"shop","service":"web","one_off":"True"}).to_string();
         assert!(Inventory::parse(format!("{line}\n{line}").as_bytes()).is_err());
         assert!(Inventory::parse(format!("{line}\n{{}}").as_bytes()).is_err());
+    }
+
+    #[test]
+    fn redraws_reuse_ordering_but_search_changes_replace_it() {
+        let inventory = fixture();
+        let mut cache = ViewEntries::default();
+        let collapsed = HashSet::new();
+        let first = cache.get(&inventory.rows, &inventory.projects, &collapsed, "");
+        let redraw = cache.get(&inventory.rows, &inventory.projects, &collapsed, "");
+        assert!(Rc::ptr_eq(&first, &redraw));
+        let searched = cache.get(&inventory.rows, &inventory.projects, &collapsed, "web-2");
+        assert_eq!(
+            searched.as_ref(),
+            &[
+                Entry::Project(0),
+                Entry::Container {
+                    index: 1,
+                    grouped: true
+                }
+            ]
+        );
+        assert!(!Rc::ptr_eq(&first, &searched));
+        let cleared = cache.get(&inventory.rows, &inventory.projects, &collapsed, "");
+        assert_eq!(cleared, first);
+    }
+
+    #[test]
+    fn refreshed_inventory_removes_old_indices_and_search_matches() {
+        let mut inventory = fixture();
+        let mut cache = ViewEntries::default();
+        let collapsed = HashSet::new();
+        let before = cache.get(&inventory.rows, &inventory.projects, &collapsed, "worker");
+        assert_eq!(
+            before.as_ref(),
+            &[Entry::Container {
+                index: 2,
+                grouped: false
+            }]
+        );
+        inventory.rows =
+            vec![json!({"ID":"new", "Names":"worker", "Image":"alpine", "State":"exited"})];
+        inventory.projects.clear();
+        cache.invalidate();
+        let after = cache.get(&inventory.rows, &inventory.projects, &collapsed, "worker");
+        assert_eq!(
+            after.as_ref(),
+            &[Entry::Container {
+                index: 0,
+                grouped: false
+            }]
+        );
+        inventory.rows.clear();
+        cache.invalidate();
+        assert!(
+            cache
+                .get(&inventory.rows, &inventory.projects, &collapsed, "worker")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn expansion_changes_rebuild_and_search_still_reveals_collapsed_matches() {
+        let inventory = fixture();
+        let mut cache = ViewEntries::default();
+        let mut collapsed = HashSet::new();
+        let expanded = cache.get(&inventory.rows, &inventory.projects, &collapsed, "");
+        collapsed.insert("shop".into());
+        cache.invalidate();
+        assert_eq!(
+            cache
+                .get(&inventory.rows, &inventory.projects, &collapsed, "")
+                .len(),
+            3
+        );
+        assert_eq!(
+            cache
+                .get(&inventory.rows, &inventory.projects, &collapsed, "SHOP")
+                .len(),
+            3
+        );
+        collapsed.clear();
+        cache.invalidate();
+        assert_eq!(
+            cache.get(&inventory.rows, &inventory.projects, &collapsed, ""),
+            expanded
+        );
     }
 }

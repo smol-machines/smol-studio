@@ -227,6 +227,7 @@ impl DockerView {
         self.selected = Some(id.to_owned());
         self.details = None;
         self.rows.clear();
+        self.list_entries.invalidate();
         self.valid = false;
         self.query.clear();
         self.live_logs.reset();

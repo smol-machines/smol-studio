@@ -78,6 +78,7 @@ pub struct DockerView {
     projects: Vec<smol_studio::compose::Project>,
     project_selected: Option<String>,
     collapsed_projects: std::collections::HashSet<String>,
+    list_entries: smol_studio::container_inventory::ViewEntries,
     project_logs_open: bool,
     project_service: Option<String>,
     project_logs: crate::live_logs_ui::LiveLogs,
@@ -206,6 +207,7 @@ impl DockerView {
             projects: vec![],
             project_selected: None,
             collapsed_projects: std::collections::HashSet::new(),
+            list_entries: smol_studio::container_inventory::ViewEntries::default(),
             project_logs_open: false,
             project_service: None,
             project_logs: crate::live_logs_ui::LiveLogs::default(),
@@ -252,6 +254,7 @@ impl DockerView {
         self.live_logs.reset();
         self.container_tab = ContainerTab::Overview;
         self.rows.clear();
+        self.list_entries.invalidate();
         self.valid = false;
         self.text.clear();
         self.opened = true;
@@ -485,6 +488,7 @@ impl DockerView {
                         self.error = Some(warning);
                     }
                     self.projects = projects;
+                    self.list_entries.invalidate();
                     self.projects_valid = true;
                     let previous = self.project_selected.clone();
                     self.project_selected = self
@@ -501,6 +505,7 @@ impl DockerView {
                 Ok(Output::Rows(kind, rows)) => {
                     if self.kind == kind {
                         self.rows = rows;
+                        self.list_entries.invalidate();
                         self.valid = true;
                         if matches!(kind, Kind::Images | Kind::Volumes | Kind::Networks) {
                             let key = if kind == Kind::Volumes { "Name" } else { "ID" };

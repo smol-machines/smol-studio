@@ -193,6 +193,7 @@ impl DockerView {
             self.kind = Kind::Images;
             self.compose = false;
             self.rows.clear();
+            self.list_entries.invalidate();
             self.valid = false;
             self.query.clear();
             self.storage = None;
