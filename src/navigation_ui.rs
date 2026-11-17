@@ -31,7 +31,7 @@ impl Destination {
             Self::Docker(Some(Kind::Containers)) => {
                 ("Docker containers", Icon::Containers, Key::Num2)
             }
-            Self::Docker(None) => ("Projects", Icon::Project, Key::Num3),
+            Self::Docker(None) => ("Compose projects", Icon::Project, Key::Num3),
             Self::Docker(Some(Kind::Images)) => ("Images", Icon::Image, Key::Num4),
             Self::Docker(Some(Kind::Volumes)) => ("Volumes", Icon::Volume, Key::Num5),
             Self::Docker(Some(Kind::Networks)) => ("Networks", Icon::Network, Key::Num6),

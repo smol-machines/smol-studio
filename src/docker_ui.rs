@@ -1627,7 +1627,7 @@ impl DockerView {
                         design::section_title(
                             ui,
                             if self.compose {
-                                "Projects"
+                                "Compose projects"
                             } else {
                                 self.kind.label()
                             },
@@ -1653,6 +1653,15 @@ impl DockerView {
                                 "Check your connection to Smol".into()
                             },
                         );
+                        if self.compose {
+                            ui.label(
+                                RichText::new(
+                                    "Containers grouped into applications by Docker Compose.",
+                                )
+                                .size(12.0)
+                                .color(design::palette(ui).muted),
+                            );
+                        }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if !self.compose
@@ -1883,7 +1892,7 @@ impl DockerView {
                 ui.add_space(70.0);
                 ui.vertical_centered(|ui| {
                     ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first container"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {"Loading containers…"}else{"Couldn’t load containers"});
-                    ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Run a local image, or open Projects to start a Compose application."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
+                    ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Run a local image, or open Compose projects to start a multi-container app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
                     ui.add_space(16.0);
                     if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(),design::primary(ui, "Run container…")).clicked(){self.open_run_container(runtime,None);}
                     if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop…")).clicked() { self.open_migration(runtime); }

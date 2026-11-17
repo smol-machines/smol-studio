@@ -245,7 +245,7 @@ impl DesktopMenu {
         for (title, key, code) in [
             ("Machines", "1", Key::Num1),
             ("Docker Containers", "2", Key::Num2),
-            ("Projects", "3", Key::Num3),
+            ("Compose projects", "3", Key::Num3),
             ("Kubernetes", "8", Key::Num8),
             ("Images", "4", Key::Num4),
             ("Volumes", "5", Key::Num5),

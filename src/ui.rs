@@ -470,7 +470,7 @@ impl Studio {
                             Icon::Containers,
                             "Docker containers",
                         ),
-                        (None, Icon::Project, "Projects"),
+                        (None, Icon::Project, "Compose projects"),
                     ] {
                         let selected = self.workspace == Workspace::Containers
                             && self.docker.destination() == destination;
