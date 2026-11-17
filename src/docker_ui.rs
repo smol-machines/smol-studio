@@ -391,7 +391,14 @@ impl DockerView {
                 Ok(Output::FileTransferred { id, local, upload }) => {
                     self.files.transferred(&id, upload, &local);
                     self.activity = if upload {
-                        "File uploaded."
+                        if matches!(
+                            done.action,
+                            Action::Files(smol_studio::files::Request::UploadFolder { .. })
+                        ) {
+                            "Folder uploaded."
+                        } else {
+                            "File uploaded."
+                        }
                     } else {
                         "Saved to your computer."
                     }
