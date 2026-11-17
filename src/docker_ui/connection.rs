@@ -85,6 +85,9 @@ impl DockerView {
     }
     fn connection_actions(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
         ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(self.pending.is_none(), egui::Button::new("Registry sign-ins…")).clicked() {
+                self.open_registry_signins(runtime);
+            }
             match self.connection.as_ref().map(|c| c.state) {
                 Some(State::MissingCli) => {
                     if ui.add(design::primary(ui, "Get Docker CLI")).clicked() {

@@ -49,3 +49,5 @@ pub mod machine_return;
 pub mod kubernetes;
 
 pub mod docker_migration;
+
+pub mod registry_credentials;
