@@ -47,6 +47,20 @@ pub(crate) fn execute(request: &Request, shutdown: &AtomicBool) -> Result<Output
     }
     let socket = socket(shutdown)?;
     match request {
+        Request::UploadFolder { guest, local, .. } => {
+            let mut command = folder_upload_command(id, guest, local)?;
+            capture(
+                &mut command,
+                Duration::from_secs(600),
+                1024 * 1024,
+                shutdown,
+            )?;
+            Ok(Output::FileTransferred {
+                id: id.into(),
+                local: local.clone(),
+                upload: true,
+            })
+        }
         Request::SaveFolder { guest, local, .. } => {
             crate::files::validate_path(guest)?;
             folder_download::download(&format!("{id}:{guest}"), local, shutdown)?;
@@ -154,9 +168,159 @@ pub(crate) fn execute(request: &Request, shutdown: &AtomicBool) -> Result<Output
     }
 }
 
+fn folder_upload_command(id: &str, guest: &str, local: &Path) -> Result<Command, String> {
+    crate::files::validate_path(guest)?;
+    if !local.is_absolute() {
+        return Err("Choose an absolute local folder path.".into());
+    }
+    if !local
+        .symlink_metadata()
+        .map_err(|e| format!("Cannot read {}: {e}", local.display()))?
+        .is_dir()
+    {
+        return Err("The selected path is no longer a folder. Choose the folder again.".into());
+    }
+    let mut command = crate::docker::docker_command();
+    // Copy contents into the exact reviewed destination, whether it is new or
+    // already exists. Without /. Docker nests another source-named directory
+    // on retry. Do not use -L: links inside the source must remain links.
+    command
+        .args(["--context", "smol", "cp"])
+        .arg(local.join("."))
+        .arg(format!("{id}:{guest}"));
+    Ok(command)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_upload_requires_a_real_directory_and_keeps_the_exact_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("source 雪 ; $(false)");
+        std::fs::create_dir(&folder).unwrap();
+        let command = folder_upload_command("container", "/work/copy 雪", &folder).unwrap();
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(args[args.len() - 2], folder.join(".").as_os_str());
+        assert!(
+            args[args.len() - 2]
+                .to_string_lossy()
+                .ends_with(&format!("{}.", std::path::MAIN_SEPARATOR))
+        );
+        assert_eq!(
+            args.last().copied(),
+            Some(std::ffi::OsStr::new("container:/work/copy 雪"))
+        );
+        assert!(!args.iter().any(|arg| *arg == "-L"));
+        assert!(folder_upload_command("container", "relative", &folder).is_err());
+        assert!(folder_upload_command("container", "/work", Path::new("relative")).is_err());
+        let file = root.path().join("file");
+        std::fs::write(&file, b"file").unwrap();
+        assert!(folder_upload_command("container", "/work", &file).is_err());
+        #[cfg(unix)]
+        {
+            let link = root.path().join("link");
+            std::os::unix::fs::symlink(&folder, &link).unwrap();
+            assert!(folder_upload_command("container", "/work", &link).is_err());
+        }
+    }
+
+    #[test]
+    #[ignore = "requires an isolated Smol container with a writable /tmp and Docker CLI"]
+    #[cfg(unix)]
+    fn live_folder_upload_merges_exact_destination_and_preserves_container_state() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let id = std::env::var("SMOL_STUDIO_FILES_CONTAINER").unwrap();
+        let stop = AtomicBool::new(false);
+        let command = |args: &[&str]| {
+            let mut command = crate::docker::docker_command();
+            command.args(["--context", "smol"]).args(args);
+            capture(&mut command, Duration::from_secs(60), 1024 * 1024, &stop).unwrap()
+        };
+        let before = command(&["inspect", "--format", "{{json .State}}", &id]);
+        let local = tempfile::tempdir().unwrap();
+        let source = local.path().join("source 雪 ; $(false)");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::create_dir(source.join("empty")).unwrap();
+        std::fs::create_dir(source.join("nested")).unwrap();
+        std::fs::write(source.join("nested/雪\n.txt"), b"binary\0\xff").unwrap();
+        std::fs::write(source.join(".hidden"), b"hidden").unwrap();
+        std::fs::write(source.join("run"), b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(source.join("run"), std::fs::Permissions::from_mode(0o751))
+            .unwrap();
+        symlink("nested/雪\n.txt", source.join("relative-link")).unwrap();
+        symlink("/outside/missing", source.join("absolute-link")).unwrap();
+        // Reuse this test for both running and stopped containers.
+        let guest = format!("/tmp/studio-copy-{}", std::process::id());
+        let request = Request::UploadFolder {
+            target: id.clone(),
+            guest: guest.clone(),
+            local: source.clone(),
+        };
+        assert!(request.mutates() && request.uploads());
+        assert!(execute(&request, &AtomicBool::new(true)).is_err());
+        assert!(
+            execute(
+                &Request::SaveFolder {
+                    target: id.clone(),
+                    guest: guest.clone(),
+                    local: local.path().join("absent")
+                },
+                &stop
+            )
+            .is_err()
+        );
+        assert!(!local.path().join("absent").exists());
+        execute(&request, &stop).unwrap();
+        std::fs::remove_file(source.join(".hidden")).unwrap();
+        std::fs::write(source.join("nested/雪\n.txt"), b"updated").unwrap();
+        std::fs::write(source.join("new"), b"added on retry").unwrap();
+        execute(&request, &stop).unwrap();
+        let copy = local.path().join("copy");
+        execute(
+            &Request::SaveFolder {
+                target: id.clone(),
+                guest: guest.clone(),
+                local: copy.clone(),
+            },
+            &stop,
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(copy.join("nested/雪\n.txt")).unwrap(),
+            b"updated"
+        );
+        assert_eq!(std::fs::read(copy.join("new")).unwrap(), b"added on retry");
+        assert_eq!(std::fs::read(copy.join(".hidden")).unwrap(), b"hidden");
+        assert!(copy.join("empty").is_dir());
+        assert_eq!(
+            std::fs::read_link(copy.join("relative-link")).unwrap(),
+            Path::new("nested/雪\n.txt")
+        );
+        assert_eq!(
+            std::fs::read_link(copy.join("absolute-link")).unwrap(),
+            Path::new("/outside/missing")
+        );
+        assert_eq!(
+            copy.join("run").metadata().unwrap().permissions().mode() & 0o777,
+            0o751
+        );
+        assert!(
+            !copy.join(source.file_name().unwrap()).exists(),
+            "retry nested the source folder"
+        );
+        let failure = Request::UploadFolder {
+            target: id.clone(),
+            guest: format!("{guest}/run/invalid"),
+            local: source,
+        };
+        assert!(execute(&failure, &stop).is_err());
+        assert_eq!(
+            command(&["inspect", "--format", "{{json .State}}", &id]),
+            before
+        );
+    }
 
     fn wait_for_shared_folder(id: &str, name: &str) {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -513,7 +677,7 @@ mod tests {
         std::fs::write(&target, b"original destination").unwrap();
         wait_for_shared_folder(&id, name);
         let local = tempfile::tempdir().unwrap();
-        let source = local.path().join("large.bin");
+        let source = local.path().join("received.bin");
         let size = 512 * 1024 * 1024;
         std::fs::File::create(&source)
             .unwrap()
@@ -532,16 +696,24 @@ mod tests {
             uploads().is_empty(),
             "fixture cache has another active upload"
         );
-        for close in [false, true] {
+        for (folder, close) in [(false, false), (false, true), (true, false), (true, true)] {
             let worker = DockerWorker::new(|| {});
             worker
                 .submit(
                     runtime.clone(),
-                    Action::Files(Request::Transfer {
-                        target: id.clone(),
-                        guest: format!("/app/{name}/received.bin"),
-                        local: source.clone(),
-                        upload: true,
+                    Action::Files(if folder {
+                        Request::UploadFolder {
+                            target: id.clone(),
+                            guest: format!("/app/{name}"),
+                            local: local.path().into(),
+                        }
+                    } else {
+                        Request::Transfer {
+                            target: id.clone(),
+                            guest: format!("/app/{name}/received.bin"),
+                            local: source.clone(),
+                            upload: true,
+                        }
                     }),
                 )
                 .unwrap();

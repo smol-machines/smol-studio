@@ -86,11 +86,20 @@ impl FilesView {
         }
     }
     pub fn transferred(&mut self, name: &str, upload: bool, local: &std::path::Path) {
+        let folder = self
+            .transfer
+            .as_ref()
+            .is_some_and(|transfer| transfer.folder);
         self.transfer = None;
         self.transfer_note = None;
         if self.machine == name {
             self.notice = Some(if upload {
-                "File uploaded.".into()
+                if folder {
+                    "Folder uploaded."
+                } else {
+                    "File uploaded."
+                }
+                .into()
             } else {
                 format!("Saved to {}", local.display())
             });
@@ -263,21 +272,22 @@ impl FilesView {
                     ui.checkbox(&mut self.hidden, "Show hidden files");
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add_enabled(
-                            self.listing.is_some() && self.error.is_none(),
-                            design::primary(ui, "Upload…"),
-                        )
-                        .clicked()
-                    {
-                        self.picking = Some(Pick {
-                            folder: false,
-                            name: self.machine.clone(),
-                            guest: self.requested.clone(),
-                            upload: true,
-                        });
-                        self.picker.open_file(frame, None, ui.ctx());
-                    }
+                    ui.add_enabled_ui(self.listing.is_some() && self.error.is_none(), |ui| {
+                        if self.container {
+                            ui.menu_button("Upload…", |ui| {
+                                if ui.button("File…").clicked() {
+                                    self.pick_upload(frame, ui.ctx(), false);
+                                    ui.close();
+                                }
+                                if ui.button("Folder…").clicked() {
+                                    self.pick_upload(frame, ui.ctx(), true);
+                                    ui.close();
+                                }
+                            });
+                        } else if ui.add(design::primary(ui, "Upload…")).clicked() {
+                            self.pick_upload(frame, ui.ctx(), false);
+                        }
+                    });
                 });
             });
         });
@@ -342,7 +352,11 @@ impl FilesView {
                 ));
                 ui.label(
                     RichText::new(if listing.entries.is_empty() {
-                        "Upload a file to put it in this folder."
+                        if self.container {
+                            "Upload files or folders to put them here."
+                        } else {
+                            "Upload a file to put it in this folder."
+                        }
                     } else {
                         "Try another name or show hidden files."
                     })
@@ -492,6 +506,20 @@ impl FilesView {
         }
         action
     }
+    fn pick_upload(&mut self, frame: &eframe::Frame, ctx: &egui::Context, folder: bool) {
+        self.picking = Some(Pick {
+            folder,
+            name: self.machine.clone(),
+            guest: self.requested.clone(),
+            upload: true,
+        });
+        if folder {
+            self.picker.folder_upload(frame, ctx);
+        } else {
+            self.picker.open_file(frame, None, ctx);
+        }
+    }
+
     pub fn dialog(
         &mut self,
         ctx: &egui::Context,
@@ -558,7 +586,9 @@ impl FilesView {
         let mut cancel = false;
         let mut action = None;
         let stopping = interruption.is_some_and(|signal| signal.load(Ordering::Acquire));
-        let title = if transfer.folder {
+        let title = if transfer.folder && transfer.upload {
+            "Upload folder"
+        } else if transfer.folder {
             "Save folder"
         } else if transfer.upload {
             "Upload file"
@@ -575,7 +605,9 @@ impl FilesView {
             ))
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.label(RichText::new(if transfer.upload {
+                ui.label(RichText::new(if transfer.folder && transfer.upload {
+                    "Copy this folder and its contents into the container."
+                } else if transfer.upload {
                     if self.container { "Copy a file from your computer into this container." } else { "Copy a file from your computer into this machine." }
                 } else if transfer.folder {
                     "Save this container folder and its contents to your computer."
@@ -608,7 +640,7 @@ impl FilesView {
                             ui.set_width(ui.available_width());
                             ui.label(RichText::new("On your computer").size(11.5).color(design::palette(ui).muted));
                             ui.add(egui::Label::new(transfer.local.display().to_string()).wrap().selectable(true));
-                            if transfer.folder {
+                            if transfer.folder && !transfer.upload {
                                 ui.add_space(8.0);
                                 ui.label(RichText::new("New folder name").small().color(design::palette(ui).muted));
                                 ui.add_enabled(!busy, egui::TextEdit::singleline(&mut transfer.folder_name).desired_width(f32::INFINITY));
@@ -629,7 +661,7 @@ impl FilesView {
                             }
                         });
                         ui.add_space(12.0);
-                        ui.label(RichText::new(if transfer.folder { "Creates a new folder after copying. Existing items stay untouched. Symbolic links remain links." } else if self.container && transfer.upload { "An existing file at the destination will be replaced. Uploads support files up to 4095 MiB." } else if self.container { "An existing file at the destination will be replaced." } else { "An existing file at the destination will be replaced. Files up to 4 GiB are supported." }).size(11.5).color(design::palette(ui).muted));
+                        ui.label(RichText::new(if transfer.folder && transfer.upload { "The destination folder is created if needed; its parent must exist. Existing folders are merged and matching files are replaced. Symbolic links remain links. Transfers support up to 4 GiB including archive overhead. Stopping or a failure can leave a partial upload." } else if transfer.folder { "Creates a new folder after copying. Existing items stay untouched. Symbolic links remain links." } else if self.container && transfer.upload { "An existing file at the destination will be replaced. Uploads support files up to 4095 MiB." } else if self.container { "An existing file at the destination will be replaced." } else { "An existing file at the destination will be replaced. Files up to 4 GiB are supported." }).size(11.5).color(design::palette(ui).muted));
                     });
                 ui.add_space((ui.available_height() - 48.0).max(12.0));
                 ui.separator();
@@ -637,10 +669,15 @@ impl FilesView {
                 ui.horizontal(|ui| {
                     if busy { ui.spinner(); ui.label(if stopping { "Stopping…" } else { "Transferring…" }); }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if !busy && ui.add_enabled(files::validate_path(&transfer.guest).is_ok() && (!transfer.folder || files::validate_folder_name(&transfer.folder_name).is_ok()), design::primary(ui, title)).clicked() {
+                        if !busy && ui.add_enabled(files::validate_path(&transfer.guest).is_ok() && (!transfer.folder || transfer.upload || files::validate_folder_name(&transfer.folder_name).is_ok()), design::primary(ui, title)).clicked() {
                             self.error = None;
                             self.transfer_note = None;
-                            action = Some(if transfer.folder {
+                            action = Some(if transfer.folder && transfer.upload {
+                                Request::UploadFolder {
+                                    target: transfer.name.clone(), guest: transfer.guest.clone(),
+                                    local: transfer.local.clone(),
+                                }
+                            } else if transfer.folder {
                                 Request::SaveFolder {
                                     target: transfer.name.clone(), guest: transfer.guest.clone(),
                                     local: transfer.local.join(&transfer.folder_name),
@@ -675,5 +712,179 @@ fn byte_size(bytes: u64) -> String {
         format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
     } else {
         format!("{:.1} GiB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn upload_view() -> FilesView {
+        FilesView {
+            machine: "container-id".into(),
+            display_name: "web".into(),
+            container: true,
+            transfer: Some(Transfer {
+                folder: true,
+                folder_name: "not-a-local-destination".into(),
+                name: "container-id".into(),
+                guest: "/workspace/project copy".into(),
+                local: PathBuf::from("/local/project"),
+                upload: true,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn frame(
+        view: &mut FilesView,
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        busy: bool,
+        signal: &AtomicBool,
+    ) -> (Option<Request>, Vec<(String, egui::Rect)>) {
+        let mut request = None;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960.0, 640.0),
+                )),
+                ..Default::default()
+            },
+            |_| {
+                request = view.transfer_dialog(ctx, busy, Some(signal));
+            },
+        );
+        fn collect(shape: &egui::epaint::Shape, text: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::epaint::Shape::Text(shape) => text.push((
+                    shape.galley.job.text.clone(),
+                    shape.galley.rect.translate(shape.pos.to_vec2()),
+                )),
+                egui::epaint::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        collect(shape, text);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut text = vec![];
+        for shape in &output.shapes {
+            collect(&shape.shape, &mut text);
+        }
+        output.textures_delta.clear();
+        (request, text)
+    }
+
+    fn click(
+        view: &mut FilesView,
+        ctx: &egui::Context,
+        pos: egui::Pos2,
+        busy: bool,
+        signal: &AtomicBool,
+    ) -> Option<Request> {
+        frame(
+            view,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            busy,
+            signal,
+        );
+        frame(
+            view,
+            ctx,
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            busy,
+            signal,
+        )
+        .0
+    }
+
+    #[test]
+    fn folder_upload_review_submits_the_shown_paths_and_reports_folder_success() {
+        let ctx = egui::Context::default();
+        let mut view = upload_view();
+        let signal = AtomicBool::new(false);
+        for _ in 0..3 {
+            frame(&mut view, &ctx, vec![], false, &signal);
+        }
+        let (_, text) = frame(&mut view, &ctx, vec![], false, &signal);
+        assert!(
+            text.iter()
+                .any(|(text, _)| text.contains("matching files are replaced"))
+        );
+        assert!(!text.iter().any(|(text, _)| text == "New folder name"));
+        let button = text
+            .iter()
+            .filter(|(text, _)| text == "Upload folder")
+            .max_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y))
+            .unwrap()
+            .1;
+        assert!(button.bottom() < 640.0 && button.top() > 0.0);
+        let request = click(&mut view, &ctx, button.center(), false, &signal).unwrap();
+        assert!(
+            matches!(request, Request::UploadFolder { target, guest, local } if target == "container-id" && guest == "/workspace/project copy" && local == std::path::Path::new("/local/project"))
+        );
+        view.transferred("container-id", true, std::path::Path::new("/local/project"));
+        assert_eq!(view.notice.as_deref(), Some("Folder uploaded."));
+        assert!(!view.modal_open());
+    }
+
+    #[test]
+    fn folder_upload_stop_keeps_review_and_escape_cannot_hide_an_active_transfer() {
+        let ctx = egui::Context::default();
+        let mut view = upload_view();
+        let signal = AtomicBool::new(false);
+        for _ in 0..3 {
+            frame(&mut view, &ctx, vec![], true, &signal);
+        }
+        let (_, text) = frame(
+            &mut view,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            true,
+            &signal,
+        );
+        assert!(view.modal_open());
+        let button = text
+            .iter()
+            .find(|(text, _)| text == "Stop transfer")
+            .unwrap()
+            .1;
+        assert!(click(&mut view, &ctx, button.center(), true, &signal).is_none());
+        assert!(signal.load(Ordering::Acquire));
+        view.transfer_stopped("container-id", true);
+        assert!(
+            view.transfer_note
+                .as_deref()
+                .unwrap()
+                .contains("Some files may already have been written")
+        );
+        assert_eq!(
+            view.transfer.as_ref().unwrap().guest,
+            "/workspace/project copy"
+        );
     }
 }

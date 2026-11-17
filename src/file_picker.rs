@@ -77,12 +77,20 @@ impl FilePicker {
     }
 
     pub fn folder_destination(&mut self, frame: &eframe::Frame, ctx: &egui::Context) {
+        self.pick_folder(frame, "Choose where to save the folder", ctx);
+    }
+
+    pub fn folder_upload(&mut self, frame: &eframe::Frame, ctx: &egui::Context) {
+        self.pick_folder(frame, "Upload a folder", ctx);
+    }
+
+    fn pick_folder(&mut self, frame: &eframe::Frame, title: &str, ctx: &egui::Context) {
         if self.is_open() {
             return;
         }
         let dialog = rfd::AsyncFileDialog::new()
             .set_parent(frame)
-            .set_title("Choose where to save the folder");
+            .set_title(title);
         self.pending = Some(Box::pin(async move {
             dialog.pick_folder().await.map(|folder| vec![folder])
         }));
