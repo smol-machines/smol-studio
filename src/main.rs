@@ -24,6 +24,24 @@ use eframe::egui;
 use smol_studio::runtime::Runtime;
 
 fn main() -> eframe::Result {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--install")) {
+        if std::env::args_os().count() != 2 {
+            eprintln!("Run smol-studio --install without other arguments.");
+            std::process::exit(2);
+        }
+        match smol_studio::linux_install::install_current() {
+            Ok(path) => println!(
+                "Smol Studio is available in your application menu.\n{}",
+                path.display()
+            ),
+            Err(error) => {
+                eprintln!("Could not install Smol Studio: {error}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     let mut runtime = Runtime::discover();
     match smol_studio::preferences::Preferences::load() {
         Ok(p) => {
@@ -42,6 +60,10 @@ fn main() -> eframe::Result {
             Some("--help" | "-h") => {
                 println!(
                     "Smol Studio\n\nUsage: smol-studio [--cli PATH]\n\nThe Smol CLI is found beside Studio, on PATH, or through SMOL_STUDIO_CLI.\nClosing Studio leaves machines running."
+                );
+                #[cfg(target_os = "linux")]
+                println!(
+                    "\nInstall or upgrade the packaged Linux app for your user: smol-studio --install"
                 );
                 return Ok(());
             }

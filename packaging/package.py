@@ -14,6 +14,7 @@ import tomllib
 import zipfile
 from runtime_bundle import archive_guest_rootfs, seal_runtime, validate_disk_templates, validate_matching_runtimes, extract_runtime_tar, verify_macos_archive
 from docker_tools import bundle as bundle_docker_tools, target, verify_machine
+from linux_install import write_manifest
 
 app = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
@@ -102,13 +103,14 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.copytree(cli, resources / 'runtime', symlinks=True)
     shutil.copytree(engine, resources / 'engine', symlinks=True)
     docker_tools = bundle_docker_tools(resources / 'docker', args.tool_cache, system, arch)
-    if system == 'darwin':
+    if system in ('darwin', 'linux'):
         # Guest-only symlinks are invalid host links under strict macOS signing.
+        # Keep guest links and modes out of Linux host installation trees too.
         # The engine discovers these archives and extracts them into its cache.
         archive_guest_rootfs(resources / 'runtime')
         archive_guest_rootfs(resources / 'engine')
         # Runtime templates expand into the user cache instead of adding files
-        # inside the signed application on its first machine/container launch.
+        # inside the installed application on its first machine/container launch.
         seal_runtime(resources / 'runtime')
         seal_runtime(resources / 'engine')
     (root / 'build.json').write_text(json.dumps({
@@ -118,7 +120,6 @@ with tempfile.TemporaryDirectory() as temporary:
         'dockerTools': {item['name']: item['version'] for item in docker_tools['artifacts']}}, indent=2))
     if system == 'linux':
         shutil.copy2(app / 'packaging' / 'smol-studio.svg', root)
-        (root / 'smol-studio.desktop').write_text('[Desktop Entry]\nType=Application\nName=Smol Studio\nExec=smol-studio\nIcon=smol-studio\nTerminal=false\nCategories=Development;System;\n')
     if system == 'darwin':
         iconset = temporary / 'SmolStudio.iconset'
         iconset.mkdir()
@@ -133,6 +134,7 @@ with tempfile.TemporaryDirectory() as temporary:
         subprocess.run(['codesign', '--force', '--sign', '-', str(bundle)], check=True)
         subprocess.run(['codesign', '--verify', '--deep', '--strict', str(bundle)], check=True)
     if system == 'linux':
+        write_manifest(root)
         destination = args.output / f'{name}.tar.gz'
         with tarfile.open(destination, 'w:gz') as bundle:
             bundle.add(root, arcname=name)

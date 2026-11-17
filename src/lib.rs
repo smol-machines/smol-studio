@@ -2,6 +2,8 @@ pub mod app_access;
 pub mod app_routes;
 pub mod cloud;
 pub mod inventory;
+#[cfg(target_os = "linux")]
+pub mod linux_install;
 pub mod machine_settings;
 pub mod model;
 pub mod preferences;

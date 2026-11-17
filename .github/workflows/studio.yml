@@ -25,12 +25,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev libsecret-1-0 dbus-daemon gnome-keyring fish zsh
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev libsecret-1-0 dbus-daemon gnome-keyring fish zsh desktop-file-utils libglib2.0-bin
       - run: cargo fmt --all -- --check
       - name: Runtime bundle permissions
         run: python -m unittest discover -s packaging -p "test_*.py"
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Verify Linux desktop installation
+        if: runner.os == 'Linux'
+        run: cargo test --locked --lib linux_install::tests::native_desktop_launcher_handles_quoted_paths_without_a_shell -- --ignored --exact
       - name: Verify bundled Docker tools
         env:
           SMOL_STUDIO_DOCKER_TOOLS: ${{ runner.temp }}/studio-docker-tools
