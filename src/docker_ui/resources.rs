@@ -222,6 +222,8 @@ impl DockerView {
     }
     pub(super) fn open_resource_container(&mut self, runtime: &Runtime, id: &str) {
         self.kind = Kind::Containers;
+        self.compose = false;
+        self.compose_import = false;
         self.selected = Some(id.to_owned());
         self.details = None;
         self.rows.clear();
@@ -229,7 +231,7 @@ impl DockerView {
         self.query.clear();
         self.live_logs.reset();
         self.container_tab = ContainerTab::Overview;
-        self.submit(runtime, Action::List(Kind::Containers));
+        self.refresh(runtime);
     }
     pub(super) fn resource_details(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
         if self.storage.is_none() && self.network.is_none() {

@@ -1,4 +1,5 @@
 mod connection;
+mod container_list;
 mod diagnostics;
 mod image_archive;
 mod image_tag;
@@ -76,7 +77,7 @@ pub struct DockerView {
     file_error: Option<String>,
     projects: Vec<smol_studio::compose::Project>,
     project_selected: Option<String>,
-    project_query: String,
+    collapsed_projects: std::collections::HashSet<String>,
     project_logs_open: bool,
     project_service: Option<String>,
     project_logs: crate::live_logs_ui::LiveLogs,
@@ -97,6 +98,7 @@ pub struct DockerView {
 }
 impl DockerView {
     fn select_compose_files(&mut self, paths: &[std::path::PathBuf]) {
+        self.compose = true;
         self.compose_import = true;
         if paths.is_empty()
             || paths.len() > 32
@@ -203,7 +205,7 @@ impl DockerView {
             file_error: None,
             projects: vec![],
             project_selected: None,
-            project_query: String::new(),
+            collapsed_projects: std::collections::HashSet::new(),
             project_logs_open: false,
             project_service: None,
             project_logs: crate::live_logs_ui::LiveLogs::default(),
@@ -223,22 +225,21 @@ impl DockerView {
             terminal_request: None,
         }
     }
-    pub fn destination(&self) -> Option<Kind> {
-        if self.compose { None } else { Some(self.kind) }
+    pub fn destination(&self) -> Kind {
+        self.kind
     }
 
     pub fn navigating(&self) -> bool {
         self.pending.is_some()
     }
 
-    pub fn navigate(&mut self, runtime: &Runtime, destination: Option<Kind>) {
+    pub fn navigate(&mut self, runtime: &Runtime, destination: Kind) {
         if self.pending.is_some() {
             return;
         }
-        self.compose = destination.is_none();
-        if let Some(kind) = destination {
-            self.kind = kind;
-        }
+        self.compose = false;
+        self.compose_import = false;
+        self.kind = destination;
         self.query.clear();
         self.project_logs_open = false;
         self.project_service = None;
@@ -281,7 +282,9 @@ impl DockerView {
             Some(Action::MigrateRegistrySignins(_)) => "Migrating registry sign-ins…",
             Some(Action::ImportDesktop(_)) => "Importing from Docker Desktop…",
             Some(Action::Status) => "Checking Docker connection…",
-            Some(Action::Projects | Action::List(_)) => "Refreshing Docker resources…",
+            Some(Action::ContainerInventory | Action::Projects | Action::List(_)) => {
+                "Refreshing Docker resources…"
+            }
             Some(
                 Action::Project {
                     action: ProjectAction::Start,
@@ -360,8 +363,8 @@ impl DockerView {
         }
         self.submit(
             runtime,
-            if self.compose {
-                Action::Projects
+            if self.kind == Kind::Containers {
+                Action::ContainerInventory
             } else {
                 Action::List(self.kind)
             },
@@ -473,6 +476,9 @@ impl DockerView {
                     {
                         self.storage = Some(details);
                     }
+                }
+                Ok(Output::ContainerInventory(inventory, warning)) => {
+                    self.receive_container_inventory(runtime, inventory, warning);
                 }
                 Ok(Output::Projects(projects, warning)) => {
                     if let Some(warning) = warning {
@@ -593,7 +599,7 @@ impl DockerView {
                 Ok(Output::ComposeApplied { name, warning }) => {
                     self.project_selected = Some(name);
                     self.compose_import = false;
-                    self.project_query.clear();
+                    self.query.clear();
                     self.activity = if matches!(done.action, Action::Compose { up: true, .. }) {
                         "Project applied."
                     } else {
@@ -803,15 +809,22 @@ impl DockerView {
                     if matches!(done.action, Action::PullImage(_) | Action::CreateVolume(_)) {
                         self.resource_error = Some(e.clone());
                     }
-                    if matches!(done.action, Action::List(_) | Action::Projects) {
+                    if matches!(
+                        done.action,
+                        Action::List(_) | Action::Projects | Action::ContainerInventory
+                    ) {
                         self.connection = None;
                         self.check_connection(runtime, false);
                     }
                     self.activity = "Docker request failed; see details above.".into();
-                    if matches!(done.action, Action::Projects) || done.action.mutates() {
+                    if matches!(done.action, Action::Projects | Action::ContainerInventory)
+                        || done.action.mutates()
+                    {
                         self.projects_valid = false;
                     }
-                    if matches!(done.action, Action::List(_)) || done.action.mutates() {
+                    if matches!(done.action, Action::List(_) | Action::ContainerInventory)
+                        || done.action.mutates()
+                    {
                         self.valid = false;
                     }
                     if done.action.mutates() {
@@ -1010,80 +1023,6 @@ impl DockerView {
             self.new_resource = None;
         }
     }
-    fn project_list(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("compose-project-list")
-            .resizable(true)
-            .default_size(248.0)
-            .min_size(224.0)
-            .max_size(380.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).surface)
-                    .inner_margin(12),
-            )
-            .show(ui, |ui| {
-                design::workspace_search(ui, &mut self.project_query, "Search projects…");
-                ui.add_space(12.0);
-                design::eyebrow(ui, &format!("PROJECTS  /  {}", self.projects.len()));
-                ui.add_space(8.0);
-                let query = self.project_query.to_lowercase();
-                let visible: Vec<_> = self
-                    .projects
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, p)| p.name.to_lowercase().contains(&query))
-                    .map(|(i, _)| i)
-                    .collect();
-                if visible.is_empty() {
-                    ui.label(
-                        RichText::new(if !self.projects_valid {
-                            "Refresh to discover projects."
-                        } else if self.projects.is_empty() {
-                            "No Compose projects yet"
-                        } else {
-                            "No matching projects"
-                        })
-                        .small()
-                        .color(design::palette(ui).muted),
-                    );
-                }
-                if self.pending.is_some() {
-                    ui.disable();
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("compose-projects-scroll")
-                    .show_rows(ui, 60.0, visible.len(), |ui, range| {
-                        for &index in &visible[range] {
-                            let project = &self.projects[index];
-                            let subtitle = format!(
-                                "{} · {} running",
-                                count(project.services().len(), "service"),
-                                project.running()
-                            );
-                            if design::resource_row(
-                                ui,
-                                !self.compose_import
-                                    && self.project_selected.as_ref() == Some(&project.name),
-                                &project.name,
-                                &subtitle,
-                                project.state(),
-                                design::Icon::Containers,
-                            )
-                            .clicked()
-                            {
-                                if self.project_selected.as_deref() != Some(&project.name) {
-                                    self.project_logs_open = false;
-                                    self.project_service = None;
-                                    self.project_logs.reset();
-                                }
-                                self.project_selected = Some(project.name.clone());
-                                self.compose_import = false;
-                                self.text.clear();
-                            }
-                        }
-                    });
-            });
-    }
     fn project_details(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
         let Some(project) = self
             .projects
@@ -1247,7 +1186,7 @@ impl DockerView {
                             self.container_tab = ContainerTab::Overview;
                             self.live_logs.reset();
                             self.text.clear();
-                            self.submit(runtime, Action::List(Kind::Containers));
+                            self.refresh(runtime);
                         }
                     });
                 }
@@ -1536,7 +1475,7 @@ impl DockerView {
                             self.compose = true;
                             self.compose_import = false;
                             self.project_selected = Some(project.clone());
-                            self.submit(runtime, Action::Projects);
+                            self.refresh(runtime);
                         }
                         if let Some(service) = &details.service {
                             ui.label(
@@ -1572,7 +1511,7 @@ impl DockerView {
                     .collect::<Vec<_>>(),
             );
         }
-        if self.compose && ui.is_enabled() && self.pending.is_none() {
+        if self.kind == Kind::Containers && ui.is_enabled() && self.pending.is_none() {
             let dropped = ctx.input(|i| i.raw.dropped_files.clone());
             if !dropped.is_empty() {
                 self.pick_mode = if self.compose_import {
@@ -1626,14 +1565,8 @@ impl DockerView {
                     ui.vertical(|ui| {
                         design::section_title(
                             ui,
-                            if self.compose {
-                                "Compose projects"
-                            } else {
-                                self.kind.label()
-                            },
-                            &if self.compose && self.projects_valid {
-                                count(self.projects.len(), "project")
-                            } else if !self.compose && self.valid {
+                            self.kind.label(),
+                            &if self.valid {
                                 match self.kind {
                                     Kind::Containers => format!(
                                         "{} · {} running",
@@ -1653,19 +1586,9 @@ impl DockerView {
                                 "Check your connection to Smol".into()
                             },
                         );
-                        if self.compose {
-                            ui.label(
-                                RichText::new(
-                                    "Containers grouped into applications by Docker Compose.",
-                                )
-                                .size(12.0)
-                                .color(design::palette(ui).muted),
-                            );
-                        }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if !self.compose
-                            && self.kind == Kind::Containers
+                        if self.kind == Kind::Containers
                             && !cfg!(windows)
                             && ui
                                 .add_enabled(
@@ -1676,11 +1599,11 @@ impl DockerView {
                         {
                             self.open_run_container(runtime, None);
                         }
-                        if self.compose && !cfg!(windows) {
+                        if self.kind == Kind::Containers && !cfg!(windows) {
                             if ui
                                 .add_enabled(
                                     self.pending.is_none() && self.connected(),
-                                    design::primary(ui, "+  Open project"),
+                                    egui::Button::new("Open Compose…"),
                                 )
                                 .clicked()
                             {
@@ -1793,76 +1716,8 @@ impl DockerView {
         {
             self.resource_list(ui, runtime);
         }
-        if self.compose && !cfg!(windows) && self.connected() {
-            self.project_list(ui);
-        }
-        if self.kind == Kind::Containers && !self.compose && !cfg!(windows) && self.connected() {
-            egui::Panel::left("container-list")
-                .resizable(true)
-                .default_size(248.0)
-                .min_size(224.0)
-                .max_size(380.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(design::palette(ui).surface)
-                        .inner_margin(12),
-                )
-                .show(ui, |ui| {
-                    design::workspace_search(ui, &mut self.query, "Search containers…");
-                    ui.add_space(12.0);
-                    design::eyebrow(ui, &format!("CONTAINERS  /  {}", self.rows.len()));
-                    ui.add_space(8.0);
-                    let query = self.query.to_lowercase();
-                    let visible: Vec<_> = self
-                        .rows
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, r)| {
-                            ["Names", "Image", "ID"]
-                                .iter()
-                                .any(|key| text(r, key).to_lowercase().contains(&query))
-                        })
-                        .map(|(index, _)| index)
-                        .collect();
-                    if visible.is_empty() && self.valid {
-                        ui.label(
-                            RichText::new(if self.rows.is_empty() {
-                                "No containers yet"
-                            } else {
-                                "No matching containers"
-                            })
-                            .small()
-                            .color(design::palette(ui).muted),
-                        );
-                    }
-                    if self.pending.is_some() {
-                        ui.disable();
-                    }
-                    egui::ScrollArea::vertical()
-                        .id_salt("container-list-scroll")
-                        .show_rows(ui, 60.0, visible.len(), |ui, range| {
-                            for &index in &visible[range] {
-                                let row = self.rows[index].clone();
-                                let id = text(&row, "ID");
-                                if design::resource_row(
-                                    ui,
-                                    self.selected.as_ref() == Some(&id),
-                                    &text(&row, "Names"),
-                                    &text(&row, "Image"),
-                                    &text(&row, "State"),
-                                    design::Icon::Containers,
-                                )
-                                .clicked()
-                                {
-                                    self.selected = Some(id.clone());
-                                    self.details = None;
-                                    self.live_logs.reset();
-                                    self.container_tab = ContainerTab::Overview;
-                                    self.submit(runtime, Action::Inspect(id));
-                                }
-                            }
-                        });
-                });
+        if self.kind == Kind::Containers && !cfg!(windows) && self.connected() {
+            self.container_list(ui, runtime);
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(24)).show(ui,|ui| {
             if cfg!(windows){ui.label("The Docker API is available on macOS and Linux. Local and cloud machines are available on Windows.");return;}
@@ -1892,7 +1747,7 @@ impl DockerView {
                 ui.add_space(70.0);
                 ui.vertical_centered(|ui| {
                     ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first container"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {"Loading containers…"}else{"Couldn’t load containers"});
-                    ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Run a local image, or open Compose projects to start a multi-container app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
+                    ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Run a container or open a Compose file to start your app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
                     ui.add_space(16.0);
                     if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(),design::primary(ui, "Run container…")).clicked(){self.open_run_container(runtime,None);}
                     if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop…")).clicked() { self.open_migration(runtime); }

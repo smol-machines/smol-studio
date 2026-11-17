@@ -464,20 +464,13 @@ impl Studio {
                     self.workspace = Workspace::Kubernetes;
                 }
                 ui.add_enabled_ui(!self.docker.navigating(), |ui| {
-                    for (destination, icon, label) in [
-                        (
-                            Some(Kind::Containers),
-                            Icon::Containers,
-                            "Docker containers",
-                        ),
-                        (None, Icon::Project, "Compose projects"),
-                    ] {
-                        let selected = self.workspace == Workspace::Containers
-                            && self.docker.destination() == destination;
-                        if design::nav(ui, selected, icon, label).clicked() && !selected {
-                            self.workspace = Workspace::Containers;
-                            self.docker.navigate(&self.runtime, destination);
-                        }
+                    let selected = self.workspace == Workspace::Containers
+                        && self.docker.destination() == Kind::Containers;
+                    if design::nav(ui, selected, Icon::Containers, "Containers").clicked()
+                        && !selected
+                    {
+                        self.workspace = Workspace::Containers;
+                        self.docker.navigate(&self.runtime, Kind::Containers);
                     }
                     ui.add_space(12.0);
                     design::nav_group(ui, "Resources");
@@ -487,10 +480,10 @@ impl Studio {
                         (Kind::Networks, Icon::Network, "Networks"),
                     ] {
                         let selected = self.workspace == Workspace::Containers
-                            && self.docker.destination() == Some(kind);
+                            && self.docker.destination() == kind;
                         if design::nav(ui, selected, icon, label).clicked() && !selected {
                             self.workspace = Workspace::Containers;
-                            self.docker.navigate(&self.runtime, Some(kind));
+                            self.docker.navigate(&self.runtime, kind);
                         }
                     }
                 });

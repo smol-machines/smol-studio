@@ -85,6 +85,7 @@ pub enum Action {
     PullImage(String),
     CreateVolume(String),
     Projects,
+    ContainerInventory,
     DiscoverProject(String),
     Project {
         name: String,
@@ -135,6 +136,7 @@ impl Action {
                 | Self::Stats(_)
                 | Self::StorageInspect { .. }
                 | Self::OpenVolumeFolder { .. }
+                | Self::ContainerInventory
                 | Self::Projects
                 | Self::DiscoverProject(_)
                 | Self::ReviewImageTag { .. }
@@ -161,6 +163,7 @@ pub enum Output {
     RunImages(Vec<crate::container_run::Image>),
     ContainerCreated(crate::container_run::Created),
     Rows(Kind, Vec<Value>),
+    ContainerInventory(crate::container_inventory::Inventory, Option<String>),
     Projects(Vec<crate::compose::Project>, Option<String>),
     DiscoveredSource(crate::compose::Source),
     ComposeApplied {
@@ -242,6 +245,17 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
             crate::storage::validate_volume(name)?;
             args.extend(["volume".into(), "create".into(), name.clone()]);
         }
+        Action::ContainerInventory => args.extend(
+            [
+                "container",
+                "ls",
+                "--all",
+                "--no-trunc",
+                "--format",
+                crate::compose::LIST_FORMAT,
+            ]
+            .map(str::to_owned),
+        ),
         Action::Projects => args.extend(
             [
                 "container",
@@ -532,6 +546,19 @@ fn execute_with_progress(
         }
         Action::NetworkInspect(id) => {
             Ok(Output::Network(crate::network::Details::parse(id, &bytes)?))
+        }
+        Action::ContainerInventory => {
+            let mut inventory = crate::container_inventory::Inventory::parse(&bytes)?;
+            let warning = match crate::compose::source_store(runtime)
+                .and_then(|path| crate::compose::load_sources(&path))
+            {
+                Ok(sources) => {
+                    crate::compose::attach_sources(&mut inventory.projects, sources);
+                    None
+                }
+                Err(error) => Some(error),
+            };
+            Ok(Output::ContainerInventory(inventory, warning))
         }
         Action::Projects => {
             let mut projects = crate::compose::parse(&bytes)?;
@@ -1033,6 +1060,7 @@ mod tests {
             },
             Action::Delete("ab12".into()),
             Action::List(Kind::Containers),
+            Action::ContainerInventory,
             Action::Inspect("ab12".into()),
             Action::Stats("ab12".into()),
             Action::NetworkInspect("a".repeat(64)),

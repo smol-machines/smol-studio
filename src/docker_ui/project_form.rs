@@ -7,6 +7,17 @@ impl DockerView {
     pub(super) fn project_form(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         let enabled = self.pending.is_none();
+        if ui
+            .add_enabled(enabled, egui::Button::new("Back to containers"))
+            .clicked()
+        {
+            self.compose_import = false;
+            self.compose = self
+                .project_selected
+                .as_ref()
+                .is_some_and(|name| self.projects.iter().any(|p| &p.name == name));
+            return;
+        }
         let body_height = (ui.available_height() - 80.0).max(100.0);
         egui::ScrollArea::vertical().id_salt("compose-form").max_height(body_height).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(12.0);

@@ -244,8 +244,7 @@ impl DesktopMenu {
         let mut docker = Vec::new();
         for (title, key, code) in [
             ("Machines", "1", Key::Num1),
-            ("Docker Containers", "2", Key::Num2),
-            ("Compose projects", "3", Key::Num3),
+            ("Containers", "2", Key::Num2),
             ("Kubernetes", "8", Key::Num8),
             ("Images", "4", Key::Num4),
             ("Volumes", "5", Key::Num5),
