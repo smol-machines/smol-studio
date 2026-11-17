@@ -268,7 +268,6 @@ impl DesktopMenu {
         window.addItem(&zoom);
         window.setAutoenablesItems(true);
         app.setWindowsMenu(Some(&window));
-        drop(add);
         // Quit must use Studio's close guard, not NSApplication.terminate, which
         // exits the event loop before an in-flight operation can finish.
         for index in 0..app_menu.numberOfItems() {
