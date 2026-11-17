@@ -515,4 +515,53 @@ mod tests {
         }
         assert!(!root.path().join(".smol/bin/.smol-studio-path").exists());
     }
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "requires SMOL_STUDIO_DOCKER_TOOLS; exercises real packaged executables with a private profile and no user settings changes"]
+    fn real_bundled_terminal_tools_can_be_removed_and_reinstalled() {
+        let bundle = PathBuf::from(
+            std::env::var_os("SMOL_STUDIO_DOCKER_TOOLS").expect("verified tool bundle"),
+        );
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("owned-profile");
+        fs::write(&profile, b"# keep this profile exactly").unwrap();
+        for _ in 0..2 {
+            {
+                let _lock = directory_lock(root.path()).unwrap();
+                install_binaries(&bundle, root.path()).unwrap();
+                let path = receipt::path(root.path());
+                let mut record = receipt::load(&path).unwrap();
+                unix::register_recorded(
+                    &profile,
+                    &unix::snippet(&bin(root.path()), false).unwrap(),
+                    Some((&mut record, &path)),
+                )
+                .unwrap();
+                write_marker(root.path(), b"1\n").unwrap();
+            }
+            let shell = |command: &str| {
+                std::process::Command::new("/bin/sh")
+                    .args(["-c", command, "studio-terminal-test"])
+                    .arg(&profile)
+                    .env("PATH", "/studio-no-system-tools")
+                    .output()
+                    .unwrap()
+            };
+            let output = shell(". \"$1\"; docker --version");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(String::from_utf8_lossy(&output.stdout).contains("Docker version"));
+            remove(&bundle, root.path()).unwrap();
+            assert!(!shell(". \"$1\"; command -v docker").status.success());
+            assert_eq!(fs::read(&profile).unwrap(), b"# keep this profile exactly");
+            for (source, _) in binaries(&bundle).unwrap() {
+                assert!(!bin(root.path()).join(source.file_name().unwrap()).exists());
+            }
+            assert!(removed(root.path()));
+        }
+    }
 }

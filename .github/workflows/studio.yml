@@ -38,6 +38,7 @@ jobs:
           python packaging/docker_tools.py --output "${{ runner.temp }}/studio-docker-tools" --cache "${{ runner.temp }}/studio-docker-downloads"
           cargo test --locked --lib docker_tools::tests::real_bundled_plugins_work_without_an_existing_docker_installation -- --ignored
           cargo test --locked --lib shell_tools::tests::real_bundled_cli_is_available_from_a_clean_shell_path -- --ignored
+          cargo test --locked --lib shell_tools::tests::real_bundled_terminal_tools_can_be_removed_and_reinstalled -- --ignored
       - run: cargo build --locked
       - uses: actions/upload-artifact@v4
         with:
