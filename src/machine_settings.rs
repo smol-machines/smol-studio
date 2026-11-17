@@ -50,7 +50,17 @@ pub enum Protocol {
 }
 
 impl Port {
-    fn argument(&self) -> String {
+    pub fn validate_mappings(ports: &[Self]) -> Result<(), String> {
+        let mut hosts = HashSet::new();
+        for port in ports {
+            if port.host == 0 || port.guest == 0 || !hosts.insert((port.host, port.protocol)) {
+                return Err("Use ports from 1–65535, with a different host port for each mapping of the same protocol.".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn argument(&self) -> String {
         format!(
             "{}:{}/{}",
             self.host,
@@ -137,12 +147,7 @@ impl Settings {
                 return Err("Each shared folder needs a different guest path.".into());
             }
         }
-        let mut hosts = HashSet::new();
-        for port in &next.port_mappings {
-            if port.host == 0 || port.guest == 0 || !hosts.insert((port.host, port.protocol)) {
-                return Err("Use ports from 1–65535, with a different host port for each mapping of the same protocol.".into());
-            }
-        }
+        Port::validate_mappings(&next.port_mappings)?;
         if !next.network && !next.port_mappings.is_empty() {
             return Err("Enable networking to use published ports.".into());
         }

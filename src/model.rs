@@ -132,11 +132,7 @@ pub struct SharedFolder {
     pub guest: String,
     pub read_only: bool,
 }
-#[derive(Clone, Debug)]
-pub struct PublishedPort {
-    pub host: u16,
-    pub guest: u16,
-}
+pub use crate::machine_settings::Port as PublishedPort;
 #[derive(Clone, Debug)]
 pub struct NewMachine {
     pub name: String,
@@ -163,6 +159,11 @@ impl Default for NewMachine {
 }
 
 impl NewMachine {
+    pub fn validate_local(&self) -> Result<(), String> {
+        self.validate()?;
+        PublishedPort::validate_mappings(&self.ports)
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let name = self.name.as_bytes();
         if name.is_empty()

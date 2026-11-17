@@ -218,7 +218,7 @@ impl Runtime {
                 // conflict with its captured execution.
             }
             Operation::Create(m) => {
-                m.validate()?;
+                m.validate_local()?;
                 args.extend([
                     "create".into(),
                     "--local".into(),
@@ -248,10 +248,7 @@ impl Runtime {
                     ]);
                 }
                 for port in &m.ports {
-                    args.extend([
-                        "--port".into(),
-                        format!("{}:{}", port.host, port.guest).into(),
-                    ]);
+                    args.extend(["--port".into(), port.argument().into()]);
                 }
             }
         }
@@ -1443,3 +1440,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "runtime/ports_tests.rs"]
+mod ports_tests;

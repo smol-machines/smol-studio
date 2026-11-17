@@ -1,5 +1,6 @@
 use crate::{design, file_picker::FilePicker};
 use eframe::egui::{self, RichText};
+use smol_studio::machine_settings::Protocol;
 use smol_studio::model::{Machine, NewMachine, Operation, PublishedPort, SharedFolder};
 
 #[derive(Default)]
@@ -229,11 +230,25 @@ impl Editor {
                                         ui.add(
                                             egui::DragValue::new(&mut port.guest).range(1..=65535),
                                         );
-                                        ui.label(
-                                            RichText::new("TCP")
-                                                .small()
-                                                .color(design::palette(ui).muted),
-                                        );
+                                        egui::ComboBox::from_id_salt("protocol")
+                                            .selected_text(if port.protocol == Protocol::Tcp {
+                                                "TCP"
+                                            } else {
+                                                "UDP"
+                                            })
+                                            .width(64.0)
+                                            .show_ui(ui, |ui| {
+                                                ui.selectable_value(
+                                                    &mut port.protocol,
+                                                    Protocol::Tcp,
+                                                    "TCP",
+                                                );
+                                                ui.selectable_value(
+                                                    &mut port.protocol,
+                                                    Protocol::Udp,
+                                                    "UDP",
+                                                );
+                                            });
                                         if ui.small_button("Remove").clicked() {
                                             remove = Some(index);
                                         }
@@ -247,6 +262,7 @@ impl Editor {
                                 self.draft.ports.push(PublishedPort {
                                     host: 8080,
                                     guest: 8080,
+                                    protocol: Protocol::Tcp,
                                 });
                             }
                             ui.label(
@@ -264,7 +280,7 @@ impl Editor {
                                     .color(design::palette(ui).red),
                             );
                         } else if !self.draft.name.is_empty()
-                            && let Err(e) = self.draft.validate()
+                            && let Err(e) = self.draft.validate_local()
                         {
                             ui.label(RichText::new(e).small().color(design::palette(ui).red));
                         }
@@ -288,7 +304,7 @@ impl Editor {
                         );
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let valid = self.draft.validate().is_ok()
+                        let valid = self.draft.validate_local().is_ok()
                             && !machines.iter().any(|m| m.name == self.draft.name);
                         if ui
                             .add_enabled(

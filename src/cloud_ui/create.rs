@@ -1,4 +1,5 @@
 use super::*;
+use smol_studio::machine_settings::Protocol;
 
 impl CloudView {
     pub(super) fn create_dialog(&mut self, ctx: &egui::Context) {
@@ -114,6 +115,7 @@ impl CloudView {
                             draft.ports.push(smol_studio::model::PublishedPort {
                                 host: 8080,
                                 guest: 8080,
+                                protocol: Protocol::Tcp,
                             });
                         }
                     });
@@ -206,6 +208,9 @@ fn validate(draft: &NewMachine) -> Result<(), String> {
     smol_studio::storage::validate_reference(draft.image.trim())?;
     let mut ports = std::collections::BTreeSet::new();
     for port in &draft.ports {
+        if port.protocol != Protocol::Tcp {
+            return Err("Cloud app ports currently support TCP only.".into());
+        }
         if !ports.insert(port.guest) {
             return Err(format!(
                 "Guest port {} is listed more than once.",
@@ -234,10 +239,12 @@ mod tests {
             PublishedPort {
                 host: 8080,
                 guest: 80,
+                protocol: Protocol::Tcp,
             },
             PublishedPort {
                 host: 8081,
                 guest: 80,
+                protocol: Protocol::Tcp,
             },
         ];
         assert!(
@@ -247,6 +254,9 @@ mod tests {
         );
         draft.ports[1].guest = 443;
         assert!(validate(&draft).is_ok());
+        draft.ports[1].protocol = Protocol::Udp;
+        assert!(validate(&draft).unwrap_err().contains("TCP only"));
+        draft.ports[1].protocol = Protocol::Tcp;
         draft.ports[1].guest = 0;
         assert!(validate(&draft).is_err());
     }
