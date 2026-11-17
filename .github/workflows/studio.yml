@@ -18,6 +18,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Diagnose Windows ACL fixture setup
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          import json, os, pathlib, re, subprocess, tempfile
+          source = pathlib.Path('src/registry_credentials/tests.rs').read_text()
+          script = re.search(r'let script = if protect \{\s*"([^"]+)"', source).group(1)
+          with tempfile.TemporaryDirectory(prefix='studio-acl-diagnostic-') as root:
+              config = pathlib.Path(root) / 'config.json'
+              config.write_text('{}')
+              env = os.environ.copy()
+              env['STUDIO_TEST_CONFIG'] = str(config)
+              result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], env=env, text=True, capture_output=True)
+              print(json.dumps({'exit': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr}))
+              assert result.returncode == 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

@@ -286,7 +286,11 @@ fn windows_config_keeps_custom_access_rules() {
             .env("STUDIO_TEST_CONFIG", path)
             .output()
             .unwrap();
-        assert!(out.status.success(), "owned ACL fixture failed");
+        assert!(
+            out.status.success(),
+            "owned ACL fixture failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8(out.stdout).unwrap().trim().into()
     }
     let f = Fixture::new();
