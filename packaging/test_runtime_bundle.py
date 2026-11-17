@@ -1,16 +1,18 @@
 import os
+import io
 from contextlib import contextmanager
 from pathlib import Path
 import plistlib
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
 
-from runtime_bundle import archive_guest_rootfs, seal_runtime, validate_disk_templates, validate_matching_runtimes
+from runtime_bundle import archive_guest_rootfs, seal_runtime, validate_disk_templates, validate_matching_runtimes, extract_runtime_tar, verify_macos_archive
 
 
 @contextmanager
@@ -46,6 +48,115 @@ class DiskTemplateTests(unittest.TestCase):
                         (root / (name + '.zst')).touch()
                     with self.assertRaisesRegex(ValueError, name):
                         validate_disk_templates(root)
+
+
+class RuntimeArchiveTests(unittest.TestCase):
+    def metadata(self):
+        return (struct.pack('>II16sH', 0x00051607, 0x00020000, bytes(16), 2)
+                + struct.pack('>III', 9, 50, 32) + struct.pack('>III', 2, 82, 0) + bytes(32))
+
+    def test_only_valid_host_metadata_is_omitted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'runtime.tar'
+            files = {'smol': b'host executable', '._smol': self.metadata(),
+                     'notes': b'host notes', '._notes': b'ordinary dotfile',
+                     'invalid': b'host file', '._invalid': self.metadata()[:40],
+                     '._orphan': self.metadata(),
+                     'agent-rootfs/file': b'guest file',
+                     'agent-rootfs/._file': self.metadata()}
+            with tarfile.open(source, 'w') as archive:
+                for name, contents in files.items():
+                    item = tarfile.TarInfo('./runtime/' + name)
+                    item.size = len(contents)
+                    archive.addfile(item, io.BytesIO(contents))
+            extracted = root / 'extracted'
+            extract_runtime_tar(source, extracted)
+            for name, contents in files.items():
+                path = extracted / 'runtime' / name
+                if name == '._smol':
+                    self.assertFalse(path.exists())
+                else:
+                    self.assertEqual(path.read_bytes(), contents)
+
+    @unittest.skipUnless(os.name == 'posix', 'requires symlinks')
+    def test_guest_absolute_links_are_kept_but_never_used_for_extraction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            outside = root / 'outside'
+            outside.mkdir()
+            (outside / 'kept').write_bytes(b'original')
+            source = root / 'runtime.tar'
+            with tarfile.open(source, 'w') as archive:
+                link = tarfile.TarInfo('runtime/agent-rootfs/link')
+                link.type = tarfile.SYMTYPE
+                link.linkname = str(outside)
+                archive.addfile(link)
+                payload = tarfile.TarInfo('runtime/agent-rootfs/link/kept')
+                payload.size = 7
+                archive.addfile(payload, io.BytesIO(b'changed'))
+            with self.assertRaises(tarfile.FilterError):
+                extract_runtime_tar(source, root / 'extracted')
+            self.assertEqual((outside / 'kept').read_bytes(), b'original')
+            self.assertEqual(os.readlink(root / 'extracted/runtime/agent-rootfs/link'), str(outside))
+
+    def test_host_traversal_is_still_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'runtime.tar'
+            with tarfile.open(source, 'w') as archive:
+                item = tarfile.TarInfo('../escaped')
+                item.size = 1
+                archive.addfile(item, io.BytesIO(b'x'))
+            with self.assertRaises(tarfile.FilterError):
+                extract_runtime_tar(source, root / 'extracted')
+            self.assertFalse((root / 'escaped').exists())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native tar, ditto and codesign')
+    def test_native_appledouble_archive_keeps_resource_seal_after_extraction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / 'source/runtime'
+            runtime.mkdir(parents=True)
+            payload = runtime / 'payload'
+            payload.write_bytes(b'host payload')
+            subprocess.run(['xattr', '-w', 'com.smolmachines.archive-fixture', 'metadata', str(payload)], check=True)
+            source = root / 'runtime.tar'
+            environment = {key: value for key, value in os.environ.items() if key != 'COPYFILE_DISABLE'}
+            subprocess.run(['tar', '-cf', str(source), '-C', str(runtime.parent), 'runtime'], check=True, env=environment)
+            with tarfile.open(source) as archive:
+                self.assertTrue(any('/._' in member.name for member in archive))
+            for filtered in (False, True):
+                parent = root / ('fixed' if filtered else 'baseline')
+                app = parent / 'Fixture.app'
+                contents = app / 'Contents'
+                binaries = contents / 'MacOS'
+                binaries.mkdir(parents=True)
+                shutil.copyfile('/usr/bin/true', binaries / 'fixture')
+                (binaries / 'fixture').chmod(0o755)
+                with (contents / 'Info.plist').open('wb') as output:
+                    plistlib.dump({'CFBundleIdentifier': 'com.smolmachines.archive-fixture',
+                                  'CFBundleExecutable': 'fixture', 'CFBundlePackageType': 'APPL'}, output)
+                resources = contents / 'Resources'
+                resources.mkdir()
+                if filtered:
+                    extract_runtime_tar(source, resources)
+                else:
+                    with tarfile.open(source) as archive:
+                        archive.extractall(resources, filter='data')
+                subprocess.run(['codesign', '--force', '--sign', '-', str(app)], check=True, capture_output=True)
+                subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True, capture_output=True)
+                shipped = root / (parent.name + '.zip')
+                subprocess.run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(parent), str(shipped)], check=True)
+                restored = root / (parent.name + '-extracted')
+                if filtered:
+                    verify_macos_archive(shipped, app, restored)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'archive changed'):
+                        verify_macos_archive(shipped, app, restored)
+                    result = subprocess.run(['codesign', '--verify', '--deep', '--strict',
+                                             str(restored / parent.name / app.name)], capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
 
 
 class MatchingRuntimeTests(unittest.TestCase):

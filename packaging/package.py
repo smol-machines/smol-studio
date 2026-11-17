@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import plistlib
 import shutil
 import subprocess
@@ -12,22 +12,8 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
-from runtime_bundle import archive_guest_rootfs, seal_runtime, validate_disk_templates, validate_matching_runtimes
+from runtime_bundle import archive_guest_rootfs, seal_runtime, validate_disk_templates, validate_matching_runtimes, extract_runtime_tar, verify_macos_archive
 from docker_tools import bundle as bundle_docker_tools, target, verify_machine
-
-def runtime_filter(member, destination):
-    # Absolute symlinks inside the guest filesystem are interpreted relative to
-    # the guest root at boot; preserve them, but never extract through one.
-    parts = PurePosixPath(member.name).parts
-    guest_link = (member.issym() and member.linkname.startswith('/') and
-                  len(parts) > 2 and parts[1] == 'agent-rootfs' and '..' not in parts and
-                  not member.name.startswith('/'))
-    if guest_link:
-        parent = (Path(destination) / member.name).parent.resolve()
-        if not parent.is_relative_to(Path(destination).resolve()):
-            raise ValueError('Guest symlink parent escapes the archive.')
-        return member
-    return tarfile.data_filter(member, destination)
 
 app = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
@@ -85,8 +71,7 @@ with tempfile.TemporaryDirectory() as temporary:
                         raise SystemExit('Unsafe path in distribution archive.')
                 distribution.extractall(extracted)
         else:
-            with tarfile.open(source) as distribution:
-                distribution.extractall(extracted, filter=runtime_filter)
+            extract_runtime_tar(source, extracted)
         candidates = [path for path in extracted.rglob(executable) if path.is_file()]
         if len(candidates) != 1:
             raise SystemExit(f'Archive must contain exactly one {executable} launcher.')
@@ -154,6 +139,7 @@ with tempfile.TemporaryDirectory() as temporary:
     elif system == 'darwin':
         destination = args.output / f'{name}.zip'
         subprocess.run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(root), str(destination)], check=True)
+        verify_macos_archive(destination, bundle, temporary / 'archive-check')
     else:
         destination = Path(shutil.make_archive(str(args.output / name), 'zip', root_dir=temporary, base_dir=name))
     digest = hashlib.file_digest(destination.open('rb'), 'sha256').hexdigest()
