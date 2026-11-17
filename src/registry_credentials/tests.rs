@@ -277,12 +277,15 @@ fn registry_addresses_preserve_ports_and_docker_hub_identity() {
 fn windows_config_keeps_custom_access_rules() {
     fn access(path: &Path, protect: bool) -> String {
         let script = if protect {
-            "$p=$env:STUDIO_TEST_CONFIG; $a=Get-Acl -LiteralPath $p; $a.SetAccessRuleProtection($true,$false); $id=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $r=New-Object System.Security.AccessControl.FileSystemAccessRule($id,'FullControl','Allow'); $a.SetAccessRule($r); Set-Acl -LiteralPath $p -AclObject $a; (Get-Acl -LiteralPath $p).Sddl"
+            "$ErrorActionPreference='Stop'; $p=$env:STUDIO_TEST_CONFIG; $a=Get-Acl -LiteralPath $p; $a.SetAccessRuleProtection($true,$false); $id=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $r=New-Object System.Security.AccessControl.FileSystemAccessRule($id,'FullControl','Allow'); $a.SetAccessRule($r); Set-Acl -LiteralPath $p -AclObject $a; (Get-Acl -LiteralPath $p).Sddl"
         } else {
-            "(Get-Acl -LiteralPath $env:STUDIO_TEST_CONFIG).Sddl"
+            "$ErrorActionPreference='Stop'; (Get-Acl -LiteralPath $env:STUDIO_TEST_CONFIG).Sddl"
         };
         let out = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            // Cargo can be launched by PowerShell 7; Windows PowerShell must
+            // rebuild its own module path instead of loading incompatible PS7 modules.
+            .env_remove("PSModulePath")
             .env("STUDIO_TEST_CONFIG", path)
             .output()
             .unwrap();
@@ -295,7 +298,10 @@ fn windows_config_keeps_custom_access_rules() {
     }
     let f = Fixture::new();
     let original = access(&f.config, true);
-    assert!(!original.is_empty());
+    assert!(
+        original.contains("D:P"),
+        "fixture DACL must disable inheritance"
+    );
     f.apply(&f.plan()).unwrap();
     assert_eq!(access(&f.config, false), original);
     assert_eq!(
