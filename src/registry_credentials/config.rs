@@ -5,6 +5,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
+#[cfg(unix)]
+#[path = "unix_config.rs"]
+mod unix;
 #[cfg(windows)]
 #[path = "windows_config.rs"]
 mod windows;
@@ -15,6 +18,8 @@ pub(super) struct Config {
     pub hash: String,
     pub value: serde_json::Value,
     permissions: fs::Permissions,
+    #[cfg(unix)]
+    access: unix::Access,
     #[cfg(windows)]
     access: Vec<u8>,
 }
@@ -32,6 +37,8 @@ impl Config {
         if !metadata.is_file() || metadata.len() > 1024 * 1024 {
             return Err("Docker's configuration is not a supported regular file.".into());
         }
+        #[cfg(unix)]
+        let access = unix::Access::read(&file)?;
         let mut bytes = Zeroizing::new(Vec::new());
         file.take(1024 * 1024 + 1)
             .read_to_end(&mut bytes)
@@ -62,6 +69,8 @@ impl Config {
             hash: format!("{:x}", Sha256::digest(&*bytes)),
             value,
             permissions: metadata.permissions(),
+            #[cfg(unix)]
+            access,
             #[cfg(windows)]
             access,
         })
@@ -75,7 +84,7 @@ impl Config {
 
     pub fn unchanged(&self) -> Result<(), String> {
         let current = Self::read(&self.path)?;
-        #[cfg(windows)]
+        #[cfg(any(unix, windows))]
         if current.access != self.access {
             return Err("Docker's configuration access rules changed. Review again.".into());
         }
@@ -112,6 +121,9 @@ impl Config {
         );
         let mut stage = tempfile::NamedTempFile::new_in(self.target.parent().unwrap())
             .map_err(|_| "Cannot stage Docker's configuration.")?;
+        #[cfg(unix)]
+        self.access.apply(stage.as_file(), &self.permissions)?;
+        #[cfg(not(unix))]
         stage
             .as_file()
             .set_permissions(self.permissions.clone())

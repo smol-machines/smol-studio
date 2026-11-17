@@ -639,3 +639,133 @@ fn verify_real_docker_uses_migrated_signin(bundle: &Path, config: &Path, registr
         "real Docker client did not send the migrated fixture credential"
     );
 }
+
+#[cfg(target_os = "linux")]
+fn set_posix_rules(path: &Path, attribute: &std::ffi::CStr) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    let mut acl = 2u32.to_le_bytes().to_vec();
+    for (tag, perm, id) in [
+        (1u16, 6u16, u32::MAX),
+        (2, 0, 1234567),
+        (4, 4, u32::MAX),
+        (16, 4, u32::MAX),
+        (32, 4, u32::MAX),
+    ] {
+        acl.extend(tag.to_le_bytes());
+        acl.extend(perm.to_le_bytes());
+        acl.extend(id.to_le_bytes());
+    }
+    assert_eq!(
+        unsafe {
+            libc::setxattr(
+                path.as_ptr(),
+                attribute.as_ptr(),
+                acl.as_ptr().cast(),
+                acl.len(),
+                0,
+            )
+        },
+        0
+    );
+    acl
+}
+
+#[cfg(target_os = "linux")]
+fn posix_rules(path: &Path) -> Option<Vec<u8>> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    let mut acl = vec![0; 4096];
+    let size = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            c"system.posix_acl_access".as_ptr(),
+            acl.as_mut_ptr().cast(),
+            acl.len(),
+        )
+    };
+    if size < 0 {
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ENODATA)
+        );
+        None
+    } else {
+        acl.truncate(size as usize);
+        Some(acl)
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn reviewed_config_preserves_custom_posix_access_rules() {
+    let f = Fixture::new();
+    let acl = set_posix_rules(&f.config, c"system.posix_acl_access");
+    f.apply(&f.plan()).unwrap();
+    assert_eq!(
+        posix_rules(&f.config),
+        Some(acl),
+        "migration changed the custom access ACL"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn directory_default_acl_does_not_change_config_access() {
+    let f = Fixture::new();
+    assert_eq!(posix_rules(&f.config), None);
+    set_posix_rules(f.config.parent().unwrap(), c"system.posix_acl_default");
+    f.apply(&f.plan()).unwrap();
+    assert_eq!(
+        posix_rules(&f.config),
+        None,
+        "staging inherited extra access rules"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn concurrent_acl_edit_is_preserved() {
+    let f = Fixture::new();
+    let config = Config::read(&f.config).unwrap();
+    let original = fs::read(&f.config).unwrap();
+    let acl = set_posix_rules(&f.config, c"system.posix_acl_access");
+    assert!(
+        config
+            .save("fixture-native")
+            .unwrap_err()
+            .contains("access rules changed")
+    );
+    assert_eq!(fs::read(&f.config).unwrap(), original);
+    assert_eq!(posix_rules(&f.config), Some(acl));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn reviewed_config_preserves_custom_macos_access_rules() {
+    fn rules(path: &Path) -> String {
+        let out = std::process::Command::new("/bin/ls")
+            .args(["-le"])
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .skip(1)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    let f = Fixture::new();
+    let status = std::process::Command::new("/bin/chmod")
+        .args(["+a", "everyone deny execute"])
+        .arg(&f.config)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let before = rules(&f.config);
+    assert!(before.contains("deny execute"));
+    f.apply(&f.plan()).unwrap();
+    assert_eq!(rules(&f.config), before);
+}
