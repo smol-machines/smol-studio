@@ -75,6 +75,8 @@ pub struct Studio {
     settings_request: Option<String>,
     delete: Option<String>,
     settings: bool,
+    #[cfg(target_os = "linux")]
+    installation: crate::installation_ui::View,
     settings_error: Option<String>,
     settings_feedback: Option<String>,
     settings_scroll_error: bool,
@@ -140,6 +142,8 @@ impl Studio {
             settings_request: None,
             delete: None,
             settings: false,
+            #[cfg(target_os = "linux")]
+            installation: crate::installation_ui::View::default(),
             settings_error: None,
             settings_feedback: None,
             settings_scroll_error: false,
@@ -954,6 +958,7 @@ impl Studio {
             && !self.files.modal_open()
             && !self.settings_picker.is_open()
             && self.settings_candidate.is_none()
+            && !self.installation_mutating()
             && !self.editing.as_ref().is_some_and(|e| e.picking())
             && !self.create.as_ref().is_some_and(|e| e.picking())
             && !self.pending.as_ref().is_some_and(Operation::is_mutation)
@@ -1077,7 +1082,8 @@ impl eframe::App for Studio {
             && (self.pending.as_ref().is_some_and(Operation::is_mutation)
                 || self.cloud.mutating()
                 || self.docker.mutating()
-                || self.kubernetes.mutating())
+                || self.kubernetes.mutating()
+                || self.installation_mutating())
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.close_notice = true;

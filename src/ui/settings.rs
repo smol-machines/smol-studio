@@ -1,6 +1,16 @@
 use super::*;
 
 impl Studio {
+    pub(super) fn installation_mutating(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.installation.mutating()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
+    }
     pub(super) fn open_settings(&mut self) {
         if !self.settings {
             self.runtime_path = self.runtime.executable.to_string_lossy().into_owned();
@@ -85,6 +95,13 @@ impl Studio {
 
     pub(super) fn settings_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         if !self.settings {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if self.installation.open {
+            if self.installation.show(ctx) {
+                self.settings = false;
+            }
             return;
         }
         if let Some(Some(files)) = self.settings_picker.poll(ctx)
@@ -218,6 +235,16 @@ impl Studio {
                             .color(design::palette(ui).muted),
                     );
                     ui.add_space(12.0);
+                    #[cfg(target_os = "linux")]
+                    if ui
+                        .add_enabled(
+                            !checking && !picking,
+                            egui::Button::new("Installed Studio versions…"),
+                        )
+                        .clicked()
+                    {
+                        self.installation.open(ctx);
+                    }
                     if let Some(error) = &self.settings_error {
                         design::error_notice(ui, "Could not use this CLI.", error);
                         if std::mem::take(&mut self.settings_scroll_error) {

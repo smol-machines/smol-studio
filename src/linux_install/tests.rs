@@ -1,5 +1,141 @@
 use super::*;
 
+#[test]
+fn restore_selects_verified_version_and_retains_workloads_and_all_versions() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data");
+    let one = temp.path().join("one");
+    let two = temp.path().join("two");
+    package(&one, "first");
+    package(&two, "second");
+    let executable = install(&one, &data).unwrap();
+    let first = versions_in(&data).unwrap().current;
+    install(&two, &data).unwrap();
+    let second_path = executable.canonicalize().unwrap();
+    let inventory = versions_in(&data).unwrap();
+    assert_eq!(inventory.versions.len(), 2);
+    fs::write(data.join("workload-proof"), b"retained").unwrap();
+    restore_in(
+        &data,
+        &RestoreRequest {
+            current: inventory.current,
+            target: first.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(fs::read(&executable).unwrap(), b"first");
+    assert_eq!(fs::read(second_path).unwrap(), b"second");
+    assert_eq!(fs::read(data.join("workload-proof")).unwrap(), b"retained");
+    let restored = versions_in(&data).unwrap();
+    assert_eq!(restored.current, first);
+    assert_eq!(restored.versions.len(), 2);
+}
+
+#[test]
+fn restore_rejects_stale_reviews_corruption_permissions_and_foreign_targets() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data");
+    let one = temp.path().join("one");
+    let two = temp.path().join("two");
+    package(&one, "first");
+    package(&two, "second");
+    install(&one, &data).unwrap();
+    let first = versions_in(&data).unwrap().current;
+    let stale = RestoreRequest {
+        current: first.clone(),
+        target: first.clone(),
+    };
+    let executable = install(&two, &data).unwrap();
+    let current = versions_in(&data).unwrap().current;
+    assert!(
+        restore_in(&data, &stale)
+            .unwrap_err()
+            .to_string()
+            .contains("installation changed")
+    );
+    let mut request = RestoreRequest {
+        current: current.clone(),
+        target: first.clone(),
+    };
+    let binary = data
+        .join("smol-studio/application/versions")
+        .join(first)
+        .join("engine/smolvm");
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(restore_in(&data, &request).is_err());
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(binary, "damaged").unwrap();
+    assert!(restore_in(&data, &request).is_err());
+    request.target = "../outside".into();
+    assert!(restore_in(&data, &request).is_err());
+    assert_eq!(versions_in(&data).unwrap().current, current);
+    assert_eq!(fs::read(executable).unwrap(), b"second");
+}
+
+#[test]
+fn damaged_version_metadata_is_reported_without_hiding_valid_recovery_choices() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data");
+    let one = temp.path().join("one");
+    let two = temp.path().join("two");
+    package(&one, "first");
+    package(&two, "second");
+    let first = install(&one, &data).unwrap().canonicalize().unwrap();
+    install(&two, &data).unwrap();
+    fs::write(first.parent().unwrap().join("build.json"), "changed").unwrap();
+    let inventory = versions_in(&data).unwrap();
+    assert_eq!(inventory.versions.len(), 1);
+    assert_eq!(inventory.versions[0].id, inventory.current);
+    assert_eq!(inventory.warnings.len(), 1);
+}
+
+#[test]
+fn changed_manifest_cannot_restore_as_a_different_version() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data");
+    let source = temp.path().join("source");
+    package(&source, "first");
+    let executable = install(&source, &data).unwrap().canonicalize().unwrap();
+    let inventory = versions_in(&data).unwrap();
+    let path = executable.parent().unwrap().join(MANIFEST);
+    let mut manifest = fs::read(&path).unwrap();
+    manifest.push(b'\n');
+    fs::write(&path, manifest).unwrap();
+    let request = RestoreRequest {
+        current: inventory.current.clone(),
+        target: inventory.current.clone(),
+    };
+    assert!(
+        restore_in(&data, &request)
+            .unwrap_err()
+            .to_string()
+            .contains("selected version has changed")
+    );
+    assert_eq!(versions_in(&data).unwrap().current, inventory.current);
+    assert_eq!(
+        fs::read_dir(data.join("smol-studio/application/versions"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn metadata_reads_reject_oversize_files_links_and_nonregular_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("metadata");
+    fs::write(&path, b"too long").unwrap();
+    assert!(bounded_read(&path, 4).is_err());
+    let link = temp.path().join("link");
+    symlink(&path, &link).unwrap();
+    assert!(bounded_read(&link, 100).is_err());
+    assert!(bounded_read(temp.path(), 100).is_err());
+    let fifo = temp.path().join("fifo");
+    let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    assert!(bounded_read(&fifo, 100).is_err());
+}
+
 fn package(root: &Path, revision: &str) {
     fs::create_dir_all(root).unwrap();
     for path in ["runtime", "engine", "docker", "docker/bin"] {

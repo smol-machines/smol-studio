@@ -12,6 +12,150 @@ use std::{
 const MANIFEST: &str = "install-manifest.json";
 const DESKTOP: &str = "com.smolmachines.studio.desktop";
 
+#[derive(Clone, Debug)]
+pub struct InstalledVersion {
+    pub id: String,
+    pub version: String,
+    pub installed: Option<std::time::SystemTime>,
+}
+
+#[derive(Debug)]
+pub struct InstalledVersions {
+    pub current: String,
+    pub versions: Vec<InstalledVersion>,
+    pub warnings: Vec<String>,
+}
+
+/// Bind a reviewed selection to the installation the user actually saw.
+#[derive(Clone, Debug)]
+pub struct RestoreRequest {
+    pub current: String,
+    pub target: String,
+}
+
+fn version_id(id: &str) -> bool {
+    id.len() == 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+fn user_data() -> io::Result<PathBuf> {
+    if unsafe { libc::geteuid() } == 0 {
+        return Err(invalid("Manage Studio as your desktop user, without sudo"));
+    }
+    directories::BaseDirs::new()
+        .map(|dirs| dirs.data_dir().to_owned())
+        .ok_or_else(|| invalid("Cannot locate your data directory"))
+}
+
+pub fn installed_versions() -> io::Result<InstalledVersions> {
+    versions_in(&user_data()?)
+}
+
+pub fn restore_version(request: &RestoreRequest) -> io::Result<PathBuf> {
+    restore_in(&user_data()?, request)
+}
+
+fn installed_root(data: &Path) -> io::Result<PathBuf> {
+    let root = data.canonicalize()?.join("smol-studio/application");
+    for path in [
+        root.parent().unwrap().to_owned(),
+        root.clone(),
+        root.join("versions"),
+    ] {
+        if !fs::symlink_metadata(&path)?.is_dir() {
+            return Err(invalid(
+                "Managed installation directory must not be a symlink",
+            ));
+        }
+    }
+    Ok(root)
+}
+
+fn bounded_read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(invalid("Installation metadata must be a regular file"));
+    }
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(invalid("Installation metadata is too large"));
+    }
+    Ok(bytes)
+}
+
+fn versions_in(data: &Path) -> io::Result<InstalledVersions> {
+    let root = installed_root(data)?;
+    let current = existing_pointer(&root)?.ok_or_else(|| {
+        invalid("Studio has no selected installed version; install a release first")
+    })?;
+    let current = current.file_name().unwrap().to_string_lossy().into_owned();
+    let mut result = InstalledVersions {
+        current,
+        versions: Vec::new(),
+        warnings: Vec::new(),
+    };
+    for entry in fs::read_dir(root.join("versions"))? {
+        let entry = entry?;
+        let id = entry.file_name().to_string_lossy().into_owned();
+        if !version_id(&id) {
+            continue;
+        }
+        let read = (|| -> io::Result<InstalledVersion> {
+            if !entry.file_type()?.is_dir() {
+                return Err(invalid("Version must be a directory"));
+            }
+            let manifest = bounded_read(&entry.path().join(MANIFEST), 16 * 1024 * 1024)?;
+            if format!("{:x}", Sha256::digest(&manifest)) != id {
+                return Err(invalid("Version manifest has changed"));
+            }
+            let manifest: Manifest = serde_json::from_slice(&manifest)?;
+            if manifest.version != 1 {
+                return Err(invalid("Unsupported installation manifest version"));
+            }
+            let build = bounded_read(&entry.path().join("build.json"), 64 * 1024)?;
+            let Some(Entry::File { sha256, .. }) = manifest.entries.get("build.json") else {
+                return Err(invalid("Missing build metadata"));
+            };
+            if format!("{:x}", Sha256::digest(&build)) != *sha256 {
+                return Err(invalid("Build metadata has changed"));
+            }
+            let build: serde_json::Value = serde_json::from_slice(&build)?;
+            let version = build["studioVersion"].as_str().unwrap_or("Unknown version");
+            Ok(InstalledVersion {
+                id: id.clone(),
+                version: version.into(),
+                installed: entry.metadata()?.modified().ok(),
+            })
+        })();
+        match read {
+            Ok(version) => result.versions.push(version),
+            Err(error) => result.warnings.push(format!("{}: {error}", &id[..12])),
+        }
+    }
+    result
+        .versions
+        .sort_by(|a, b| b.installed.cmp(&a.installed).then_with(|| a.id.cmp(&b.id)));
+    Ok(result)
+}
+
+fn restore_in(data: &Path, request: &RestoreRequest) -> io::Result<PathBuf> {
+    if !version_id(&request.current) || !version_id(&request.target) {
+        return Err(invalid("Choose an installed version from the version list"));
+    }
+    let root = installed_root(data)?;
+    let source = root.join("versions").join(&request.target);
+    if !fs::symlink_metadata(&source)?.is_dir() {
+        return Err(invalid("Installed version must not be a symlink"));
+    }
+    install_reviewed(&source, data, Some(request))
+}
+
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Entry {
@@ -125,13 +269,7 @@ fn verify(root: &Path, manifest: &Manifest, contents: Contents) -> io::Result<()
 }
 
 fn read_manifest(source: &Path) -> io::Result<(Vec<u8>, Manifest)> {
-    let mut bytes = Vec::new();
-    OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(source.join(MANIFEST))?
-        .take(16 * 1024 * 1024)
-        .read_to_end(&mut bytes)?;
+    let bytes = bounded_read(&source.join(MANIFEST), 16 * 1024 * 1024)?;
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
     let boundary = source.canonicalize()?;
     if manifest.version != 1 {
@@ -389,7 +527,21 @@ pub fn install_current() -> io::Result<PathBuf> {
 }
 
 fn install(source: &Path, data: &Path) -> io::Result<PathBuf> {
+    install_reviewed(source, data, None)
+}
+
+fn install_reviewed(
+    source: &Path,
+    data: &Path,
+    review: Option<&RestoreRequest>,
+) -> io::Result<PathBuf> {
     let (bytes, manifest) = read_manifest(source)?;
+    let id = format!("{:x}", Sha256::digest(&bytes));
+    if review.is_some_and(|r| r.target != id) {
+        return Err(invalid(
+            "The selected version has changed; refresh the version list",
+        ));
+    }
     let data = if data.is_absolute() {
         data.to_owned()
     } else {
@@ -412,6 +564,13 @@ fn install(source: &Path, data: &Path) -> io::Result<PathBuf> {
         .map_err(|_| invalid("Another Studio installation is running"))?;
     let _lock = InstallLock(lock);
     let previous = existing_pointer(&root)?;
+    if review.is_some_and(|r| {
+        previous.as_deref() != Some(Path::new("versions").join(&r.current).as_path())
+    }) {
+        return Err(invalid(
+            "The installation changed; refresh the version list before restoring",
+        ));
+    }
     let desktop = desktop_entry(&root)?;
     let applications = data.join("applications");
     fs::create_dir_all(&applications)?;
@@ -431,7 +590,6 @@ fn install(source: &Path, data: &Path) -> io::Result<PathBuf> {
     let versions = root.join("versions");
     managed_directory(&versions)?;
     clean_interrupted_stages(&versions)?;
-    let id = format!("{:x}", Sha256::digest(&bytes));
     let version = versions.join(&id);
     if version.try_exists()? {
         if fs::symlink_metadata(&version)?.is_symlink() {

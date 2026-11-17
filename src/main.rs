@@ -9,6 +9,8 @@ mod desktop_menu;
 mod docker_ui;
 mod file_picker;
 mod files_ui;
+#[cfg(target_os = "linux")]
+mod installation_ui;
 mod kubernetes_ui;
 mod live_logs_ui;
 mod machine_settings_ui;
@@ -24,6 +26,14 @@ use eframe::egui;
 use smol_studio::runtime::Runtime;
 
 fn main() -> eframe::Result {
+    #[cfg(target_os = "linux")]
+    if let Some(result) = installation_command() {
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     #[cfg(target_os = "linux")]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--install")) {
         if std::env::args_os().count() != 2 {
@@ -63,7 +73,7 @@ fn main() -> eframe::Result {
                 );
                 #[cfg(target_os = "linux")]
                 println!(
-                    "\nInstall or upgrade the packaged Linux app for your user: smol-studio --install"
+                    "\nInstall or upgrade: smol-studio --install\nList installed versions: smol-studio --installed-versions\nRestore an installed version: smol-studio --restore-version ID"
                 );
                 return Ok(());
             }
@@ -98,6 +108,54 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(ui::Studio::new(cc, runtime)))),
     )
+}
+
+#[cfg(target_os = "linux")]
+fn installation_command() -> Option<Result<(), String>> {
+    use smol_studio::linux_install::{RestoreRequest, installed_versions, restore_version};
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    match args.first().and_then(|s| s.to_str()) {
+        Some("--installed-versions") => Some((|| {
+            if args.len() != 1 {
+                return Err("Run smol-studio --installed-versions without other arguments.".into());
+            }
+            let versions = installed_versions().map_err(|e| e.to_string())?;
+            for version in versions.versions {
+                println!(
+                    "{}  {}{}",
+                    version.id,
+                    version.version,
+                    if version.id == versions.current {
+                        "  [selected]"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            for warning in versions.warnings {
+                eprintln!("Unavailable version: {warning}");
+            }
+            Ok(())
+        })()),
+        Some("--restore-version") => {
+            Some((|| {
+                if args.len() != 2 {
+                    return Err("Run smol-studio --restore-version ID, using an ID from --installed-versions.".into());
+                }
+                let target = args[1]
+                    .to_str()
+                    .ok_or("Version ID must be UTF-8")?
+                    .to_owned();
+                let current = installed_versions().map_err(|e| e.to_string())?.current;
+                restore_version(&RestoreRequest { current, target }).map_err(|e| e.to_string())?;
+                println!(
+                    "Installed version selected. Quit and reopen Studio to use it.\nRunning workloads and saved data are unchanged."
+                );
+                Ok(())
+            })())
+        }
+        _ => None,
+    }
 }
 
 fn path_argument(
