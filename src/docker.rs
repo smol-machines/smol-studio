@@ -39,8 +39,12 @@ pub enum ProjectAction {
 pub enum Action {
     Status,
     ScanDesktop,
+    ReviewRegistrySignins,
+    MigrateRegistrySignins(Arc<crate::registry_credentials::Plan>),
     ImportDesktop(crate::docker_migration::Selection),
     Configure,
+    InstallTerminalTools,
+    RemoveTerminalTools,
     RunImages,
     RunContainer(crate::container_run::Draft),
     List(Kind),
@@ -122,6 +126,7 @@ impl Action {
             self,
             Self::Status
                 | Self::ScanDesktop
+                | Self::ReviewRegistrySignins
                 | Self::RunImages
                 | Self::List(_)
                 | Self::Logs(_)
@@ -138,6 +143,8 @@ impl Action {
     }
 }
 pub enum Output {
+    RegistrySignins(crate::registry_credentials::Plan),
+    RegistrySigninsMigrated(String),
     DesktopPlan(crate::docker_migration::Plan),
     DesktopImported(crate::docker_migration::Imported),
     VolumeFolderOpened(std::path::PathBuf),
@@ -165,6 +172,7 @@ pub enum Output {
     Storage(crate::storage::Details),
     Network(crate::network::Details),
     Text(String),
+    TerminalToolsChanged(String),
     Details(Box<crate::container_details::ContainerDetails>),
     Stats {
         id: String,
@@ -325,6 +333,13 @@ fn execute_with_progress(
     if matches!(action, Action::ScanDesktop) {
         return crate::docker_migration::scan(shutdown).map(Output::DesktopPlan);
     }
+    if matches!(action, Action::ReviewRegistrySignins) {
+        return crate::registry_credentials::review(shutdown).map(Output::RegistrySignins);
+    }
+    if let Action::MigrateRegistrySignins(plan) = action {
+        return crate::registry_credentials::apply(plan, shutdown)
+            .map(Output::RegistrySigninsMigrated);
+    }
     if let Action::ImportDesktop(selection) = action {
         return crate::docker_migration::apply(selection, progress, shutdown)
             .map(Output::DesktopImported);
@@ -400,6 +415,21 @@ fn execute_with_progress(
         return Ok(Output::Connection(crate::docker_connection::check(
             shutdown,
         )));
+    }
+    if matches!(
+        action,
+        Action::InstallTerminalTools | Action::RemoveTerminalTools
+    ) {
+        let bundle = crate::docker_cli::bundled_directory()
+            .ok_or("This Studio installation does not include terminal tools.")?;
+        let home = directories::BaseDirs::new().ok_or("Cannot locate your home directory.")?;
+        let message = if matches!(action, Action::RemoveTerminalTools) {
+            crate::shell_tools::remove(&bundle, home.home_dir())?
+        } else {
+            crate::shell_tools::install(&bundle, home.home_dir())?;
+            "Terminal tools installed. Restart your terminal to use Docker.".into()
+        };
+        return Ok(Output::TerminalToolsChanged(message));
     }
     let mut command;
     if matches!(action, Action::Configure) {
@@ -751,7 +781,12 @@ impl DockerWorker {
         }
         let interrupted = Arc::new(AtomicBool::new(false));
         let transfer = matches!(&action, Action::Files(request) if request.mutates())
-            || matches!(&action, Action::ImportDesktop(_));
+            || matches!(
+                &action,
+                Action::ImportDesktop(_)
+                    | Action::ReviewRegistrySignins
+                    | Action::MigrateRegistrySignins(_)
+            );
         self.sender
             .as_ref()
             .ok_or("Container worker closed")?

@@ -4,6 +4,7 @@ mod image_archive;
 mod image_tag;
 mod migration;
 mod project_form;
+mod registry_signins;
 mod rename_container;
 mod resources;
 mod run_container;
@@ -40,7 +41,9 @@ pub struct DockerView {
     connection: Option<smol_studio::docker_connection::Connection>,
     connection_open: bool,
     migration: Option<migration::Form>,
+    registry_signins: Option<registry_signins::Form>,
     connection_error: Option<String>,
+    terminal_tools_notice: Option<String>,
     refresh_after_check: bool,
     events: smol_studio::event_watch::EventWatch,
     kind: Kind,
@@ -165,7 +168,9 @@ impl DockerView {
             connection: None,
             connection_open: false,
             migration: None,
+            registry_signins: None,
             connection_error: None,
+            terminal_tools_notice: None,
             refresh_after_check: false,
             events: smol_studio::event_watch::EventWatch::default(),
             kind: Kind::Containers,
@@ -272,6 +277,8 @@ impl DockerView {
     pub fn status(&self) -> &str {
         match &self.pending {
             Some(Action::ScanDesktop) => "Scanning Docker Desktop…",
+            Some(Action::ReviewRegistrySignins) => "Checking registry sign-ins…",
+            Some(Action::MigrateRegistrySignins(_)) => "Migrating registry sign-ins…",
             Some(Action::ImportDesktop(_)) => "Importing from Docker Desktop…",
             Some(Action::Status) => "Checking Docker connection…",
             Some(Action::Projects | Action::List(_)) => "Refreshing Docker resources…",
@@ -331,8 +338,12 @@ impl DockerView {
         }
         match self.worker.submit(runtime.clone(), action.clone()) {
             Ok(()) => {
-                if matches!(action, Action::Configure) {
+                if matches!(
+                    action,
+                    Action::Configure | Action::InstallTerminalTools | Action::RemoveTerminalTools
+                ) {
                     self.connection_error = None;
+                    self.terminal_tools_notice = None;
                 }
                 self.pending = Some(action);
                 if self.error.take().is_some() {
@@ -405,6 +416,18 @@ impl DockerView {
                     }
                     if std::mem::take(&mut self.refresh_after_check) && ready {
                         self.refresh(runtime);
+                    }
+                }
+                Ok(Output::RegistrySignins(plan)) => {
+                    if let Some(form) = &mut self.registry_signins {
+                        form.plan = Some(std::sync::Arc::new(plan));
+                        form.error = None;
+                    }
+                }
+                Ok(Output::RegistrySigninsMigrated(message)) => {
+                    if let Some(form) = &mut self.registry_signins {
+                        form.complete = Some(message);
+                        form.plan = None;
                     }
                 }
                 Ok(Output::DesktopPlan(plan)) => {
@@ -537,6 +560,13 @@ impl DockerView {
                 }
                 Ok(Output::Stats { .. }) => {}
                 Ok(Output::Text(text)) => self.text = text,
+                Ok(Output::TerminalToolsChanged(message)) => {
+                    self.activity = message.clone();
+                    self.terminal_tools_notice = Some(message);
+                    self.connection = None;
+                    self.connection_open = true;
+                    self.check_connection(runtime, true);
+                }
                 Ok(Output::DiscoveredSource(source)) => {
                     if source.name == self.project_selected {
                         self.compose_files = source
@@ -709,6 +739,16 @@ impl DockerView {
                         continue;
                     }
 
+                    if matches!(
+                        done.action,
+                        Action::ReviewRegistrySignins | Action::MigrateRegistrySignins(_)
+                    ) {
+                        if let Some(form) = &mut self.registry_signins {
+                            form.error = Some(e);
+                            form.plan = None;
+                        }
+                        continue;
+                    }
                     if matches!(done.action, Action::ScanDesktop | Action::ImportDesktop(_)) {
                         if let Some(form) = &mut self.migration {
                             form.error = Some(e);
@@ -751,8 +791,14 @@ impl DockerView {
                         }
                         continue;
                     }
-                    if matches!(done.action, Action::Configure) {
+                    if matches!(
+                        done.action,
+                        Action::Configure
+                            | Action::InstallTerminalTools
+                            | Action::RemoveTerminalTools
+                    ) {
                         self.connection_error = Some(e.clone());
+                        self.connection_open = true;
                     }
                     if matches!(done.action, Action::PullImage(_) | Action::CreateVolume(_)) {
                         self.resource_error = Some(e.clone());
@@ -1543,8 +1589,12 @@ impl DockerView {
             }
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let terminal_tools = matches!(
+                self.confirm,
+                Some(Action::InstallTerminalTools | Action::RemoveTerminalTools)
+            );
             self.confirm = None;
-            self.connection_open = false;
+            self.connection_open = terminal_tools;
             if self.pending.is_none() {
                 self.new_resource = None;
                 self.tag_image = None;
@@ -1555,6 +1605,7 @@ impl DockerView {
             self.refresh(runtime);
         }
         if self.migration.is_some()
+            || self.registry_signins.is_some()
             || self.confirm.is_some()
             || self.run_container.is_some()
             || self.rename_container.is_some()
@@ -1851,6 +1902,7 @@ impl DockerView {
         }
         self.run_container_dialog(&ctx, runtime, frame);
         self.migration_dialog(&ctx, runtime);
+        self.registry_signins_dialog(&ctx, runtime);
         self.connection_dialog(&ctx, runtime);
         self.resource_dialog(&ctx, runtime);
         self.image_tag_dialog(&ctx, runtime);
@@ -1862,7 +1914,13 @@ impl DockerView {
             .filter(|a| !matches!(a, Action::Configure))
         {
             let mut open = true;
+            let terminal_tools = matches!(
+                action,
+                Action::InstallTerminalTools | Action::RemoveTerminalTools
+            );
             let title = match &action {
+                Action::RemoveTerminalTools => "Remove terminal tools?",
+                Action::InstallTerminalTools => "Install terminal tools?",
                 Action::Delete(_) => "Remove container?",
                 Action::Restart(_) => "Restart container?",
                 Action::StorageRemove {
@@ -1877,6 +1935,16 @@ impl DockerView {
             };
             egui::Window::new(title).id(egui::Id::unique("docker-confirm")).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO).default_width(440.0).open(&mut open).collapsible(false).resizable(false).show(&ctx,|ui| {
                 match &action {
+                    Action::RemoveTerminalTools => {
+                        ui.label("Remove Studio’s Docker command and credential-helper copies from your user account? Recorded PATH additions are removed when no other commands need them.");
+                        ui.add_space(8.0);
+                        ui.label("Studio keeps working with its bundled tools. Existing tools, credentials, Docker contexts and containers are preserved. Restart your terminal afterward.");
+                    }
+                    Action::InstallTerminalTools => {
+                        ui.label("Install Studio’s Docker command and credential helper in your user account and add them to your shell’s PATH. Existing tools keep their precedence.");
+                        ui.add_space(8.0);
+                        ui.label("Restart your terminal afterward. Your Docker context stays the same.");
+                    }
                     Action::Restart(id) => {
                         let name = self.rows.iter().find(|row| text(row, "ID") == *id).map(|row| text(row, "Names")).unwrap_or_else(|| id.clone());
                         ui.add(egui::Label::new(format!("Restart {name}?")).wrap());
@@ -1914,6 +1982,8 @@ impl DockerView {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (label, destructive) = match &action {
+                        Action::RemoveTerminalTools => ("Remove terminal tools", true),
+                        Action::InstallTerminalTools => ("Install terminal tools", false),
                         Action::StorageRemove { kind: Kind::Images, .. } => ("Remove image", true),
                         Action::StorageRemove { .. } => ("Delete volume", true),
                         Action::Delete(_) => ("Remove container", true),
@@ -1925,12 +1995,13 @@ impl DockerView {
                     };
                     let button = design::primary(ui, label).fill(if destructive { design::palette(ui).red } else { design::palette(ui).accent });
                     if ui.add_enabled(self.pending.is_none(),button).clicked(){self.confirm=None;self.submit(runtime,action);}
-                    if ui.button("Cancel").clicked(){self.confirm=None;}
+                    if ui.button("Cancel").clicked(){self.confirm=None;self.connection_open |= terminal_tools;}
                     });
                 });
             });
             if !open {
                 self.confirm = None;
+                self.connection_open |= terminal_tools;
             }
         }
     }

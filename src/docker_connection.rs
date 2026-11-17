@@ -15,6 +15,7 @@ pub enum State {
 #[derive(Clone, Debug)]
 pub struct Connection {
     pub state: State,
+    pub terminal_tools_removed: bool,
     pub cli: String,
     pub endpoint: Option<String>,
     pub engine: Option<String>,
@@ -39,7 +40,9 @@ impl Connection {
             State::MissingContext => {
                 "Set up Smol once to use Docker, Compose and Buildx with your machines."
             }
-            State::MissingTools => "Set up the Compose and Buildx tools included with Studio.",
+            State::MissingTools => {
+                "Set up the Docker, Compose and Buildx tools included with Studio."
+            }
             State::Unavailable => {
                 "Check the connection again, or restore Smol’s Docker setup if the socket is no longer registered."
             }
@@ -100,6 +103,8 @@ pub fn check(shutdown: &AtomicBool) -> Connection {
 fn check_with(cli: &Path, shutdown: &AtomicBool) -> Connection {
     let mut report = Connection {
         state: State::Unavailable,
+        terminal_tools_removed: directories::BaseDirs::new()
+            .is_some_and(|base| crate::shell_tools::removed(base.home_dir())),
         cli: cli.display().to_string(),
         endpoint: None,
         engine: None,

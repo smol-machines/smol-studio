@@ -12,6 +12,7 @@ pub mod usage;
 pub mod docker;
 mod docker_cli;
 mod docker_tools;
+mod shell_tools;
 
 pub mod terminal;
 
@@ -48,3 +49,5 @@ pub mod machine_return;
 pub mod kubernetes;
 
 pub mod docker_migration;
+
+pub mod registry_credentials;
