@@ -1,11 +1,78 @@
 """Keep signed macOS runtime resources immutable after first use."""
 import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import stat
+import struct
+import subprocess
 import tarfile
 import tempfile
+
+
+def _host_appledouble(member, archive):
+    """Recognize host metadata sidecars, never Linux guest files or ordinary dotfiles."""
+    path = PurePosixPath(member.name)
+    if (not member.isfile() or not path.name.startswith('._') or len(path.name) <= 2 or
+            'agent-rootfs' in path.parts[:2] or member.size < 26):
+        return False
+    try:
+        parent, separator, name = member.name.rpartition('/')
+        archive.getmember(parent + separator + name[2:])
+    except KeyError:
+        return False
+    with archive.extractfile(member) as stream:
+        header = stream.read(26)
+        if len(header) != 26:
+            return False
+        magic, version, _, count = struct.unpack('>II16sH', header)
+        if magic != 0x00051607 or version != 0x00020000 or not count:
+            return False
+        table_end = 26 + count * 12
+        if table_end > member.size:
+            return False
+        entries = stream.read(count * 12)
+        if len(entries) != count * 12:
+            return False
+        return all(offset >= table_end and offset + length <= member.size
+                   for _, offset, length in struct.iter_unpack('>III', entries))
+
+
+def extract_runtime_tar(source, destination):
+    """Extract payloads safely without making AppleDouble metadata signed resources.
+
+    macOS tar can emit ._ companions for extended attributes. Python extracts
+    them as files, but ditto consumes them as metadata on ZIP extraction, which
+    breaks a signature that sealed those paths as ordinary bundle resources.
+    """
+    with tarfile.open(source) as archive:
+        def member_filter(member, directory):
+            parts = PurePosixPath(member.name).parts
+            guest_link = (member.issym() and member.linkname.startswith('/') and
+                          len(parts) > 2 and parts[1] == 'agent-rootfs' and '..' not in parts and
+                          not member.name.startswith('/'))
+            if guest_link:
+                parent = (Path(directory) / member.name).parent.resolve()
+                if not parent.is_relative_to(Path(directory).resolve()):
+                    raise ValueError('Guest symlink parent escapes the archive.')
+                return member
+            safe = tarfile.data_filter(member, directory)
+            if safe is not None and _host_appledouble(member, archive):
+                return None
+            return safe
+        archive.extractall(destination, filter=member_filter)
+
+
+def verify_macos_archive(archive, original_app, extracted):
+    """Check the shipped ZIP, including permissions and links, before publishing its checksum."""
+    subprocess.run(['ditto', '-x', '-k', str(archive), str(extracted)], check=True)
+    restored = Path(extracted) / original_app.parent.name / original_app.name
+    before, after = _asset_manifest(original_app), _asset_manifest(restored)
+    changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    if changed:
+        raise ValueError('The macOS archive changed application files, modes or symlinks: '
+                         + ', '.join(changed[:8]))
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', str(restored)], check=True)
 
 
 def _asset_manifest(root: Path):
