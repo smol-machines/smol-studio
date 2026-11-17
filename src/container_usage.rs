@@ -21,6 +21,9 @@ pub struct Target {
 pub struct Sample {
     pub cpu: String,
     pub memory: String,
+    pub pids: String,
+    pub block_io: String,
+    pub network_io: String,
 }
 impl Sample {
     pub fn parse(value: &Value, id: &str) -> Result<Self, String> {
@@ -40,6 +43,9 @@ impl Sample {
         Ok(Self {
             cpu: field("CPUPerc")?,
             memory: field("MemUsage")?,
+            pids: field("PIDs")?,
+            block_io: field("BlockIO")?,
+            network_io: field("NetIO")?,
         })
     }
 }
@@ -133,9 +139,16 @@ mod tests {
     #[test]
     fn missing_and_wrong_container_measurements_are_not_presented_as_zero() {
         let id = "a".repeat(64);
-        let mut value =
-            serde_json::json!({"ID": &id[..12], "CPUPerc":"0.00%", "MemUsage":"1MiB / 1GiB"});
+        let mut value = serde_json::json!({"ID": &id[..12], "CPUPerc":"0.00%", "MemUsage":"1MiB / 1GiB",
+                "PIDs":"7", "BlockIO":"4KiB / 8KiB", "NetIO":"1KiB / 2KiB"});
         assert_eq!(Sample::parse(&value, &id).unwrap().cpu, "0.00%");
+        assert_eq!(Sample::parse(&value, &id).unwrap().pids, "7");
+        assert_eq!(Sample::parse(&value, &id).unwrap().block_io, "4KiB / 8KiB");
+        for key in ["PIDs", "BlockIO", "NetIO"] {
+            let mut missing = value.clone();
+            missing[key] = Value::Null;
+            assert!(Sample::parse(&missing, &id).is_err());
+        }
         assert!(Sample::parse(&value, &"b".repeat(64)).is_err());
         value["ID"] = "".into();
         assert!(Sample::parse(&value, &id).is_err());

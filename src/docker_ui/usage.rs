@@ -24,8 +24,8 @@ impl DockerView {
         design::card(ui.ctx()).inner_margin(14).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(design::heading("Machine usage", 14.0))
-                    .on_hover_text("CPU and memory are measured for the backing machine, which may also host other containers.");
+                ui.label(design::heading("Resource usage", 14.0))
+                    .on_hover_text("Measurements reported by the connected container engine.");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.usage.pending() && sample.is_none() {
                         ui.spinner();
@@ -68,6 +68,24 @@ ui.columns(2, |columns| {
                     if let Some(limit) = limit {
                         column.label(RichText::new(format!("of {limit} limit")).size(11.0).color(colors.muted));
                     }
+                }
+            });
+            ui.add_space(14.0);
+            ui.separator();
+            ui.add_space(8.0);
+            let counters = [
+                ("Processes / threads", sample.map(|(_, s)| s.pids.as_str()).unwrap_or("—"),
+                    "Current kernel task count, including threads."),
+                ("Disk read / written", sample.map(|(_, s)| s.block_io.as_str()).unwrap_or("—"),
+                    "Cumulative block-device I/O since this container started; host shared-folder traffic is not block-device I/O."),
+                ("Network received / sent", sample.map(|(_, s)| s.network_io.as_str()).unwrap_or("—"),
+                    "Cumulative network-namespace traffic; containers sharing a network namespace share these counters."),
+            ];
+            ui.columns(3, |columns| {
+                for (column, (label, value, hint)) in columns.iter_mut().zip(counters) {
+                    column.spacing_mut().item_spacing.y = 5.0;
+                    column.label(RichText::new(label).size(11.5).color(colors.muted)).on_hover_text(hint);
+                    column.label(RichText::new(value).size(13.0).strong());
                 }
             });
         });
