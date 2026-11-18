@@ -1,6 +1,7 @@
 mod authorized;
 #[cfg(unix)]
 mod signer;
+use crate::credential_store::{self, Interaction};
 use authorized::Authorized;
 #[cfg(unix)]
 pub(in crate::app_gateway) use signer::CredentialRetry;
@@ -37,7 +38,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::InvalidName => "Use a valid name inside smol.localhost.",
-            Self::StoreUnavailable => "Unlock your system credential store to use local HTTPS.",
+            Self::StoreUnavailable => "Local HTTPS needs credential access. Choose Retry addresses when you want to authorize it; local machines and containers remain available.",
             Self::AuthorizationInterrupted => {
                 "A workload change interrupted local HTTPS authorization. Choose Retry addresses to continue."
             }
@@ -60,12 +61,14 @@ pub trait SecretStore {
 
 /// Uses the OS credential store; there is deliberately no plaintext file fallback.
 pub struct NativeStore(Authorized<Keychain>);
-struct Keychain(keyring::Entry);
+struct Keychain(Interaction);
 impl NativeStore {
     pub fn new() -> Result<Self, Error> {
-        keyring::Entry::new("com.smolmachines.studio", "local-app-ca-v1")
-            .map(|entry| Self(Authorized::new(Keychain(entry))))
-            .map_err(|_| Error::StoreUnavailable)
+        Ok(Self(Authorized::new(Keychain(Interaction::Silent))))
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn authorized() -> Result<Self, Error> {
+        Ok(Self(Authorized::new(Keychain(Interaction::UserInitiated))))
     }
 }
 impl SecretStore for NativeStore {
@@ -78,15 +81,10 @@ impl SecretStore for NativeStore {
 }
 impl SecretStore for Keychain {
     fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
-        match self.0.get_secret() {
-            Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(_) => Err(Error::StoreUnavailable),
-        }
+        credential_store::load("local-app-ca-v1", self.0).map_err(|_| Error::StoreUnavailable)
     }
     fn save(&self, bytes: &[u8]) -> Result<(), Error> {
-        self.0
-            .set_secret(bytes)
+        credential_store::save("local-app-ca-v1", bytes, self.0)
             .map_err(|_| Error::StoreUnavailable)
     }
 }

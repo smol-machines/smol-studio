@@ -94,6 +94,7 @@ pub enum Action {
     LoadMove(String),
     RemoveMoveUpload(String),
     Restore,
+    RestoreAuthorized,
     UseCli,
     Login,
     CancelLogin,
@@ -264,36 +265,54 @@ trait SessionStore: Send {
     fn load(&self) -> Result<Option<Session>>;
     fn save(&self, session: &Session) -> Result<()>;
     fn clear(&self) -> Result<()>;
+    fn load_authorized(&self) -> Result<Option<Session>> {
+        self.load()
+    }
+    fn save_authorized(&self, session: &Session) -> Result<()> {
+        self.save(session)
+    }
 }
 struct Keychain;
-fn entry() -> Result<keyring::Entry> {
-    keyring::Entry::new("com.smolmachines.studio", "cloud-session")
-        .map_err(|_| "Cannot open the system credential store.".into())
+impl Keychain {
+    fn read(&self, interaction: crate::credential_store::Interaction) -> Result<Option<Session>> {
+        crate::credential_store::load("cloud-session", interaction)
+            .map_err(|_| "Saved cloud sign-in needs credential access. Choose Restore saved session to authorize it; local work remains available.".to_string())?
+            .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| "Saved sign-in is invalid. Sign in again.".into()))
+            .transpose()
+    }
+    fn write(
+        &self,
+        session: &Session,
+        interaction: crate::credential_store::Interaction,
+    ) -> Result<()> {
+        let bytes = zeroize::Zeroizing::new(
+            serde_json::to_vec(session).map_err(|_| "Cannot encode sign-in.".to_string())?,
+        );
+        crate::credential_store::save("cloud-session", &bytes, interaction)
+            .map_err(|_| "Cannot save sign-in without credential access. Choose Restore saved session to authorize it.".into())
+    }
 }
 impl SessionStore for Keychain {
     fn load(&self) -> Result<Option<Session>> {
-        match entry()?.get_password() {
-            Ok(s) => serde_json::from_str(&s)
-                .map(Some)
-                .map_err(|_| "Saved sign-in is invalid. Sign in again.".into()),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(_) => {
-                Err("System credential store unavailable or locked. Start or unlock your desktop keyring, then retry.".into())
-            }
-        }
+        self.read(crate::credential_store::Interaction::Silent)
     }
     fn save(&self, session: &Session) -> Result<()> {
-        let text =
-            serde_json::to_string(session).map_err(|_| "Cannot encode sign-in.".to_string())?;
-        entry()?.set_password(&text).map_err(|_| {
-            "Cannot save sign-in. Unlock your system credential store and try again.".into()
-        })
+        self.write(session, crate::credential_store::Interaction::Silent)
     }
     fn clear(&self) -> Result<()> {
-        match entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err("Cannot remove saved sign-in. Unlock your system credential store and sign out again.".into()),
-        }
+        crate::credential_store::remove(
+            "cloud-session",
+            crate::credential_store::Interaction::UserInitiated,
+        )
+        .map_err(|_| {
+            "Cannot remove saved sign-in. Authorize credential access and sign out again.".into()
+        })
+    }
+    fn load_authorized(&self) -> Result<Option<Session>> {
+        self.read(crate::credential_store::Interaction::UserInitiated)
+    }
+    fn save_authorized(&self, session: &Session) -> Result<()> {
+        self.write(session, crate::credential_store::Interaction::UserInitiated)
     }
 }
 #[derive(Deserialize)]
@@ -475,6 +494,24 @@ impl Backend {
         }
         Ok(())
     }
+    fn restore_saved_session(&mut self, authorize: bool) -> Result<()> {
+        if authorize && self.session_needs_save {
+            self.store.save_authorized(
+                self.session
+                    .as_ref()
+                    .ok_or("Sign in to Smol Cloud first.")?,
+            )?;
+            self.session_needs_save = false;
+        } else {
+            self.save_pending_session()?;
+        }
+        self.session = if authorize {
+            self.store.load_authorized()?
+        } else {
+            self.store.load()?
+        };
+        Ok(())
+    }
     fn token(&mut self, rejected: bool) -> Result<String> {
         // Retry a failed durable write before using or rotating the token again.
         self.save_pending_session()?;
@@ -647,13 +684,13 @@ impl Backend {
             Action::Move(_) | Action::ContinueMove(_) => {
                 Err("Transfer must run on the cloud worker.".into())
             }
-            Action::Restore => {
-                self.save_pending_session()?;
+            action @ (Action::Restore | Action::RestoreAuthorized) => {
+                let authorize = matches!(action, Action::RestoreAuthorized);
                 self.reset_cloud_apps()?;
                 if crate::preferences::Preferences::load()?.use_cli_session {
                     return self.act(Action::UseCli);
                 }
-                self.session = self.store.load()?;
+                self.restore_saved_session(authorize)?;
                 if self.session.is_none() {
                     Ok(Event::SignedOut)
                 } else {
@@ -840,7 +877,7 @@ impl Backend {
         if status == 200 {
             let session = decode::<Tokens>(&bytes)?.session(None)?;
             self.reset_cloud_apps()?;
-            self.store.save(&session)?;
+            self.store.save_authorized(&session)?;
             if self.remember_preferences {
                 crate::preferences::Preferences::remember_cli(false)?;
             }
@@ -1409,6 +1446,62 @@ mod tests {
     struct LockableStore {
         saved: MemoryStore,
         locked: Arc<std::sync::atomic::AtomicBool>,
+    }
+    #[test]
+    fn background_restore_never_authorizes_and_explicit_retry_preserves_pending_tokens() {
+        #[derive(Clone, Default)]
+        struct Gated {
+            saved: MemoryStore,
+            calls: Arc<Mutex<Vec<&'static str>>>,
+        }
+        impl SessionStore for Gated {
+            fn load(&self) -> Result<Option<Session>> {
+                self.calls.lock().unwrap().push("quiet read");
+                Err("locked".into())
+            }
+            fn save(&self, _: &Session) -> Result<()> {
+                self.calls.lock().unwrap().push("quiet write");
+                Err("locked".into())
+            }
+            fn clear(&self) -> Result<()> {
+                unreachable!()
+            }
+            fn load_authorized(&self) -> Result<Option<Session>> {
+                self.calls.lock().unwrap().push("authorized read");
+                self.saved.load()
+            }
+            fn save_authorized(&self, session: &Session) -> Result<()> {
+                self.calls.lock().unwrap().push("authorized write");
+                self.saved.save(session)
+            }
+        }
+        let store = Gated::default();
+        let mut backend = Backend::new(Box::new(store.clone())).unwrap();
+        assert!(backend.restore_saved_session(false).is_err());
+        assert_eq!(*store.calls.lock().unwrap(), ["quiet read"]);
+        backend.session = Some(Session {
+            access_token: "new-token".into(),
+            refresh_token: Some("rotated-token".into()),
+            expires_at: now() + 3600,
+        });
+        backend.session_needs_save = true;
+        assert!(backend.restore_saved_session(false).is_err());
+        assert_eq!(*store.calls.lock().unwrap(), ["quiet read", "quiet write"]);
+        backend.restore_saved_session(true).unwrap();
+        assert!(!backend.session_needs_save);
+        assert_eq!(
+            backend.session.as_ref().unwrap().refresh_token.as_deref(),
+            Some("rotated-token")
+        );
+        assert_eq!(
+            *store.calls.lock().unwrap(),
+            [
+                "quiet read",
+                "quiet write",
+                "authorized write",
+                "authorized read"
+            ]
+        );
     }
     impl SessionStore for LockableStore {
         fn load(&self) -> Result<Option<Session>> {

@@ -3,6 +3,7 @@ pub mod app_access;
 pub mod app_gateway;
 pub mod app_routes;
 pub mod cloud;
+mod credential_store;
 pub mod inventory;
 #[cfg(target_os = "linux")]
 pub mod linux_install;

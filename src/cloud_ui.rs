@@ -559,7 +559,7 @@ impl CloudView {
                 ui.collapsing("Saved sign-in", |ui| {
                     if ui.button("Restore saved session").clicked() {
                         self.tenant = None;
-                        self.send(Action::Restore);
+                        self.send(Action::RestoreAuthorized);
                     }
                     if ui.button("Forget saved session").clicked() {
                         self.send(Action::Logout);

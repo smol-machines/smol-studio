@@ -146,6 +146,7 @@ fn reserve() -> Result<Vec<TcpListener>, String> {
 pub(super) struct Platform {
     sockets: ReservedSockets,
     identity: Access,
+    authorize_next: bool,
 }
 impl Platform {
     pub fn new() -> Self {
@@ -155,13 +156,18 @@ impl Platform {
                 .and_then(|s| s.lock().unwrap().take())
                 .unwrap_or_else(|| Err("Restart Studio to activate local app addresses.".into())),
             identity: Access::default(),
+            authorize_next: false,
         }
     }
-    fn identity(&mut self) -> Result<(), Problem> {
+    fn identity(&mut self, authorize: bool) -> Result<(), Problem> {
         // Native-store calls stay on the setup worker, including rare renewal.
         self.identity
             .open(time::OffsetDateTime::now_utc().unix_timestamp(), || {
-                Authority::open(NativeStore::new()?)
+                Authority::open(if authorize {
+                    NativeStore::authorized()?
+                } else {
+                    NativeStore::new()?
+                })
             })?;
         Ok(())
     }
@@ -192,6 +198,7 @@ impl Platform {
 impl super::Platform for Platform {
     fn retry_credentials(&mut self) {
         self.identity.retry();
+        self.authorize_next = true;
     }
     fn start(
         &mut self,
@@ -199,6 +206,7 @@ impl super::Platform for Platform {
         cancel: &AtomicBool,
         wake: Wake,
     ) -> Result<Running, Problem> {
+        let authorize = std::mem::take(&mut self.authorize_next);
         let source = bundled_helper()?;
         if !installed_matches(&source)? {
             return Err(Problem::Setup);
@@ -206,7 +214,7 @@ impl super::Platform for Platform {
         if let Err(error) = &self.sockets {
             return Err(Problem::Failure(error.clone()));
         }
-        self.identity()?;
+        self.identity(authorize)?;
         if !self.trusted(cancel)? {
             return Err(Problem::Setup);
         }
@@ -248,7 +256,7 @@ impl super::Platform for Platform {
                     .into());
             }
         }
-        self.identity()?;
+        self.identity(true)?;
         if !self.trusted(cancel)? {
             let certificate = certificate_file(&self.identity.current().ca)?;
             let home = directories::BaseDirs::new()
@@ -304,6 +312,7 @@ mod tests {
         let ca = certificate_file(&identity.current().ca).unwrap();
         let leaf = certificate_file(&identity.current().probe).unwrap();
         let platform = Platform {
+            authorize_next: false,
             sockets: Err("unused in certificate policy test".into()),
             identity,
         };

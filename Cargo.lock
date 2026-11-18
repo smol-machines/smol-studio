@@ -4197,6 +4197,7 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
+ "core-foundation 0.10.1",
  "directories",
  "eframe",
  "fs2",
@@ -4216,6 +4217,8 @@ dependencies = [
  "rfd",
  "rowan",
  "rustls",
+ "security-framework 3.7.0",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "sha2",
