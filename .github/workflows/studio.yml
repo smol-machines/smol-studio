@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [smol, macos-latest, windows-latest]
+        os: [smol, "${{ vars.MACOS_RUNNER || 'macos-latest' }}", windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
