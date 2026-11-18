@@ -70,6 +70,7 @@ pub struct KubernetesView {
     last_refresh: Option<Instant>,
     valid: bool,
     error: Option<String>,
+    refresh_error: bool,
     activity: String,
     query: String,
     workload_query: String,
@@ -122,6 +123,7 @@ impl KubernetesView {
         let repaint = ctx.clone();
         if !matches!(action, Action::Refresh { .. }) {
             self.error = None;
+            self.refresh_error = false;
         }
         if action.mutating() {
             self.valid = false;
@@ -148,6 +150,9 @@ impl KubernetesView {
             self.selected = None;
             self.last_refresh = None;
             self.valid = false;
+            self.error = None;
+            self.refresh_error = false;
+            self.activity.clear();
             self.create = None;
             self.delete = None;
             self.logs = None;
@@ -186,6 +191,10 @@ impl KubernetesView {
                         self.last_refresh = None;
                     }
                     Ok(Output::Snapshot { clusters, details }) => {
+                        if self.refresh_error {
+                            self.error = None;
+                            self.refresh_error = false;
+                        }
                         self.selected = details.as_ref().map(|d| d.cluster.name.clone());
                         self.clusters = clusters.into();
                         self.details = details.map(Arc::from);
@@ -233,7 +242,14 @@ impl KubernetesView {
                             self.selected = Some(name.clone());
                             self.last_refresh = None;
                         }
-                        self.error = Some(error);
+                        // Background observations may recover independently of a
+                        // failed user action; retain that action's error until
+                        // the user retries or dismisses it.
+                        let refresh = matches!(pending.action, Action::Refresh { .. });
+                        if !refresh || self.error.is_none() || self.refresh_error {
+                            self.error = Some(error);
+                            self.refresh_error = refresh;
+                        }
                         self.valid = false;
                         self.activity = "Kubernetes needs attention".into();
                     }
@@ -907,6 +923,80 @@ mod tests {
             executable: name.into(),
             state_dir: None,
         }
+    }
+
+    fn complete(view: &mut KubernetesView, action: Action, result: Result<Output, String>) {
+        let runtime = runtime("test");
+        view.runtime = Some(runtime.clone());
+        let (sender, receiver) = mpsc::sync_channel(1);
+        sender.send(result).unwrap();
+        view.pending = Some(Pending {
+            runtime: runtime.clone(),
+            action,
+            receiver,
+            cancel: Arc::new(AtomicBool::new(false)),
+        });
+        view.logic(&egui::Context::default(), &runtime, false);
+    }
+
+    fn refresh(view: &mut KubernetesView, result: Result<Output, String>) {
+        complete(view, Action::Refresh { selected: None }, result);
+    }
+
+    fn empty_snapshot() -> Result<Output, String> {
+        Ok(Output::Snapshot {
+            clusters: vec![],
+            details: None,
+        })
+    }
+
+    #[test]
+    fn successful_refresh_clears_a_previous_runtime_error() {
+        let mut view = KubernetesView::default();
+        refresh(&mut view, Err("CLI does not support Kubernetes".into()));
+        assert!(!view.valid);
+        assert!(view.error.is_some());
+        refresh(&mut view, empty_snapshot());
+        assert!(view.valid);
+        assert!(view.error.is_none());
+        assert_eq!(view.status(), "Clusters up to date");
+    }
+
+    #[test]
+    fn background_refreshes_preserve_a_failed_user_action() {
+        let mut view = KubernetesView::default();
+        complete(
+            &mut view,
+            Action::Create {
+                name: "dev".into(),
+                cpus: 2,
+                memory_mib: 3072,
+                storage_gib: 8,
+            },
+            Err("Cluster data retained; startup failed".into()),
+        );
+        refresh(&mut view, Err("Temporary connection failure".into()));
+        assert_eq!(
+            view.error.as_deref(),
+            Some("Cluster data retained; startup failed")
+        );
+        refresh(&mut view, empty_snapshot());
+        assert!(view.valid);
+        assert_eq!(
+            view.error.as_deref(),
+            Some("Cluster data retained; startup failed")
+        );
+    }
+
+    #[test]
+    fn switching_runtime_clears_errors_from_the_previous_runtime() {
+        let mut view = KubernetesView::default();
+        refresh(&mut view, Err("Old runtime unsupported".into()));
+        view.logic(&egui::Context::default(), &runtime("new"), false);
+        assert!(view.error.is_none());
+        assert!(view.status().is_empty());
+        assert!(!view.valid);
+        assert!(view.pending.is_none());
     }
     #[test]
     fn hidden_workspace_does_not_start_observers() {
