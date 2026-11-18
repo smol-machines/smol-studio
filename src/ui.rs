@@ -1,5 +1,6 @@
 mod machines;
 mod settings;
+mod start;
 use machines::Location;
 
 use eframe::egui::{self, Color32, Margin, RichText, Vec2};
@@ -31,6 +32,7 @@ enum Tab {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Workspace {
+    Home,
     Kubernetes,
     Machines,
     Containers,
@@ -125,7 +127,7 @@ impl Studio {
             desktop_menu: crate::desktop_menu::DesktopMenu::new(&cc.egui_ctx),
             switcher: crate::navigation_ui::Switcher::default(),
             cloud: crate::cloud_ui::CloudView::new(&cc.egui_ctx, runtime.clone()),
-            workspace: Workspace::Machines,
+            workspace: Workspace::Home,
             terminals: crate::terminal_ui::Terminals::default(),
             docker: crate::docker_ui::DockerView::new(&cc.egui_ctx),
             kubernetes: crate::kubernetes_ui::KubernetesView::default(),
@@ -424,6 +426,7 @@ impl Studio {
     fn navigate(&mut self, destination: crate::navigation_ui::Destination) {
         use crate::navigation_ui::Destination;
         match destination {
+            Destination::Home => self.workspace = Workspace::Home,
             Destination::Kubernetes => self.workspace = Workspace::Kubernetes,
             Destination::Machines => self.workspace = Workspace::Machines,
             Destination::Account => {
@@ -488,6 +491,11 @@ impl Studio {
                 }
                 ui.add_space(12.0);
                 design::nav_group(ui, "Workspace");
+                if design::nav(ui, self.workspace == Workspace::Home, Icon::Project, "Home")
+                    .clicked()
+                {
+                    self.workspace = Workspace::Home;
+                }
                 if design::nav(
                     ui,
                     self.workspace == Workspace::Machines,
@@ -1229,6 +1237,7 @@ impl eframe::App for Studio {
                         }
                     } else {
                         match self.workspace {
+                            Workspace::Home => "Your workspace".to_owned(),
                             Workspace::Kubernetes => self.kubernetes.status().to_owned(),
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
@@ -1272,6 +1281,7 @@ impl eframe::App for Studio {
             });
         self.sidebar(ui);
         match self.workspace {
+            Workspace::Home => self.start_page(ui, frame),
             Workspace::Kubernetes => self.kubernetes.ui(ui, &self.runtime, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
             Workspace::Machines => {

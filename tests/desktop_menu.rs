@@ -195,6 +195,12 @@ fn main() {
     let window = bar.itemAtIndex(3).unwrap().submenu().unwrap();
     assert_eq!(view.title().to_string(), "View");
     assert_eq!(window.title().to_string(), "Window");
+    let view_index = |title: &str| {
+        (0..view.numberOfItems())
+            .find(|&index| view.itemAtIndex(index).unwrap().title().to_string() == title)
+            .expect("workspace menu item")
+    };
+    let home_index = view_index("Home");
 
     menu.update(false, false, false);
     app_menu.update(); // AppKit's automatic validation must not re-enable guarded items.
@@ -225,14 +231,27 @@ fn main() {
     app_menu.update();
     assert!(settings.isEnabled());
     assert!(
-        view.itemAtIndex(2).unwrap().isEnabled(),
+        view.itemAtIndex(view_index("Machines"))
+            .unwrap()
+            .isEnabled(),
         "Machines remains available"
     );
     assert!(
-        !view.itemAtIndex(3).unwrap().isEnabled(),
+        !view
+            .itemAtIndex(view_index("Containers"))
+            .unwrap()
+            .isEnabled(),
         "busy Docker remains guarded"
     );
     assert!(quit.isEnabled());
+    assert!(view.itemAtIndex(home_index).unwrap().isEnabled());
+    view.performActionForItemAtIndex(home_index);
+    assert!(!menu.input(&mut raw));
+    assert!(matches!(raw.events.as_slice(), [
+        Event::Key { key: Key::Num0, pressed: true, modifiers, .. },
+        Event::Key { key: Key::Num0, pressed: false, .. },
+    ] if modifiers.mac_cmd && modifiers.command));
+    raw.events.clear();
     status_menu.performActionForItemAtIndex(0);
     assert!(!menu.input(&mut raw));
     assert!(

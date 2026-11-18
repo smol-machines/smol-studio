@@ -119,6 +119,7 @@ esac
     let ctx = egui::Context::default();
     let mut frame = eframe::Frame::_new_kittest();
     let mut app = Studio::new(&eframe::CreationContext::_new_kittest(ctx.clone()), runtime);
+    app.workspace = Workspace::Machines;
     until("initial inventory", || {
         tick(&ctx, &mut app, &mut frame, false);
         app.inventory_valid

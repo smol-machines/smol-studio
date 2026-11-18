@@ -42,6 +42,7 @@ pub struct DockerView {
     connection: Option<smol_studio::docker_connection::Connection>,
     connection_open: bool,
     migration: Option<migration::Form>,
+    migration_after_prepare: bool,
     registry_signins: Option<registry_signins::Form>,
     connection_error: Option<String>,
     terminal_tools_notice: Option<String>,
@@ -172,6 +173,7 @@ impl DockerView {
             connection: None,
             connection_open: false,
             migration: None,
+            migration_after_prepare: false,
             registry_signins: None,
             connection_error: None,
             terminal_tools_notice: None,
@@ -237,10 +239,23 @@ impl DockerView {
         self.pending.is_some()
     }
 
+    pub fn open_project(&mut self, frame: &eframe::Frame, ctx: &egui::Context) {
+        self.pick_mode = PickMode::New;
+        self.file_picker.open_compose(frame, "", ctx);
+    }
+
+    pub fn import_desktop(&mut self, runtime: &Runtime) {
+        if self.pending.is_none() {
+            self.navigate(runtime, Kind::Containers);
+            self.migration_after_prepare = true;
+        }
+    }
+
     pub fn navigate(&mut self, runtime: &Runtime, destination: Kind) {
         if self.pending.is_some() {
             return;
         }
+        self.migration_after_prepare = false;
         self.compose = false;
         self.compose_import = false;
         self.kind = destination;
@@ -859,6 +874,10 @@ impl DockerView {
                     self.error = Some(e);
                 }
             }
+        }
+        if self.migration_after_prepare && self.connected() && self.pending.is_none() {
+            self.migration_after_prepare = false;
+            self.open_migration(runtime);
         }
     }
     pub fn sample_usage(
@@ -1621,6 +1640,10 @@ impl DockerView {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    if self.compose_import {
+                        design::section_title(ui, "Project", "Run on this computer");
+                        return;
+                    }
                     ui.vertical(|ui| {
                         design::section_title(
                             ui,
@@ -1776,7 +1799,11 @@ impl DockerView {
         {
             self.resource_list(ui, runtime);
         }
-        if self.kind == Kind::Containers && !cfg!(windows) && self.connected() {
+        if self.kind == Kind::Containers
+            && !self.compose_import
+            && !cfg!(windows)
+            && self.connected()
+        {
             self.container_list(ui, runtime);
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(24)).show(ui,|ui| {
@@ -1806,10 +1833,13 @@ impl DockerView {
             if visible.is_empty() {
                 ui.add_space(70.0);
                 ui.vertical_centered(|ui| {
-                    ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first container"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {"Loading containers…"}else{"Couldn’t load containers"});
+                    ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first project"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {"Loading containers…"}else{"Couldn’t load containers"});
                     ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Run a container or open a Compose file to start your app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
                     ui.add_space(16.0);
-                    if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(),design::primary(ui, "Run container…")).clicked(){self.open_run_container(runtime,None);}
+                    if self.valid && self.kind == Kind::Containers && query.is_empty() {
+                        if ui.add_enabled(self.pending.is_none(),design::primary(ui, "Open project…")).clicked() { self.open_project(frame, &ctx); }
+                        if ui.add_enabled(self.pending.is_none(),egui::Button::new("Run a container…")).clicked() { self.open_run_container(runtime,None); }
+                    }
                     if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop…")).clicked() { self.open_migration(runtime); }
                     if !self.valid && ui.add_enabled(self.pending.is_none(),design::primary(ui, "Refresh")).clicked(){self.refresh(runtime);}
                 });
