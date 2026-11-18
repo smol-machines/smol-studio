@@ -4,6 +4,7 @@ use std::{sync::atomic::AtomicUsize, time::Duration};
 #[derive(Default)]
 struct Gate {
     entered: AtomicUsize,
+    authorizations: Mutex<Vec<bool>>,
     blocked: Mutex<bool>,
     release: Condvar,
     finished: AtomicBool,
@@ -47,7 +48,14 @@ impl Drop for Fake {
     }
 }
 impl Platform for Fake {
-    fn start(&mut self, client: Client, _: &AtomicBool, _: Wake) -> Result<Running, Problem> {
+    fn start(
+        &mut self,
+        client: Client,
+        _: &AtomicBool,
+        authorize: bool,
+        _: Wake,
+    ) -> Result<Running, Problem> {
+        self.0.authorizations.lock().unwrap().push(authorize);
         self.wait();
         Err(Problem::Failure(
             client.socket().to_string_lossy().into_owned(),
@@ -174,4 +182,39 @@ fn privileged_install_script_quotes_paths_and_rejects_invalid_hashes() {
         .write_all(script.as_bytes())
         .unwrap();
     assert!(parser.wait().unwrap().success()); // Parse only; no privileged action executes.
+}
+
+#[test]
+fn explicit_authorization_does_not_carry_over_to_automatic_starts() {
+    let gate = Arc::new(Gate::default());
+    let mut controller = Controller::with_platform(Fake(gate.clone()), Arc::new(|| {})).unwrap();
+    controller.select(Some("unix:///local.sock"));
+    until(|| {
+        controller.poll();
+        matches!(controller.phase(), Phase::Failed(_))
+    });
+    controller.retry();
+    until(|| {
+        controller.poll();
+        matches!(controller.phase(), Phase::Failed(_))
+    });
+    controller.select(Some("unix:///other.sock"));
+    until(|| {
+        controller.poll();
+        matches!(controller.phase(), Phase::Failed(_))
+    });
+    controller.setup();
+    until(|| {
+        controller.poll();
+        controller.phase() == &Phase::RestartRequired
+    });
+    controller.select(Some("unix:///local.sock"));
+    until(|| {
+        controller.poll();
+        matches!(controller.phase(), Phase::Failed(_))
+    });
+    assert_eq!(
+        *gate.authorizations.lock().unwrap(),
+        [false, true, false, false]
+    );
 }

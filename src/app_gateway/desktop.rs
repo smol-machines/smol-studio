@@ -68,6 +68,7 @@ pub(crate) trait Platform: Send + 'static {
         &mut self,
         client: Client,
         cancel: &AtomicBool,
+        authorize: bool,
         wake: Wake,
     ) -> Result<Running, Problem>;
     fn setup(&mut self, cancel: &AtomicBool) -> Result<(), Problem>;
@@ -140,7 +141,12 @@ impl Controller {
                         Client::new(command.socket)
                             .map_err(|e| Problem::Failure(e.to_string()))
                             .and_then(|client| {
-                                platform.start(client, &command.cancel, wake.clone())
+                                platform.start(
+                                    client,
+                                    &command.cancel,
+                                    command.retry_credentials,
+                                    wake.clone(),
+                                )
                             })
                             .map(Some)
                     };

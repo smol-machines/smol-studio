@@ -146,7 +146,6 @@ fn reserve() -> Result<Vec<TcpListener>, String> {
 pub(super) struct Platform {
     sockets: ReservedSockets,
     identity: Access,
-    authorize_next: bool,
 }
 impl Platform {
     pub fn new() -> Self {
@@ -156,7 +155,6 @@ impl Platform {
                 .and_then(|s| s.lock().unwrap().take())
                 .unwrap_or_else(|| Err("Restart Studio to activate local app addresses.".into())),
             identity: Access::default(),
-            authorize_next: false,
         }
     }
     fn identity(&mut self, authorize: bool) -> Result<(), Problem> {
@@ -198,15 +196,14 @@ impl Platform {
 impl super::Platform for Platform {
     fn retry_credentials(&mut self) {
         self.identity.retry();
-        self.authorize_next = true;
     }
     fn start(
         &mut self,
         client: Client,
         cancel: &AtomicBool,
+        authorize: bool,
         wake: Wake,
     ) -> Result<Running, Problem> {
-        let authorize = std::mem::take(&mut self.authorize_next);
         let source = bundled_helper()?;
         if !installed_matches(&source)? {
             return Err(Problem::Setup);
@@ -312,7 +309,6 @@ mod tests {
         let ca = certificate_file(&identity.current().ca).unwrap();
         let leaf = certificate_file(&identity.current().probe).unwrap();
         let platform = Platform {
-            authorize_next: false,
             sockets: Err("unused in certificate policy test".into()),
             identity,
         };
