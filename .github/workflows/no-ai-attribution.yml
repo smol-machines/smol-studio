@@ -19,7 +19,7 @@ permissions:
 jobs:
   no-ai-attribution:
     name: no-ai-attribution
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'smol' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
