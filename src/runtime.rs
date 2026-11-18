@@ -50,6 +50,30 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    /// Container activation belongs to the native engine; the SDK's internal
+    /// machine commands intentionally expose only part of the engine CLI.
+    pub(crate) fn engine_command(&self, args: &[&str]) -> Result<Command, String> {
+        let name = if cfg!(windows) {
+            "smolvm.exe"
+        } else {
+            "smolvm"
+        };
+        let cli = self
+            .executable
+            .canonicalize()
+            .unwrap_or_else(|_| self.executable.clone());
+        let paired = cli
+            .parent()
+            .into_iter()
+            .flat_map(|parent| [parent.join(name), parent.join("../engine").join(name)])
+            .find(|path| path.is_file());
+        let engine = Self {
+            executable: paired.unwrap_or_else(|| find_tool(name)),
+            state_dir: self.state_dir.clone(),
+        };
+        engine.command_args(args.iter().map(Into::into).collect())
+    }
+
     pub fn discover() -> Self {
         let executable = std::env::var_os("SMOL_STUDIO_CLI")
             .map(PathBuf::from)

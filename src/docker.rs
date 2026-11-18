@@ -38,6 +38,7 @@ pub enum ProjectAction {
 #[derive(Clone, Debug)]
 pub enum Action {
     Status,
+    Prepare,
     ScanDesktop,
     ReviewRegistrySignins,
     MigrateRegistrySignins(Arc<crate::registry_credentials::Plan>),
@@ -446,6 +447,9 @@ fn execute_with_progress(
             shutdown,
         )));
     }
+    if matches!(action, Action::Prepare) {
+        return crate::docker_connection::prepare(runtime, shutdown).map(Output::Connection);
+    }
     if matches!(
         action,
         Action::InstallTerminalTools | Action::RemoveTerminalTools
@@ -669,7 +673,11 @@ fn apply_compose(
     let name = source.name.clone().unwrap();
     let mut command = compose_command(&source)?;
     command.args(["--ansi", "never", "--progress", "plain"]);
+    command.env_remove("BUILDX_BUILDER");
     if up {
+        if let Some(builder) = crate::docker_connection::prepare_project_builder(shutdown)? {
+            command.env("BUILDX_BUILDER", builder);
+        }
         command.args(["up", "--detach"]);
     } else {
         command.arg("down");
@@ -876,6 +884,126 @@ impl Drop for DockerWorker {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "requires a disposable native engine state, Docker configuration and packaged tools"]
+    fn live_first_open_builds_project_without_global_setup() {
+        use std::io::{Read, Write};
+        let root =
+            PathBuf::from(std::env::var_os("SMOL_STUDIO_FIRST_OPEN_ROOT").expect("owned fixture"));
+        assert_eq!(
+            std::env::var_os("DOCKER_CONFIG"),
+            Some(root.join("docker").into_os_string())
+        );
+        let runtime = Runtime {
+            executable: std::env::var_os("SMOL_STUDIO_FIRST_OPEN_CLI")
+                .expect("packaged CLI")
+                .into(),
+            state_dir: Some(root.join("state")),
+        };
+        let cancel = AtomicBool::new(false);
+        let docker = |args: &[&str]| {
+            capture(
+                crate::docker_cli::command().args(args),
+                Duration::from_secs(30),
+                256 * 1024,
+                &cancel,
+            )
+            .unwrap()
+        };
+        docker(&[
+            "context",
+            "create",
+            "studio-existing",
+            "--docker",
+            "host=unix:///nonexistent-first-open-fixture",
+        ]);
+        docker(&["context", "use", "studio-existing"]);
+        let config_before = std::fs::read(root.join("docker/config.json")).unwrap();
+        for _ in 0..2 {
+            let Output::Connection(report) = execute(&runtime, &Action::Prepare, &cancel).unwrap()
+            else {
+                panic!("expected prepared workspace")
+            };
+            assert_eq!(
+                report.state,
+                crate::docker_connection::State::Ready,
+                "{:?}",
+                report.detail
+            );
+        }
+        assert_eq!(
+            std::fs::read(root.join("docker/config.json")).unwrap(),
+            config_before
+        );
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let command = serde_json::to_string(&["sh", "-c", r"while :; do { printf 'HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n'; cat /www/index.html; } | nc -l -p 8080 >/dev/null; done"]).unwrap();
+        std::fs::write(root.join("Dockerfile"), format!("FROM mirror.gcr.io/library/alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2\nRUN mkdir /www && printf studio-project-ready > /www/index.html\nCMD {command}\n")).unwrap();
+        let compose = root.join("compose.yaml");
+        std::fs::write(&compose, format!("name: studio-first-open\nservices:\n  app:\n    build: .\n    ports:\n      - '127.0.0.1:{port}:8080'\n    cpus: 1\n    mem_limit: 512m\n")).unwrap();
+        let source = crate::compose::Source::single(compose);
+        let outcome = std::panic::catch_unwind(|| {
+            execute(
+                &runtime,
+                &Action::Compose {
+                    source: source.clone(),
+                    up: true,
+                },
+                &cancel,
+            )
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(30);
+            loop {
+                let response = (|| -> std::io::Result<String> {
+                    let mut socket = std::net::TcpStream::connect(("127.0.0.1", port))?;
+                    socket.set_read_timeout(Some(Duration::from_secs(2)))?;
+                    socket.write_all(
+                        b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                    )?;
+                    let mut response = String::new();
+                    socket.read_to_string(&mut response)?;
+                    Ok(response)
+                })();
+                if response
+                    .is_ok_and(|r| r.contains("200 OK") && r.ends_with("studio-project-ready"))
+                {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "project URL never became ready");
+                thread::sleep(Duration::from_millis(200));
+            }
+            let output = docker(&[
+                "--context",
+                "smol",
+                "compose",
+                "-f",
+                source.files[0].to_str().unwrap(),
+                "exec",
+                "-T",
+                "app",
+                "cat",
+                "/www/index.html",
+            ]);
+            assert_eq!(output, b"studio-project-ready");
+            assert_eq!(
+                std::fs::read(root.join("docker/config.json")).unwrap(),
+                config_before
+            );
+            std::fs::write(
+                root.join("project-url-verified"),
+                format!("http://127.0.0.1:{port}"),
+            )
+            .unwrap();
+        });
+        let cleanup = execute(&runtime, &Action::Compose { source, up: false }, &cancel);
+        if let Err(error) = outcome {
+            std::panic::resume_unwind(error);
+        }
+        cleanup.unwrap();
+    }
 
     #[test]
     fn image_pull_keeps_the_requested_platform_and_explicit_context() {

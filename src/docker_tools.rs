@@ -254,6 +254,14 @@ pub(crate) fn install() -> Result<(), String> {
     install_at(&bundle, &config_directory()?)
 }
 
+/// Studio uses its bundled CLI without installing shell commands or changing PATH.
+pub(crate) fn prepare_plugins() -> Result<(), String> {
+    let Some(bundle) = crate::docker_cli::bundled_directory() else {
+        return Ok(());
+    };
+    install_at(&bundle, &config_directory()?)
+}
+
 fn needs_install_at(bundle: &Path, config: &Path) -> Result<bool, String> {
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(bundle.join("manifest.json")).map_err(|e| e.to_string())?)
@@ -291,9 +299,7 @@ pub(crate) fn needs_install() -> Result<bool, String> {
     let Some(bundle) = crate::docker_cli::bundled_directory() else {
         return Ok(false);
     };
-    let home = directories::BaseDirs::new().ok_or("Cannot locate your home directory.")?;
-    Ok(crate::shell_tools::needs_install(&bundle, home.home_dir())?
-        || needs_install_at(&bundle, &config_directory()?)?)
+    needs_install_at(&bundle, &config_directory()?)
 }
 
 #[cfg(test)]

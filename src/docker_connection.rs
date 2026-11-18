@@ -15,7 +15,7 @@ pub enum State {
 #[derive(Clone, Debug)]
 pub struct Connection {
     pub state: State,
-    pub terminal_tools_removed: bool,
+    pub terminal_tools_installed: bool,
     pub cli: String,
     pub endpoint: Option<String>,
     pub engine: Option<String>,
@@ -97,14 +97,170 @@ fn command(cli: &Path) -> Command {
     crate::docker_cli::with_executable(cli)
 }
 
+/// Give this project's builds an explicit local destination without changing
+/// the user's selected Buildx builder or starting a builder while browsing.
+pub(crate) fn prepare_project_builder(
+    shutdown: &AtomicBool,
+) -> Result<Option<&'static str>, String> {
+    let report = check(shutdown);
+    if report.state != State::Ready {
+        return Err(report
+            .detail
+            .unwrap_or_else(|| "Local workloads are not ready yet. Try again.".into()));
+    }
+    let Some(endpoint) = report.endpoint.filter(|s| s.starts_with("unix:///")) else {
+        return Ok(None);
+    };
+    let socket =
+        Path::new(endpoint.strip_prefix("unix://").unwrap()).with_extension("buildkit.sock");
+    let endpoint = format!("unix://{}", socket.display());
+    ensure_project_builder(&crate::docker_cli::executable(), &endpoint, shutdown)?;
+    Ok(Some("smol-studio"))
+}
+
+fn ensure_project_builder(cli: &Path, endpoint: &str, shutdown: &AtomicBool) -> Result<(), String> {
+    let existing = crate::runtime::capture_process(
+        command(cli).args(["buildx", "inspect", "smol-studio"]),
+        Duration::from_secs(15),
+        256 * 1024,
+        shutdown,
+    )?;
+    if existing.success {
+        let output = String::from_utf8_lossy(&existing.stdout);
+        let fields: Vec<_> = output
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .map(|(key, value)| (key.trim(), value.trim()))
+            .collect();
+        let drivers: Vec<_> = fields
+            .iter()
+            .filter(|(key, _)| *key == "Driver")
+            .map(|(_, value)| *value)
+            .collect();
+        let endpoints: Vec<_> = fields
+            .iter()
+            .filter(|(key, _)| *key == "Endpoint")
+            .map(|(_, value)| *value)
+            .collect();
+        if drivers != ["remote"] || endpoints != [endpoint] {
+            return Err("A different builder named smol-studio already exists; it has been preserved. Review it in Tools & diagnostics.".into());
+        }
+    } else {
+        capture(
+            command(cli).args([
+                "buildx",
+                "create",
+                "--name",
+                "smol-studio",
+                "--driver",
+                "remote",
+                "--driver-opt",
+                "default-load=true",
+                endpoint,
+            ]),
+            Duration::from_secs(20),
+            256 * 1024,
+            shutdown,
+        )?;
+    }
+    Ok(())
+}
+
 pub fn check(shutdown: &AtomicBool) -> Connection {
     check_with(&crate::docker_cli::executable(), shutdown)
+}
+
+/// Prepare local workloads without selecting a global context or installing
+/// terminal tools. Existing contexts are inspected before any engine changes.
+pub fn prepare(
+    runtime: &crate::runtime::Runtime,
+    shutdown: &AtomicBool,
+) -> Result<Connection, String> {
+    prepare_with(runtime, &crate::docker_cli::executable(), shutdown)
+}
+
+fn prepare_with(
+    runtime: &crate::runtime::Runtime,
+    cli: &Path,
+    shutdown: &AtomicBool,
+) -> Result<Connection, String> {
+    if !cli.is_file() {
+        return Err(
+            "Studio’s container tools are missing. Reinstall Studio to restore them.".into(),
+        );
+    }
+    let contexts = capture(
+        command(cli).args(["context", "ls", "--format", "{{json .}}"]),
+        Duration::from_secs(10),
+        256 * 1024,
+        shutdown,
+    )?;
+    let existing = endpoint(&contexts)?;
+    if existing.is_some() {
+        let report = check_with(cli, shutdown);
+        if report.state == State::Ready {
+            return Ok(report);
+        }
+        if report.state == State::MissingTools {
+            crate::docker_tools::prepare_plugins()?;
+            return Ok(check_with(cli, shutdown));
+        }
+        if report.state == State::WrongEngine {
+            return Ok(report);
+        }
+    }
+    let engine = |args: &[&str]| runtime.engine_command(args);
+    let status = capture(
+        &mut engine(&["engine", "status", "--json"])?,
+        Duration::from_secs(15),
+        256 * 1024,
+        shutdown,
+    )?;
+    let status: serde_json::Value = serde_json::from_slice(&status)
+        .map_err(|_| "Studio could not determine where to start local workloads.")?;
+    let socket = status["socket"]
+        .as_str()
+        .filter(|s| Path::new(s).is_absolute() && !s.contains(['\n', '\r']))
+        .ok_or("The local engine did not report a valid socket.")?;
+    let local = format!("unix://{socket}");
+    if existing.as_ref().is_some_and(|endpoint| endpoint != &local) {
+        // An unavailable remote or independently configured context is not ours to replace.
+        return Ok(check_with(cli, shutdown));
+    }
+    capture(
+        &mut engine(&["engine", "register"])?,
+        Duration::from_secs(45),
+        256 * 1024,
+        shutdown,
+    )?;
+    if existing.is_none() {
+        capture(
+            command(cli).args([
+                "context",
+                "create",
+                "smol",
+                "--description",
+                "Smol local workloads",
+                "--docker",
+                &format!("host={local}"),
+            ]),
+            Duration::from_secs(15),
+            256 * 1024,
+            shutdown,
+        )?;
+    }
+    crate::docker_tools::prepare_plugins()?;
+    Ok(check_with(cli, shutdown))
 }
 fn check_with(cli: &Path, shutdown: &AtomicBool) -> Connection {
     let mut report = Connection {
         state: State::Unavailable,
-        terminal_tools_removed: directories::BaseDirs::new()
-            .is_some_and(|base| crate::shell_tools::removed(base.home_dir())),
+        terminal_tools_installed: directories::BaseDirs::new().is_some_and(|base| {
+            !crate::shell_tools::removed(base.home_dir())
+                && crate::docker_cli::bundled_directory().is_some_and(|bundle| {
+                    crate::shell_tools::needs_install(&bundle, base.home_dir()) == Ok(false)
+                })
+        }),
         cli: cli.display().to_string(),
         endpoint: None,
         engine: None,
@@ -157,6 +313,158 @@ fn check_with(cli: &Path, shutdown: &AtomicBool) -> Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    fn local_fixture() -> (
+        tempfile::TempDir,
+        crate::runtime::Runtime,
+        std::path::PathBuf,
+    ) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = dir.path().join("smolvm");
+        let docker = dir.path().join("docker");
+        std::fs::write(
+            &runtime,
+            r#"#!/bin/sh
+root=${0%/*}
+[ "$SMOLVM_DATA_DIR" = "$root/state" ] || exit 90
+case "$*" in
+  'engine status --json') printf '{"socket":"%s/socket","ready":false}\n' "$root" ;;
+  'engine register') printf 'register\n' >> "$root/changes"; touch "$root/registered" ;;
+  *) exit 91 ;;
+esac
+"#,
+        )
+        .unwrap();
+        std::fs::write(&docker, r#"#!/bin/sh
+root=${0%/*}
+[ -z "$DOCKER_HOST" ] && [ -z "$DOCKER_CONTEXT" ] || exit 92
+case "$1 $2 $3" in
+  'context ls --format')
+    if [ -f "$root/endpoint" ]; then printf '{"Name":"smol","DockerEndpoint":"%s"}\n' "$(cat "$root/endpoint")"; fi ;;
+  'context create smol')
+    [ ! -f "$root/endpoint" ] || exit 93
+    printf '%s' "${7#host=}" > "$root/endpoint"
+    printf 'context-create\n' >> "$root/changes" ;;
+  '--context smol version')
+    if [ -f "$root/foreign" ]; then printf '{"Platform":{"Name":"Docker Desktop"}}';
+    elif [ -f "$root/registered" ]; then printf '{"Platform":{"Name":"smolvm test"},"ApiVersion":"1.47"}';
+    else exit 94; fi ;;
+  *) exit 95 ;;
+esac
+"#).unwrap();
+        for path in [&runtime, &docker] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let selected = crate::runtime::Runtime {
+            executable: dir.path().join("smol"),
+            state_dir: Some(dir.path().join("state")),
+        };
+        (dir, selected, docker)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn first_open_prepares_local_workloads_once_without_selecting_a_default() {
+        let (dir, runtime, docker) = local_fixture();
+        let cancel = AtomicBool::new(false);
+        for _ in 0..2 {
+            assert_eq!(
+                prepare_with(&runtime, &docker, &cancel).unwrap().state,
+                State::Ready
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("changes")).unwrap(),
+            "register\ncontext-create\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("endpoint")).unwrap(),
+            format!("unix://{}/socket", dir.path().display())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unavailable_local_registration_is_repaired_without_replacing_its_context() {
+        let (dir, runtime, docker) = local_fixture();
+        std::fs::write(
+            dir.path().join("endpoint"),
+            format!("unix://{}/socket", dir.path().display()),
+        )
+        .unwrap();
+        assert_eq!(
+            prepare_with(&runtime, &docker, &AtomicBool::new(false))
+                .unwrap()
+                .state,
+            State::Ready
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("changes")).unwrap(),
+            "register\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn automatic_preparation_preserves_remote_and_foreign_contexts() {
+        for foreign in [false, true] {
+            let (dir, runtime, docker) = local_fixture();
+            std::fs::write(dir.path().join("endpoint"), "ssh://owned-host").unwrap();
+            if foreign {
+                std::fs::write(dir.path().join("foreign"), "").unwrap();
+            }
+            let report = prepare_with(&runtime, &docker, &AtomicBool::new(false)).unwrap();
+            assert_eq!(
+                report.state,
+                if foreign {
+                    State::WrongEngine
+                } else {
+                    State::Unavailable
+                }
+            );
+            assert!(!dir.path().join("changes").exists());
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("endpoint")).unwrap(),
+                "ssh://owned-host"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn project_builder_is_explicit_and_does_not_replace_another_builder() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let cli = root.path().join("docker");
+        std::fs::write(&cli, r#"#!/bin/sh
+root=${0%/*}
+case "$1 $2 $3" in
+ 'buildx inspect smol-studio') [ -f "$root/builder" ] || exit 1; cat "$root/builder" ;;
+ 'buildx create --name')
+   [ "$4 $5 $6 $7 $8 $9" = 'smol-studio --driver remote --driver-opt default-load=true unix:///studio.sock' ] || exit 98
+   printf 'Driver: remote\nNodes:\nEndpoint: unix:///studio.sock\n' > "$root/builder" ;;
+ *) exit 99 ;;
+esac
+"#).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        for _ in 0..2 {
+            ensure_project_builder(&cli, "unix:///studio.sock", &AtomicBool::new(false)).unwrap();
+        }
+        std::fs::write(
+            root.path().join("builder"),
+            "Driver: remote\nEndpoint: unix:///someone-else.sock\n",
+        )
+        .unwrap();
+        let before = std::fs::read(root.path().join("builder")).unwrap();
+        assert!(
+            ensure_project_builder(&cli, "unix:///studio.sock", &AtomicBool::new(false))
+                .unwrap_err()
+                .contains("preserved")
+        );
+        assert_eq!(std::fs::read(root.path().join("builder")).unwrap(), before);
+    }
     #[test]
     fn context_and_server_are_explicit_and_unambiguous() {
         assert_eq!(

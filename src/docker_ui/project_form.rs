@@ -4,7 +4,12 @@ use eframe::egui::{self, RichText};
 use smol_studio::docker::Action;
 
 impl DockerView {
-    pub(super) fn project_form(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+    pub(super) fn project_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame: &eframe::Frame,
+        runtime: &smol_studio::runtime::Runtime,
+    ) {
         let ctx = ui.ctx().clone();
         let enabled = self.pending.is_none();
         if ui
@@ -21,10 +26,26 @@ impl DockerView {
         let body_height = (ui.available_height() - 80.0).max(100.0);
         egui::ScrollArea::vertical().id_salt("compose-form").max_height(body_height).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(12.0);
-            ui.label(design::heading(if self.compose_name.is_some() { "Project settings" } else { "Open a Compose project" }, 20.0));
+            ui.label(design::heading(if self.compose_name.is_some() { "Run your project" } else { "Run a Compose project" }, 20.0));
             if let Some(name) = &self.compose_name { ui.add(egui::Label::new(RichText::new(name).color(design::palette(ui).muted)).wrap()); }
             if self.compose_discovered { ui.add_space(8.0); hint(ui, "Detected from Compose containers. Review profiles and environment before applying: the original profile choices and shell variables are not recorded."); }
             ui.add_space(16.0);
+            design::card(ui.ctx()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(design::heading("Run locally", 14.0));
+                hint(ui, "Studio builds the images and starts your services. Open the app, logs or terminal from the project once it’s running.");
+                for file in &self.compose_files {
+                    if !file.is_empty() { ui.add_space(8.0); ui.add(egui::Label::new(file).wrap().selectable(true)); }
+                }
+                if self.compose_files.iter().all(|file| file.is_empty()) && ui.button("Choose Compose file…").clicked() {
+                    self.pick_mode = PickMode::Replace;
+                    self.file_picker.open_compose(frame, "", &ctx);
+                }
+            });
+            ui.add_space(12.0);
+            egui::CollapsingHeader::new("Project settings")
+                .default_open(self.compose_discovered)
+                .show(ui, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
                 design::card(ui.ctx()).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -74,6 +95,7 @@ impl DockerView {
                     ui.add(egui::TextEdit::singleline(&mut self.compose_profiles).desired_width(f32::INFINITY).hint_text("Default services only").margin(egui::Margin::symmetric(10, 9)));
                 });
             });
+            });
             if let Some(error) = &self.file_error { ui.add_space(8.0); design::notice(ui, error); }
             if self.compose_files.iter().any(|p| !p.is_empty()) && let Err(error) = self.compose_source().validate() {
                 ui.add_space(8.0); ui.label(RichText::new(error).small().color(design::palette(ui).red));
@@ -85,11 +107,14 @@ impl DockerView {
         let source = self.compose_source();
         ui.add_enabled_ui(enabled && source.validate().is_ok(), |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.add(design::primary(ui, "Apply project…")).clicked() {
-                    self.confirm = Some(Action::Compose {
-                        source: source.clone(),
-                        up: true,
-                    });
+                if ui.add(design::primary(ui, "Run project")).clicked() {
+                    self.submit(
+                        runtime,
+                        Action::Compose {
+                            source: source.clone(),
+                            up: true,
+                        },
+                    );
                 }
                 if self.compose_name.is_some() && ui.button("Remove containers…").clicked() {
                     self.confirm = Some(Action::Compose {
@@ -99,7 +124,9 @@ impl DockerView {
                 }
             });
         });
-        hint(ui, "Named volumes are retained when you remove containers.");
+        if self.compose_name.is_some() {
+            hint(ui, "Named volumes are retained when you remove containers.");
+        }
     }
 }
 

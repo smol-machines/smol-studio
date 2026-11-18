@@ -196,7 +196,7 @@ impl DockerView {
             pending: None,
             error: None,
             text: String::new(),
-            activity: "Docker context: smol".into(),
+            activity: "Local workloads".into(),
             compose_files: vec![String::new()],
             compose_name: None,
             compose_env_files: Vec::new(),
@@ -288,6 +288,7 @@ impl DockerView {
             Some(Action::MigrateRegistrySignins(_)) => "Migrating registry sign-ins…",
             Some(Action::ImportDesktop(_)) => "Importing from Docker Desktop…",
             Some(Action::Status) => "Checking Docker connection…",
+            Some(Action::Prepare) => "Preparing local workloads…",
             Some(Action::ContainerInventory | Action::Projects | Action::List(_)) => {
                 "Refreshing Docker resources…"
             }
@@ -359,7 +360,7 @@ impl DockerView {
                 }
                 self.pending = Some(action);
                 if self.error.take().is_some() {
-                    self.activity = "Docker context: smol".into();
+                    self.activity = "Local workloads".into();
                 }
             }
             Err(e) => self.error = Some(e),
@@ -367,7 +368,11 @@ impl DockerView {
     }
     fn refresh(&mut self, runtime: &Runtime) {
         if !self.connected() {
-            self.check_connection(runtime, true);
+            if self.pending.is_none() {
+                self.error = None;
+                self.refresh_after_check = true;
+                self.submit(runtime, Action::Prepare);
+            }
             return;
         }
         self.submit(
@@ -1635,9 +1640,9 @@ impl DockerView {
                                     Kind::Networks => count(self.rows.len(), "network"),
                                 }
                             } else if self.pending.is_some() {
-                                "Connecting to Smol…".into()
+                                "Preparing your workspace…".into()
                             } else {
-                                "Check your connection to Smol".into()
+                                "Local workloads need attention".into()
                             },
                         );
                     });
@@ -1657,7 +1662,7 @@ impl DockerView {
                             if ui
                                 .add_enabled(
                                     self.pending.is_none() && self.connected(),
-                                    egui::Button::new("Open Compose…"),
+                                    egui::Button::new("Open Compose project…"),
                                 )
                                 .clicked()
                             {
@@ -1710,7 +1715,7 @@ impl DockerView {
                         if self.pending.is_some() {
                             ui.spinner();
                         }
-                        if ui.button("Connection").clicked() {
+                        if ui.button("Tools & diagnostics").clicked() {
                             self.connection_open = true;
                             self.check_connection(runtime, false);
                         }
@@ -1785,7 +1790,7 @@ impl DockerView {
                 return;
             }
             if self.compose {
-                self.project_form(ui, frame);
+                self.project_form(ui, frame, runtime);
                 return;
             }
             if matches!(self.kind, Kind::Images | Kind::Volumes | Kind::Networks) {

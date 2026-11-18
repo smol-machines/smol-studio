@@ -14,25 +14,42 @@ impl DockerView {
         }
     }
     pub(super) fn connection_content(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
-        // The disconnected workspace shares the dialog's content, but keeps its
-        // primary action above diagnostics even in a short window.
-        ui.scope_builder(
-            egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
-                ui.cursor().min,
-                egui::vec2(ui.available_width().min(560.0), ui.available_height()),
-            )),
-            |ui| {
-                ui.label(design::heading("Docker connection", 22.0));
+        let preparing = self.pending.is_some();
+        ui.add_space(48.0);
+        ui.vertical_centered(|ui| {
+            if preparing {
+                ui.spinner();
+                ui.add_space(12.0);
+                ui.label(design::heading("Getting your workspace ready", 22.0));
+                ui.label(
+                    RichText::new("Your local workloads will appear here automatically.")
+                        .color(design::palette(ui).muted),
+                );
+            } else {
+                ui.label(design::heading("Local workloads couldn’t start", 22.0));
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new("Try again to open your projects and containers.")
+                        .color(design::palette(ui).muted),
+                );
                 ui.add_space(16.0);
-                self.connection_summary(ui);
-                ui.add_space(16.0);
-                self.connection_actions(ui, runtime);
-                ui.add_space(16.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("docker-connection-page-details")
-                    .show(ui, |ui| self.connection_details(ui));
-            },
-        );
+                if ui.add(design::primary(ui, "Try again")).clicked() {
+                    self.refresh(runtime);
+                }
+                ui.add_space(12.0);
+                ui.collapsing("Troubleshooting details", |ui| {
+                    if let Some(error) = &self.error {
+                        ui.add(egui::Label::new(error).wrap());
+                    }
+                    if let Some(report) = &self.connection {
+                        ui.add(egui::Label::new(report.diagnostics()).wrap());
+                    }
+                    if ui.button("Tools & diagnostics…").clicked() {
+                        self.connection_open = true;
+                    }
+                });
+            }
+        });
     }
     fn connection_summary(&self, ui: &mut egui::Ui) {
         let checking = matches!(self.pending, Some(Action::Status));
@@ -108,9 +125,9 @@ impl DockerView {
                 self.open_migration(runtime);
             }
             if self.connected() && ui.add_enabled(self.pending.is_none(), egui::Button::new(
-                if self.connection.as_ref().is_some_and(|report| report.terminal_tools_removed) { "Install terminal tools…" } else { "Remove terminal tools…" }
+                if self.connection.as_ref().is_some_and(|report| !report.terminal_tools_installed) { "Install terminal tools…" } else { "Remove terminal tools…" }
             )).clicked() {
-                self.confirm = Some(if self.connection.as_ref().is_some_and(|report| report.terminal_tools_removed) { Action::InstallTerminalTools } else { Action::RemoveTerminalTools });
+                self.confirm = Some(if self.connection.as_ref().is_some_and(|report| !report.terminal_tools_installed) { Action::InstallTerminalTools } else { Action::RemoveTerminalTools });
                 self.connection_open = false;
             }
             if ui.add_enabled(self.pending.is_none(), egui::Button::new(
@@ -136,10 +153,10 @@ impl DockerView {
             ui.label(design::heading("Use Smol from your terminal", 14.0));
             ui.add_space(8.0);
             ui.label(RichText::new("These commands select Smol explicitly, regardless of your default Docker context.").size(12.0).color(design::palette(ui).muted));
-            ui.label(RichText::new(if report.terminal_tools_removed {
-                "Studio’s terminal copies are removed. Use your own Docker CLI, or install terminal tools again."
+            ui.label(RichText::new(if !report.terminal_tools_installed {
+                "Studio uses its included tools. Install terminal tools to use them from your shell too."
             } else {
-                "After first-time setup, restart your terminal to use the included Docker tools."
+                "Terminal tools are installed. Open a new terminal to use them."
             }).size(12.0).color(design::palette(ui).muted));
             ui.add_space(10.0);
             design::card(ui.ctx()).show(ui, |ui| {
@@ -174,7 +191,7 @@ impl DockerView {
             return;
         }
         let mut open = true;
-        egui::Window::new("Docker connection")
+        egui::Window::new("Tools & diagnostics")
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(510.0)
             .resizable(false)
