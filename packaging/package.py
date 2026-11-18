@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
-from runtime_bundle import archive_guest_rootfs, pair_cli_engine, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, extract_runtime_tar, verify_macos_archive
+from runtime_bundle import archive_guest_rootfs, pair_cli_engine, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
 from docker_tools import bundle as bundle_docker_tools, target, verify_machine
 from linux_install import write_manifest
 from macos_compatibility import inspect_bundle
@@ -117,6 +117,7 @@ with tempfile.TemporaryDirectory() as temporary:
         # inside the installed application on its first machine/container launch.
         seal_runtime(resources / 'runtime')
         seal_runtime(resources / 'engine')
+    validate_studio_capabilities(resources / 'runtime', resources / 'engine')
     (root / 'build.json').write_text(json.dumps({
         'studioVersion': version, 'cliArchive': cli_archive.name, 'cliSha256': cli_digest,
         'runtimeArchive': archive.name, 'runtimeSha256': actual,

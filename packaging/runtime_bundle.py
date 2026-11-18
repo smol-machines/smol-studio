@@ -11,6 +11,26 @@ import tarfile
 import tempfile
 
 
+def validate_studio_capabilities(cli: Path, engine: Path):
+    """Reject a desktop bundle whose runtimes cannot serve its shipped views."""
+    suffix = '.exe' if os.name == 'nt' else ''
+    probes = [(cli / ('smol' + suffix), ['kubernetes', '--help'], 'Kubernetes CLI'),
+              (engine / ('smolvm' + suffix), ['machine', 'image-feed', '--help'],
+               'Kubernetes local image support')]
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.startswith(('SMOL', 'DOCKER_', 'BUILDX_', 'DYLD_'))}
+    # --help checks command availability without reading accounts or booting VMs.
+    for executable, arguments, capability in probes:
+        try:
+            result = subprocess.run([str(executable), *arguments], env=environment,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, timeout=15, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError(f'The bundled runtime cannot provide {capability}.') from error
+        if result.returncode:
+            raise ValueError(f'The bundled runtime lacks {capability}; build a matching CLI and engine before packaging Studio.')
+
+
 def _host_appledouble(member, archive):
     """Recognize host metadata sidecars, never Linux guest files or ordinary dotfiles."""
     path = PurePosixPath(member.name)

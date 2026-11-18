@@ -34,6 +34,7 @@ enum Tab {
 #[derive(Clone, Copy, PartialEq)]
 enum Workspace {
     Home,
+    Resources,
     Kubernetes,
     Machines,
     Containers,
@@ -57,6 +58,8 @@ pub struct Studio {
     worker: Worker,
     inventory: Inventory,
     usage: smol_studio::usage::Usage,
+    resources: smol_studio::resource_monitor::Monitor,
+    resources_view: crate::resources_ui::View,
     machines: Vec<Machine>,
     selected: Option<String>,
     selected_cloud: bool,
@@ -123,6 +126,8 @@ impl Studio {
         let inventory = Inventory::new(move || ctx.request_repaint());
         let ctx = cc.egui_ctx.clone();
         let usage = smol_studio::usage::Usage::new(move || ctx.request_repaint());
+        let ctx = cc.egui_ctx.clone();
+        let resources = smol_studio::resource_monitor::Monitor::new(move || ctx.request_repaint());
         let runtime_path = runtime.executable.to_string_lossy().into_owned();
         let mut app = Self {
             agent_bridge: None,
@@ -142,6 +147,8 @@ impl Studio {
             worker,
             inventory,
             usage,
+            resources,
+            resources_view: crate::resources_ui::View::default(),
             machines: Vec::new(),
             selected: None,
             selected_cloud: false,
@@ -485,6 +492,7 @@ impl Studio {
     fn navigate(&mut self, destination: crate::navigation_ui::Destination) {
         use crate::navigation_ui::Destination;
         match destination {
+            Destination::Resources => self.workspace = Workspace::Resources,
             Destination::Home => self.workspace = Workspace::Home,
             Destination::Kubernetes => self.workspace = Workspace::Kubernetes,
             Destination::Machines => self.workspace = Workspace::Machines,
@@ -560,6 +568,17 @@ impl Studio {
                             .clicked()
                         {
                             self.workspace = Workspace::Home;
+                        }
+                        ui.add_space(12.0);
+                        if design::nav(
+                            ui,
+                            self.workspace == Workspace::Resources,
+                            Icon::Activity,
+                            "Resources",
+                        )
+                        .clicked()
+                        {
+                            self.workspace = Workspace::Resources;
                         }
                         ui.add_space(12.0);
                         design::nav_group(ui, "Docker");
@@ -1243,6 +1262,14 @@ impl eframe::App for Studio {
             && self.local_ready()
             && !self.modal_open();
         let now = Instant::now();
+        self.resources.update(
+            &self.runtime,
+            visible && self.workspace == Workspace::Resources && !self.modal_open(),
+            now,
+        );
+        if let Some(after) = self.resources.repaint_after(now) {
+            ctx.request_repaint_after(after);
+        }
         self.usage.update(usage_target, usage_active, now);
         if let Some(after) = self.usage.repaint_after(now) {
             ctx.request_repaint_after(after);
@@ -1338,6 +1365,7 @@ impl eframe::App for Studio {
                     } else {
                         match self.workspace {
                             Workspace::Home => "Your workspace".to_owned(),
+                            Workspace::Resources => "System resources".to_owned(),
                             Workspace::Kubernetes => self.kubernetes.status().to_owned(),
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
@@ -1385,6 +1413,7 @@ impl eframe::App for Studio {
             });
         self.sidebar(ui);
         match self.workspace {
+            Workspace::Resources => self.resources_view.show(ui, &self.resources),
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Kubernetes => self.kubernetes.ui(ui, &self.runtime, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),

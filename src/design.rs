@@ -69,6 +69,7 @@ pub fn palette(ui: &egui::Ui) -> Palette {
 
 #[derive(Clone, Copy)]
 pub enum Icon {
+    Activity,
     Machine,
     Cloud,
     Containers,
@@ -85,6 +86,19 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
     let stroke = Stroke::new(1.5, color);
     let point = |x: f32, y: f32| r.min + egui::vec2(x * r.width(), y * r.height());
     match kind {
+        Icon::Activity => {
+            painter.add(egui::Shape::line(
+                vec![
+                    point(0.0, 0.6),
+                    point(0.25, 0.6),
+                    point(0.4, 0.1),
+                    point(0.6, 0.9),
+                    point(0.75, 0.4),
+                    point(1.0, 0.4),
+                ],
+                stroke,
+            ));
+        }
         Icon::File => {
             painter.add(egui::Shape::closed_line(
                 vec![

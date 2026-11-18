@@ -263,6 +263,7 @@ impl DesktopMenu {
             ("Volumes", "5", Key::Num5),
             ("Networks", "6", Key::Num6),
             ("Machines", "1", Key::Num1),
+            ("Resources", "9", Key::Num9),
             ("Kubernetes", "8", Key::Num8),
             ("Account", "7", Key::Num7),
         ] {
