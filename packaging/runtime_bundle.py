@@ -82,9 +82,10 @@ def extract_runtime_tar(source, destination):
     with tarfile.open(source) as archive:
         def member_filter(member, directory):
             parts = PurePosixPath(member.name).parts
+            guest = (len(parts) >= 2 and parts[1] == 'agent-rootfs' and
+                     '..' not in parts and not member.name.startswith('/'))
             guest_link = (member.issym() and member.linkname.startswith('/') and
-                          len(parts) > 2 and parts[1] == 'agent-rootfs' and '..' not in parts and
-                          not member.name.startswith('/'))
+                          len(parts) > 2 and guest)
             if guest_link:
                 parent = (Path(directory) / member.name).parent.resolve()
                 if not parent.is_relative_to(Path(directory).resolve()):
@@ -93,6 +94,11 @@ def extract_runtime_tar(source, destination):
             safe = tarfile.data_filter(member, directory)
             if safe is not None and _host_appledouble(member, archive):
                 return None
+            if safe is not None and guest and (member.isdir() or member.isfile() or member.islnk()):
+                # These checksum-verified guest modes become the Linux filesystem,
+                # including sticky temporary directories and private/read-only files.
+                # Keep data_filter's path/link checks and ignored host ownership.
+                safe = safe.replace(mode=stat.S_IMODE(member.mode))
             return safe
         archive.extractall(destination, filter=member_filter)
 

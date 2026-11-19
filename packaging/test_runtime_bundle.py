@@ -135,6 +135,43 @@ class DiskTemplateTests(unittest.TestCase):
 
 
 class RuntimeArchiveTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX permissions')
+    def test_guest_permissions_survive_extraction_and_sealed_packaging(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'runtime.tar'
+            directories = {'tmp': 0o1777, 'var/tmp': 0o1777, 'private': 0o700}
+            files = {'private/config': 0o600, 'group-config': 0o640,
+                     'read-only': 0o444, 'setuid-tool': 0o4755}
+            with tarfile.open(source, 'w') as archive:
+                for name, mode in directories.items():
+                    item = tarfile.TarInfo('./runtime/agent-rootfs/' + name)
+                    item.type = tarfile.DIRTYPE
+                    item.mode = mode
+                    archive.addfile(item)
+                for name, mode in files.items():
+                    item = tarfile.TarInfo('./runtime/agent-rootfs/' + name)
+                    item.mode = mode
+                    item.size = 7
+                    archive.addfile(item, io.BytesIO(b'fixture'))
+                host = tarfile.TarInfo('./runtime/host-tool')
+                host.mode = 0o4777
+                host.size = 4
+                archive.addfile(host, io.BytesIO(b'host'))
+            extracted = root / 'extracted'
+            extract_runtime_tar(source, extracted)
+            runtime = extracted / 'runtime'
+            for name, mode in (directories | files).items():
+                with self.subTest(stage='extracted', name=name):
+                    self.assertEqual(stat.S_IMODE((runtime / 'agent-rootfs' / name).stat().st_mode), mode)
+            self.assertEqual(stat.S_IMODE((runtime / 'host-tool').stat().st_mode), 0o755)
+            archive_guest_rootfs(runtime)
+            seal_runtime(runtime)
+            with tarfile.open(runtime / 'agent-rootfs.tar.gz') as archive:
+                for name, mode in (directories | files).items():
+                    with self.subTest(stage='packaged', name=name):
+                        self.assertEqual(archive.getmember('./' + name).mode, mode)
+
     def metadata(self):
         return (struct.pack('>II16sH', 0x00051607, 0x00020000, bytes(16), 2)
                 + struct.pack('>III', 9, 50, 32) + struct.pack('>III', 2, 82, 0) + bytes(32))
