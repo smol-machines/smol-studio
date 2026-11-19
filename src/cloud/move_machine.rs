@@ -162,7 +162,13 @@ impl Backend {
         let requirements = transfer::checkpoint_requirements(&plan.runtime, &plan.source)?;
         self.transfer_client(plan)?
             .check_checkpoint_format_cancellable(&requirements.cloud(), cancel)
-            .map_err(|error| format!("Cloud could not confirm it can restore this environment. Local work has not been paused.\n{}", cloud_error(error)))?;
+            .map_err(|error| {
+                let reason = match error.status() {
+                    Some(404 | 405 | 501) => "This cloud service does not support checking environment transfers yet. Try again after the cloud service is updated.",
+                    _ => "Cloud could not confirm it can restore this environment.",
+                };
+                format!("{reason} Local work has not been paused.\n{}", cloud_error(error))
+            })?;
         if cancel.is_cancelled() {
             return Err("Move stopped. Local work has not been paused.".into());
         }

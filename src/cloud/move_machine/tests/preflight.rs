@@ -4,6 +4,12 @@ use super::*;
 fn unsupported_cloud_keeps_local_work_and_bookmarks_live_before_review_or_move() {
     for reply in [
         (404, "old cloud".to_owned()),
+        (
+            405,
+            r#"{"code":"method_not_allowed","detail":"Method Not Allowed"}"#.to_owned(),
+        ),
+        (501, "not implemented".to_owned()),
+        (403, "account access denied".to_owned()),
         (503, "no compatible worker".to_owned()),
         (200, r#"{"supported":false}"#.to_owned()),
     ] {
@@ -15,7 +21,7 @@ fn unsupported_cloud_keeps_local_work_and_bookmarks_live_before_review_or_move()
             (200, identity("t-team")),
             reply.clone(),
             (200, identity("t-team")),
-            reply,
+            reply.clone(),
         ]);
         let plan = fixture(root.path(), &url);
         let original = fs::read(root.path().join("status.json")).unwrap();
@@ -34,18 +40,26 @@ fn unsupported_cloud_keeps_local_work_and_bookmarks_live_before_review_or_move()
             http.get(&bookmark).send().unwrap().text().unwrap(),
             "before"
         );
-        assert!(
-            b.prepare_move(plan.runtime.clone(), "dev".into(), Some("t-team".into()))
-                .err()
-                .unwrap()
-                .contains("has not been paused")
-        );
-        assert!(
-            b.move_machine(plan, &mut |_| panic!("must not start transfer"))
-                .err()
-                .unwrap()
-                .contains("has not been paused")
-        );
+        let prepared = b
+            .prepare_move(plan.runtime.clone(), "dev".into(), Some("t-team".into()))
+            .err()
+            .unwrap();
+        let moved = b
+            .move_machine(plan, &mut |_| panic!("must not start transfer"))
+            .err()
+            .unwrap();
+        for message in [prepared, moved] {
+            assert!(message.contains("has not been paused"));
+            assert_eq!(
+                message.contains("after the cloud service is updated"),
+                matches!(reply.0, 404 | 405 | 501),
+                "wrong recovery advice for HTTP {}: {message}",
+                reply.0,
+            );
+            if reply.0 != 200 {
+                assert!(message.contains(&status_error(reply.0)));
+            }
+        }
         assert!(!b.transfer_root.exists());
         assert_eq!(fs::read(root.path().join("status.json")).unwrap(), original);
         let apps = b.apps().unwrap().saved_apps();
