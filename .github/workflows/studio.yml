@@ -65,7 +65,9 @@ jobs:
           python tests/native_registry_linux.py
       - run: cargo build --locked
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
+          retention-days: 7
           name: studio-debug-${{ runner.os }}-${{ runner.arch }}
           path: |
             target/debug/smol-studio
@@ -91,9 +93,10 @@ jobs:
           shutil.copy2(executables[0], destination / 'desktop-menu')
           PY
       - name: Preserve native window test executable
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: studio-native-window-tests-${{ runner.arch }}
           path: ${{ runner.temp }}/studio-native-window-tests/desktop-menu
           if-no-files-found: error
