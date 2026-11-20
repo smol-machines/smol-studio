@@ -1364,10 +1364,11 @@ mod tests {
         terminals.open_inline(&ctx, &runtime, "one").unwrap();
         assert_eq!(terminals.sessions.len(), 2);
         assert_eq!(terminals.sessions[terminals.selected].id, id);
-        let _ = ctx.run_ui(Default::default(), |ui| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
             assert!(terminals.inline_contents(ui, &runtime, "one"));
             assert!(!terminals.inline_contents(ui, &runtime, "three"));
         });
+        output.textures_delta.clear();
     }
     #[test]
     #[cfg(unix)]
