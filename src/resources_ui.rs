@@ -1,11 +1,75 @@
 use crate::design;
 use eframe::egui::{self, RichText};
-use smol_studio::resource_monitor::{Monitor, Sample, WINDOW};
+use smol_studio::resource_monitor::{Attribution, Monitor, Sample, WINDOW};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct View {
-    sort: usize,
+    sort: Column,
+    ascending: bool,
+    query: String,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Column {
+    Process,
+    Type,
+    Pid,
+    #[default]
+    Cpu,
+    Memory,
+    Read,
+    Write,
+}
+
+const COLUMNS: [(Column, &str); 7] = [
+    (Column::Process, "Process"),
+    (Column::Type, "Type"),
+    (Column::Pid, "PID"),
+    (Column::Cpu, "CPU"),
+    (Column::Memory, "Memory"),
+    (Column::Read, "Read/s"),
+    (Column::Write, "Write/s"),
+];
+
+impl Column {
+    fn value(self, row: &Attribution) -> String {
+        match self {
+            Self::Process => row.name.clone(),
+            Self::Type => row.kind.clone(),
+            Self::Pid => row.pid.to_string(),
+            Self::Cpu => number(row.cpu, |v| format!("{v:.1}%")),
+            Self::Memory => number(row.memory.map(|v| v as f64), bytes),
+            Self::Read => number(row.read, bytes),
+            Self::Write => number(row.write, bytes),
+        }
+    }
+
+    fn compare(self, a: &Attribution, b: &Attribution, ascending: bool) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        let (first, second) = if ascending { (a, b) } else { (b, a) };
+        let metric = |row: &Attribution| match self {
+            Self::Cpu => row.cpu,
+            Self::Memory => row.memory.map(|v| v as f64),
+            Self::Read => row.read,
+            Self::Write => row.write,
+            _ => None,
+        };
+        match self {
+            Self::Process => first.name.cmp(&second.name),
+            Self::Type => first.kind.cmp(&second.kind),
+            Self::Pid => first.pid.cmp(&second.pid),
+            _ => match (metric(a), metric(b)) {
+                (Some(a), Some(b)) if ascending => a.total_cmp(&b),
+                (Some(a), Some(b)) => b.total_cmp(&a),
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => Ordering::Equal,
+            },
+        }
+        .then_with(|| a.name.cmp(&b.name))
+        .then_with(|| a.pid.cmp(&b.pid))
+    }
 }
 
 pub fn bytes(value: f64) -> String {
@@ -71,12 +135,17 @@ fn plot(ui: &mut egui::Ui, monitor: &Monitor, max: f64, value: impl Fn(&Sample) 
         });
     });
 }
+fn disk_percent_used(sample: &Sample) -> Option<f64> {
+    let (used, total) = sample.disk?;
+    (total > 0).then(|| 100.0 * used as f64 / total as f64)
+}
+
 fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect {
     let last = monitor.history.back();
     design::card(ui.ctx())
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let (title, value, subtitle) = match index {
+            let (title, value, detail) = match index {
                 0 => (
                     "CPU",
                     number(last.and_then(|s| s.cpu), |v| format!("{v:.1}%")),
@@ -87,33 +156,37 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                     "Memory",
                     last.map(|s| bytes(s.memory_used as f64))
                         .unwrap_or_else(|| "—".into()),
-                    last.map(|s| format!("of {} physical memory", bytes(s.memory_total as f64)))
+                    last.map(|s| format!("{} total memory", bytes(s.memory_total as f64)))
                         .unwrap_or_default(),
                 ),
                 2 => (
-                    "Disk space",
-                    last.and_then(|s| s.disk)
-                        .map(|(used, _)| bytes(used as f64))
-                        .unwrap_or_else(|| "—".into()),
-                    last.and_then(|s| s.disk)
-                        .map(|(used, total)| {
-                            format!(
-                                "{} free of {}",
-                                bytes(total.saturating_sub(used) as f64),
-                                bytes(total as f64)
-                            )
-                        })
-                        .unwrap_or_default(),
+                    "Disk capacity",
+                    number(last.and_then(disk_percent_used), |v| {
+                        format!("{v:.1}% used")
+                    }),
+                    last.and_then(|s| {
+                        let (used, total) = s.disk?;
+                        Some(format!(
+                            "{} used of {} on {}",
+                            bytes(used as f64),
+                            bytes(total as f64),
+                            s.disk_name
+                        ))
+                    })
+                    .unwrap_or_default(),
                 ),
                 _ => (
-                    "Smol disk I/O",
+                    "I/O",
                     number(last.and_then(Sample::io), |v| format!("{}/s", bytes(v))),
-                    "Reads + writes · listed host processes".into(),
+                    "Disk reads + writes · listed processes".into(),
                 ),
             };
-            ui.add(
+            let heading = ui.add(
                 egui::Label::new(RichText::new(title).color(design::palette(ui).muted)).truncate(),
             );
+            if !detail.is_empty() {
+                heading.on_hover_text(detail);
+            }
             ui.add(egui::Label::new(design::heading(&value, 25.0)).truncate());
             ui.add_space(10.0);
             match index {
@@ -124,14 +197,7 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                     last.map(|s| s.memory_total as f64).unwrap_or(1.0),
                     |s| Some(s.memory_used as f64),
                 ),
-                2 => plot(
-                    ui,
-                    monitor,
-                    last.and_then(|s| s.disk)
-                        .map(|(_, t)| t as f64)
-                        .unwrap_or(1.0),
-                    |s| s.disk.map(|(u, _)| u as f64),
-                ),
+                2 => plot(ui, monitor, 100.0, disk_percent_used),
                 _ => plot(
                     ui,
                     monitor,
@@ -143,93 +209,235 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                     Sample::io,
                 ),
             }
-            ui.add_space(6.0);
-            // Reserve both footer lines even before the first sample arrives.
-            let line_height = ui.text_style_height(&egui::TextStyle::Small);
-            let footer_height = 2.0 * line_height + ui.spacing().item_spacing.y;
-            ui.vertical(|ui| {
-                ui.set_min_height(footer_height);
-                let muted = design::palette(ui).muted;
-                ui.add(egui::Label::new(RichText::new(subtitle).small().color(muted)).truncate());
-                if index == 2
-                    && let Some(sample) = last
-                {
-                    let volume = format!("Volume: {}", sample.disk_name);
-                    ui.add(egui::Label::new(RichText::new(volume).small().color(muted)).truncate());
-                }
-            });
         })
         .response
         .rect
 }
 
 impl View {
-    pub fn show(&mut self, ui: &mut egui::Ui, monitor: &Monitor) {
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(22)).show(ui, |ui| {
-            ui.label(design::heading("Resources", 24.0));
-            ui.add_space(4.0);
-            let last = monitor.history.back();
-            let status = if !monitor.active { "Monitoring paused while this view is inactive" }
-                else if last.is_some() { "This computer · updates every 5 seconds" }
-                else { "Measuring this computer…" };
-            ui.label(RichText::new(status).color(design::palette(ui).muted));
-            ui.add_space(18.0);
-            egui::ScrollArea::vertical().id_salt("resources-page").show(ui, |ui| {
-                let columns = match ui.available_width() {
-                    w if w >= 900.0 => 4,
-                    w if w >= 440.0 => 2,
-                    _ => 1,
-                };
-                for group in (0..4).collect::<Vec<_>>().chunks(columns) {
-                    ui.columns(group.len(), |cols| {
-                        for (&index, col) in group.iter().zip(cols) {
-                            metric_card(col, monitor, index);
+    fn process_list(&mut self, ui: &mut egui::Ui, processes: &[Attribution]) {
+        ui.add_space(8.0);
+        let mut reset_scroll =
+            design::workspace_search(ui, &mut self.query, "Filter by process, type, or PID…")
+                .changed();
+        let query = self.query.trim().to_lowercase();
+        let mut rows: Vec<_> = processes
+            .iter()
+            .filter(|row| {
+                query.is_empty()
+                    || row.name.to_lowercase().contains(&query)
+                    || row.kind.to_lowercase().contains(&query)
+                    || row.pid.to_string().contains(&query)
+            })
+            .collect();
+        if rows.is_empty() {
+            ui.label(if query.is_empty() {
+                "No processes reported."
+            } else {
+                "No matching processes."
+            });
+            return;
+        }
+        let count = if query.is_empty() {
+            rows.len().to_string()
+        } else {
+            format!("{} of {}", rows.len(), processes.len())
+        };
+        let noun = if processes.len() == 1 {
+            "process"
+        } else {
+            "processes"
+        };
+        ui.label(
+            RichText::new(format!("{count} {noun}"))
+                .small()
+                .color(design::palette(ui).muted),
+        );
+        let gap = ui.spacing().item_spacing.x;
+        let mut widths = [0.0, 124.0, 64.0, 72.0, 96.0, 90.0, 90.0];
+        widths[0] =
+            (ui.available_width() - widths.iter().sum::<f32>() - gap * 6.0 - 16.0).max(150.0);
+        let height = (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 520.0);
+        egui::ScrollArea::horizontal()
+            .id_salt("process-columns")
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for ((column, name), width) in COLUMNS.into_iter().zip(widths) {
+                        let selected = self.sort == column;
+                        let label = if selected {
+                            format!("{name} {}", if self.ascending { "↑" } else { "↓" })
+                        } else {
+                            name.to_owned()
+                        };
+                        if ui
+                            .add_sized([width, 24.0], egui::Button::selectable(selected, label))
+                            .clicked()
+                        {
+                            self.ascending = if selected {
+                                !self.ascending
+                            } else {
+                                matches!(column, Column::Pid | Column::Process | Column::Type)
+                            };
+                            self.sort = column;
+                            reset_scroll = true;
                         }
-                    });
-                    ui.add_space(12.0);
+                    }
+                });
+                rows.sort_unstable_by(|a, b| self.sort.compare(a, b, self.ascending));
+                let mut scroll = egui::ScrollArea::vertical()
+                    .id_salt("process-rows")
+                    .max_height(height);
+                if reset_scroll {
+                    scroll = scroll.vertical_scroll_offset(0.0);
                 }
-                if let Some(error) = &monitor.error { design::error_notice(ui, "Resource measurements are unavailable", error); }
-                ui.add_space(8.0);
-                ui.label(design::heading("Utilization", 18.0));
-                ui.add_space(4.0);
-                ui.label(RichText::new("Smol processes on this computer · CPU: 100% = one core · memory: resident host memory").small().color(design::palette(ui).muted));
-                if let Some(sample) = last {
-                    if let Some(error) = &sample.inventory_error { design::error_notice(ui, "Process usage could not be refreshed", error); }
-                    let mut rows: Vec<_> = sample.rows.iter().collect();
-                    let key = |r: &&smol_studio::resource_monitor::Attribution| match self.sort { 1 => r.memory.map(|v| v as f64), 2 => r.read, 3 => r.write, _ => r.cpu }.unwrap_or(-1.0);
-                    rows.sort_by(|a,b| key(b).total_cmp(&key(a)).then_with(|| a.name.cmp(&b.name)));
-                    ui.add_space(12.0);
-                    egui::ScrollArea::horizontal().id_salt("resources-table-scroll").show(ui, |ui| {
-                        egui::Grid::new("resources-table").striped(true).min_col_width(85.0).spacing(egui::vec2(18.0, 13.0)).show(ui, |ui| {
-                            ui.strong("Process"); ui.strong("Type");
-                            for (index, label) in ["CPU", "Memory", "Read/s", "Write/s"].iter().enumerate() {
-                                if ui.selectable_label(self.sort == index, *label).clicked() { self.sort = index; }
-                            }
-                            ui.end_row();
-                            for row in rows {
-                                ui.allocate_ui_with_layout(egui::vec2(240.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.add(egui::Label::new(&row.name).truncate()).on_hover_text(format!("{} · PID {}", row.name, row.pid)); });
-                                ui.label(&row.kind);
-                                ui.label(number(row.cpu, |v| format!("{v:.1}%")));
-                                ui.label(number(row.memory.map(|v| v as f64), bytes));
-                                ui.label(number(row.read, bytes));
-                                ui.label(number(row.write, bytes));
-                                ui.end_row();
+                ui.spacing_mut().item_spacing.y = 0.0;
+                scroll.show_rows(ui, 28.0, rows.len(), |ui, range| {
+                    for i in range {
+                        let row = rows[i];
+                        if i % 2 == 1 {
+                            let rect = egui::Rect::from_min_size(
+                                ui.next_widget_position(),
+                                egui::vec2(widths.iter().sum::<f32>() + 6.0 * gap, 28.0),
+                            );
+                            ui.painter()
+                                .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+                        }
+                        ui.horizontal(|ui| {
+                            for ((column, _), width) in COLUMNS.into_iter().zip(widths) {
+                                let align = if matches!(column, Column::Process | Column::Type) {
+                                    egui::Align::Min
+                                } else {
+                                    egui::Align::Max
+                                };
+                                ui.add_sized(
+                                    [width, 28.0],
+                                    egui::Label::new(column.value(row)).halign(align).truncate(),
+                                );
                             }
                         });
-                    });
-                }
-                ui.add_space(14.0);
-                ui.label(RichText::new("Container and cluster rows include their VM overhead; containers sharing a VM are accounted for together. Shared resident pages can appear in more than one process. Disk I/O is measured traffic, not storage occupied. Cloud usage is not included.").small().color(design::palette(ui).muted));
-                ui.add_space(6.0);
-                ui.label(RichText::new("— means unavailable or waiting for a second sample. Collection pauses when you leave this view or hide Studio.").small().color(design::palette(ui).muted));
+                    }
+                });
             });
-        });
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, monitor: &Monitor) {
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(design::palette(ui).base)
+                    .inner_margin(22),
+            )
+            .show(ui, |ui| {
+                ui.label(design::heading("Resources", 24.0));
+                ui.add_space(4.0);
+                let last = monitor.history.back();
+                let status = if !monitor.active {
+                    "Monitoring paused while this view is inactive"
+                } else if last.is_some() {
+                    "Updated every 5 seconds"
+                } else {
+                    "Measuring this computer…"
+                };
+                ui.label(RichText::new(status).color(design::palette(ui).muted));
+                ui.add_space(18.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("resources-page")
+                    .show(ui, |ui| {
+                        let columns = match ui.available_width() {
+                            w if w >= 900.0 => 4,
+                            w if w >= 440.0 => 2,
+                            _ => 1,
+                        };
+                        for group in (0..4).collect::<Vec<_>>().chunks(columns) {
+                            ui.columns(group.len(), |cols| {
+                                for (&index, col) in group.iter().zip(cols) {
+                                    metric_card(col, monitor, index);
+                                }
+                            });
+                            ui.add_space(12.0);
+                        }
+                        if let Some(error) = &monitor.error {
+                            design::error_notice(
+                                ui,
+                                "Resource measurements are unavailable",
+                                error,
+                            );
+                        }
+                        ui.add_space(8.0);
+                        ui.label(design::heading("Utilization", 18.0));
+                        ui.add_space(4.0);
+                        if let Some(sample) = last {
+                            if let Some(error) = &sample.inventory_error {
+                                design::error_notice(
+                                    ui,
+                                    "Process usage could not be refreshed",
+                                    error,
+                                );
+                            }
+                            self.process_list(ui, &sample.rows);
+                        }
+                    });
+            });
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_process_list_filters_and_renders_only_the_visible_rows() {
+        let processes: Vec<_> = (1..=1000)
+            .map(|pid| Attribution {
+                pid,
+                name: format!("worker-{pid}"),
+                kind: "Machine".into(),
+                cpu: (pid != 1).then_some(pid as f64),
+                memory: None,
+                read: None,
+                write: None,
+            })
+            .collect();
+        let ctx = egui::Context::default();
+        let mut view = View::default();
+        let labels = |view: &mut View| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(960.0, 620.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| view.process_list(ui, &processes),
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let visible = labels(&mut view);
+        assert!(visible.iter().any(|s| s == "worker-1000"));
+        assert!(visible.iter().filter(|s| s.starts_with("worker-")).count() < 30);
+        view.query = "wOrKeR-317".into();
+        assert!(labels(&mut view).iter().any(|s| s == "1 of 1000 processes"));
+        view.query = "not present".into();
+        assert!(
+            labels(&mut view)
+                .iter()
+                .any(|s| s == "No matching processes.")
+        );
+        view.query.clear();
+        view.ascending = true;
+        let visible = labels(&mut view);
+        assert!(visible.iter().any(|s| s == "worker-2"));
+        assert!(!visible.iter().any(|s| s == "worker-1"));
+    }
 
     #[test]
     fn resource_cards_keep_matching_dimensions_as_samples_arrive() {
