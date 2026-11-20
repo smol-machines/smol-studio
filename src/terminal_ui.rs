@@ -48,6 +48,66 @@ impl Terminals {
     ) -> Result<(), String> {
         self.add(ctx, Source::Machine(runtime, name))
     }
+    fn machine_index(&self, runtime: &Runtime, name: &str) -> Option<usize> {
+        self.sessions.iter().position(|session| matches!(
+            &session.source, Source::Machine(owner, machine) if owner == runtime && machine == name
+        ))
+    }
+
+    pub fn open_inline(
+        &mut self,
+        ctx: &egui::Context,
+        runtime: &Runtime,
+        name: &str,
+    ) -> Result<(), String> {
+        if let Some(index) = self.machine_index(runtime, name) {
+            self.selected = index;
+            if !self.sessions[index]
+                .view
+                .terminal
+                .state
+                .lock()
+                .unwrap()
+                .exited
+            {
+                self.sessions[index].view.focus_next = true;
+                return Ok(());
+            }
+            self.end_selected();
+        }
+        self.open_machine(ctx, runtime.clone(), name.to_owned())
+    }
+
+    pub fn inline_visibility(&self, runtime: &Runtime, name: Option<&str>) {
+        let index = name.and_then(|name| self.machine_index(runtime, name));
+        for (i, session) in self.sessions.iter().enumerate() {
+            session
+                .view
+                .visible
+                .store(Some(i) == index, Ordering::Relaxed);
+        }
+    }
+
+    pub fn inline_contents(&mut self, ui: &mut egui::Ui, runtime: &Runtime, name: &str) -> bool {
+        let Some(index) = self.machine_index(runtime, name) else {
+            return false;
+        };
+        self.selected = index;
+        if ui
+            .small_button("End shell")
+            .on_hover_text("Close this shell and return to the command box.")
+            .clicked()
+        {
+            self.end_selected();
+            return false;
+        }
+        let session = &mut self.sessions[index];
+        ui.push_id(("machine-console", session.id), |ui| {
+            session.view.contents(ui)
+        });
+        true
+    }
+
     pub fn open_container(
         &mut self,
         ctx: &egui::Context,

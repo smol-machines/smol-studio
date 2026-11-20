@@ -162,14 +162,7 @@ impl Studio {
                     Verb::Start => self.submit(Operation::Start(name.clone())),
                     Verb::Stop => self.submit(Operation::Stop(name.clone())),
                     Verb::Resume => self.submit(Operation::Resume(name.clone())),
-                    Verb::Terminal => {
-                        if let Err(error) =
-                            self.terminals
-                                .open_machine(ctx, self.runtime.clone(), name.clone())
-                        {
-                            self.terminals.show_error(error);
-                        }
-                    }
+                    Verb::Terminal => self.open_machine_console(ctx, name),
                     _ => {}
                 }
             }

@@ -66,6 +66,7 @@ impl Studio {
                 self.schedule.completed(Instant::now());
                 self.last_refresh = Some(Instant::now());
                 if changed {
+                    self.machine_consoles = Default::default();
                     self.selected = self.machines.first().map(|m| m.name.clone());
                     self.output = None;
                     self.console_machine = None;

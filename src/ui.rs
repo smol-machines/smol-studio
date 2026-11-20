@@ -53,6 +53,7 @@ pub struct Studio {
     cloud: crate::cloud_ui::CloudView,
     workspace: Workspace,
     terminals: crate::terminal_ui::Terminals,
+    machine_consoles: crate::terminal_ui::Terminals,
     docker: crate::docker_ui::DockerView,
     kubernetes: crate::kubernetes_ui::KubernetesView,
     runtime: Runtime,
@@ -108,9 +109,16 @@ pub struct Studio {
 mod visibility_tests;
 
 impl Studio {
+    fn shell_focused(&self, ctx: &egui::Context) -> bool {
+        self.terminals.focused(ctx)
+            || (self.workspace == Workspace::Machines
+                && !self.selected_cloud
+                && self.tab == Tab::Console
+                && self.machine_consoles.focused(ctx))
+    }
     fn update_desktop_menu(&self, ctx: &egui::Context) {
         self.desktop_menu.update(
-            !self.modal_open() && !self.terminals.focused(ctx),
+            !self.modal_open() && !self.shell_focused(ctx),
             !self.docker.navigating(),
             !self.modal_open()
                 && !self.pending.as_ref().is_some_and(Operation::is_mutation)
@@ -159,6 +167,7 @@ impl Studio {
             cloud,
             workspace: Workspace::Home,
             terminals: crate::terminal_ui::Terminals::default(),
+            machine_consoles: Default::default(),
             docker,
             kubernetes: crate::kubernetes_ui::KubernetesView::default(),
             runtime,
@@ -683,6 +692,14 @@ impl Studio {
             });
     }
 
+    fn open_machine_console(&mut self, ctx: &egui::Context, name: &str) {
+        self.tab = Tab::Console;
+        self.logs.set_visible(false);
+        if let Err(error) = self.machine_consoles.open_inline(ctx, &self.runtime, name) {
+            self.error = Some(error);
+        }
+    }
+
     fn machine_actions(&mut self, ui: &mut egui::Ui, m: &Machine, enabled: bool) {
         ui.horizontal_wrapped(|ui| {
             if m.state == "paused" {
@@ -716,11 +733,8 @@ impl Studio {
                 && ui
                     .add_enabled(enabled, egui::Button::new("Open terminal"))
                     .clicked()
-                && let Err(error) =
-                    self.terminals
-                        .open_machine(ui.ctx(), self.runtime.clone(), m.name.clone())
             {
-                self.terminals.show_error(error);
+                self.open_machine_console(ui.ctx(), &m.name);
             }
             if m.state == "running"
                 && ui
@@ -815,6 +829,12 @@ impl Studio {
                 }
             }
             Tab::Console => {
+                if self
+                    .machine_consoles
+                    .inline_contents(ui, &self.runtime, &m.name)
+                {
+                    return;
+                }
                 design::card(ui.ctx()).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
@@ -1218,6 +1238,14 @@ impl eframe::App for Studio {
         // viewport. Stop view-only observers whenever the window is not shown.
         let visible = ctx.input(|i| i.viewport().visible() != Some(false));
         self.terminals.update_visibility(visible);
+        let visible_console = visible
+            && self.workspace == Workspace::Machines
+            && !self.selected_cloud
+            && self.tab == Tab::Console;
+        self.machine_consoles.inline_visibility(
+            &self.runtime,
+            self.selected.as_deref().filter(|_| visible_console),
+        );
         self.receive();
         if let Some(snapshot) = self.worker.console.snapshot_after(self.console_revision) {
             self.console_revision = snapshot.revision;
@@ -1366,7 +1394,7 @@ impl eframe::App for Studio {
         let ctx = ui.ctx().clone();
         crate::search_ui::begin(&ctx);
         if !self.modal_open()
-            && !self.terminals.focused(&ctx)
+            && !self.shell_focused(&ctx)
             && !egui::Popup::is_any_open(&ctx)
             && let Some(destination) = self.switcher.shortcuts(&ctx)
         {
@@ -1581,7 +1609,7 @@ impl eframe::App for Studio {
         self.cloud.dialogs(&ctx);
         crate::search_ui::finish(
             &ctx,
-            !self.modal_open() && !self.terminals.focused(&ctx) && !egui::Popup::is_any_open(&ctx),
+            !self.modal_open() && !self.shell_focused(&ctx) && !egui::Popup::is_any_open(&ctx),
         );
         self.update_desktop_menu(&ctx);
     }
