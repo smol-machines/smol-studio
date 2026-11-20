@@ -538,6 +538,49 @@ mod tests {
     }
 
     #[test]
+    fn typed_resource_limits_validate_and_submit() {
+        let ctx = egui::Context::default();
+        design::theme(&ctx);
+        ctx.all_styles_mut(|s| s.animation_time = 0.0);
+        let mut editor = Editor::default();
+        editor.draft.name = "typed-limits".into();
+        draw(&ctx, &mut editor, vec![]);
+        fn replace(ctx: &egui::Context, editor: &mut Editor, old: &str, new: &str) {
+            let (output, _) = draw(ctx, editor, vec![]);
+            draw(ctx, editor, click(label(&output, old).center()));
+            draw(
+                ctx,
+                editor,
+                vec![
+                    egui::Event::Key {
+                        key: egui::Key::A,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::COMMAND,
+                    },
+                    egui::Event::Text(new.into()),
+                ],
+            );
+        }
+        replace(&ctx, &mut editor, "2", "6");
+        replace(&ctx, &mut editor, "2048", "invalid");
+        let (output, _) = draw(&ctx, &mut editor, vec![]);
+        let submit = label(&output, "Create machine");
+        assert!(draw(&ctx, &mut editor, click(submit.center())).1.is_none());
+        replace(&ctx, &mut editor, "invalid", "3072");
+        let (output, _) = draw(&ctx, &mut editor, vec![]);
+        let (_, Some(Operation::Create(draft))) = draw(
+            &ctx,
+            &mut editor,
+            click(label(&output, "Create machine").center()),
+        ) else {
+            panic!("Valid CPU and memory limits should submit");
+        };
+        assert_eq!((draft.cpus, draft.memory_mib), (6, 3072));
+    }
+
+    #[test]
     fn compact_creation_keeps_setup_and_submit_reachable() {
         let ctx = egui::Context::default();
         design::theme(&ctx);
