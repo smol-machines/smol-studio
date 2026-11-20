@@ -1354,6 +1354,23 @@ mod tests {
     }
     #[test]
     #[cfg(unix)]
+    fn reopening_an_inline_console_keeps_its_machine_shell() {
+        let (_root, runtime) = shell_fixture();
+        let ctx = egui::Context::default();
+        let mut terminals = Terminals::default();
+        terminals.open_inline(&ctx, &runtime, "one").unwrap();
+        let id = terminals.sessions[0].id;
+        terminals.open_inline(&ctx, &runtime, "two").unwrap();
+        terminals.open_inline(&ctx, &runtime, "one").unwrap();
+        assert_eq!(terminals.sessions.len(), 2);
+        assert_eq!(terminals.sessions[terminals.selected].id, id);
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            assert!(terminals.inline_contents(ui, &runtime, "one"));
+            assert!(!terminals.inline_contents(ui, &runtime, "three"));
+        });
+    }
+    #[test]
+    #[cfg(unix)]
     fn session_limit_preserves_open_shells_and_releases_on_close() {
         let (_root, runtime) = shell_fixture();
         let ctx = egui::Context::default();

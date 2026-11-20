@@ -99,6 +99,8 @@ esac
     assert_eq!(app.tab, Tab::Files);
     assert!(app.workload_menu_action(&ctx, action(Verb::Logs)));
     assert_eq!(app.tab, Tab::Logs);
+    assert!(app.workload_menu_action(&ctx, action(Verb::Terminal)));
+    assert_eq!(app.tab, Tab::Console);
     app.runtime.state_dir = Some(root.join("replacement"));
     assert!(
         !app.workload_menu_action(&ctx, action(Verb::Stop)),
