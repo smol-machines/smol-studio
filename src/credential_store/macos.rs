@@ -1,4 +1,4 @@
-//! Request-scoped UI policy, without changing process-wide Keychain settings.
+//! Keychain UI policy for the file-based macOS login keychain.
 use super::{Interaction, SERVICE, Unavailable, Zeroizing};
 use core_foundation::{
     array::CFArray,
@@ -12,6 +12,7 @@ use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain}
 use security_framework_sys::{
     base::{errSecItemNotFound as ITEM_NOT_FOUND, errSecSuccess as SUCCESS},
     item::*,
+    keychain::SecKeychainGetUserInteractionAllowed,
     keychain_item::{SecItemAdd, SecItemCopyMatching, SecItemDelete, SecItemUpdate},
 };
 
@@ -19,6 +20,31 @@ use security_framework_sys::{
 // incorrectly turn a protected existing item into "missing" and risk replacing it.
 unsafe extern "C" {
     static kSecUseAuthenticationUIFail: CFStringRef;
+}
+
+// The login keychain can display a legacy ACL prompt even with the SecItem
+// query flag set. Its UI switch is process-wide, so serialize Studio's reads,
+// writes and explicit authorization while the temporary policy is in effect.
+fn with_interaction<T>(
+    interaction: Interaction,
+    operation: impl FnOnce() -> Result<T, Unavailable>,
+) -> Result<T, Unavailable> {
+    static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _access = ACCESS.lock().map_err(|_| Unavailable)?;
+    let _restore = if interaction == Interaction::Silent {
+        let mut allowed = 0;
+        if unsafe { SecKeychainGetUserInteractionAllowed(&mut allowed) } != SUCCESS {
+            return Err(Unavailable);
+        }
+        if allowed != 0 {
+            Some(SecKeychain::disable_user_interaction().map_err(|_| Unavailable)?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    operation()
 }
 
 type Query = Vec<(CFString, CFType)>;
@@ -65,7 +91,7 @@ pub(crate) fn load(
     account: &str,
     interaction: Interaction,
 ) -> Result<Option<Zeroizing<Vec<u8>>>, Unavailable> {
-    load_from(&login()?, account, interaction)
+    with_interaction(interaction, || load_from(&login()?, account, interaction))
 }
 fn load_from(
     keychain: &SecKeychain,
@@ -98,7 +124,9 @@ pub(crate) fn save(
     bytes: &[u8],
     interaction: Interaction,
 ) -> Result<(), Unavailable> {
-    save_to(&login()?, account, bytes, interaction)
+    with_interaction(interaction, || {
+        save_to(&login()?, account, bytes, interaction)
+    })
 }
 fn save_to(
     keychain: &SecKeychain,
@@ -133,7 +161,7 @@ fn save_to(
     }
 }
 pub(crate) fn remove(account: &str, interaction: Interaction) -> Result<(), Unavailable> {
-    remove_from(&login()?, account, interaction)
+    with_interaction(interaction, || remove_from(&login()?, account, interaction))
 }
 fn remove_from(
     keychain: &SecKeychain,
@@ -154,6 +182,29 @@ mod tests {
     unsafe extern "C" {
         fn SecKeychainDelete(keychain: <SecKeychain as TCFType>::Ref) -> i32;
         fn SecKeychainLock(keychain: <SecKeychain as TCFType>::Ref) -> i32;
+    }
+
+    #[test]
+    fn silent_operation_restores_keychain_ui_policy_after_failure() {
+        fn allowed() -> u8 {
+            let mut value = 0;
+            assert_eq!(
+                unsafe { SecKeychainGetUserInteractionAllowed(&mut value) },
+                SUCCESS
+            );
+            value
+        }
+        let before = allowed();
+        let result: Result<(), _> = with_interaction(Interaction::Silent, || {
+            assert_eq!(allowed(), 0);
+            Err(Unavailable)
+        });
+        assert_eq!(result, Err(Unavailable));
+        with_interaction(Interaction::UserInitiated, || {
+            assert_eq!(allowed(), before);
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]
@@ -262,7 +313,10 @@ mod tests {
             .unwrap();
         assert!(output.status.success(), "owned fixture creation failed");
         assert_eq!(
-            load_from(keychain, "unapproved", Interaction::Silent).err(),
+            with_interaction(Interaction::Silent, || {
+                load_from(keychain, "unapproved", Interaction::Silent)
+            })
+            .err(),
             Some(Unavailable)
         );
     }
