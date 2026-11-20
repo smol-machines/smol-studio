@@ -194,7 +194,7 @@ mod tests {
             );
             value
         }
-        let before = allowed();
+        let before = with_interaction(Interaction::UserInitiated, || Ok(allowed())).unwrap();
         let result: Result<(), _> = with_interaction(Interaction::Silent, || {
             assert_eq!(allowed(), 0);
             Err(Unavailable)
