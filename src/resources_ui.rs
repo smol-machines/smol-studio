@@ -128,12 +128,6 @@ fn plot(ui: &mut egui::Ui, monitor: &Monitor, max: f64, value: impl Fn(&Sample) 
         painter.circle_filled(p, 2.0, colors.green);
         previous = Some((s.at, p));
     }
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("5 min ago").small().color(colors.muted));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new("Now").small().color(colors.muted));
-        });
-    });
 }
 fn disk_percent_used(sample: &Sample) -> Option<f64> {
     let (used, total) = sample.disk?;
@@ -149,21 +143,19 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                 0 => (
                     "CPU",
                     number(last.and_then(|s| s.cpu), |v| format!("{v:.1}%")),
-                    last.map(|s| format!("Whole computer · {} logical cores", s.cores))
-                        .unwrap_or_else(|| "Whole computer".into()),
+                    last.map(|s| format!("{} logical cores", s.cores))
+                        .unwrap_or_default(),
                 ),
                 1 => (
                     "Memory",
                     last.map(|s| bytes(s.memory_used as f64))
                         .unwrap_or_else(|| "—".into()),
-                    last.map(|s| format!("{} total memory", bytes(s.memory_total as f64)))
+                    last.map(|s| format!("{} total", bytes(s.memory_total as f64)))
                         .unwrap_or_default(),
                 ),
                 2 => (
-                    "Disk capacity",
-                    number(last.and_then(disk_percent_used), |v| {
-                        format!("{v:.1}% used")
-                    }),
+                    "Disk used",
+                    number(last.and_then(disk_percent_used), |v| format!("{v:.1}%")),
                     last.and_then(|s| {
                         let (used, total) = s.disk?;
                         Some(format!(
@@ -178,7 +170,7 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                 _ => (
                     "I/O",
                     number(last.and_then(Sample::io), |v| format!("{}/s", bytes(v))),
-                    "Disk reads + writes · listed processes".into(),
+                    "Disk reads and writes by listed processes".into(),
                 ),
             };
             let heading = ui.add(
@@ -232,9 +224,9 @@ impl View {
             .collect();
         if rows.is_empty() {
             ui.label(if query.is_empty() {
-                "No processes reported."
+                "No processes"
             } else {
-                "No matching processes."
+                "No matching processes"
             });
             return;
         }
@@ -332,11 +324,11 @@ impl View {
                 ui.add_space(4.0);
                 let last = monitor.history.back();
                 let status = if !monitor.active {
-                    "Monitoring paused while this view is inactive"
+                    "Paused"
                 } else if last.is_some() {
-                    "Updated every 5 seconds"
+                    "Last 5 min"
                 } else {
-                    "Measuring this computer…"
+                    "Measuring…"
                 };
                 ui.label(RichText::new(status).color(design::palette(ui).muted));
                 ui.add_space(18.0);
@@ -357,22 +349,14 @@ impl View {
                             ui.add_space(12.0);
                         }
                         if let Some(error) = &monitor.error {
-                            design::error_notice(
-                                ui,
-                                "Resource measurements are unavailable",
-                                error,
-                            );
+                            design::error_notice(ui, "Metrics unavailable", error);
                         }
                         ui.add_space(8.0);
                         ui.label(design::heading("Utilization", 18.0));
                         ui.add_space(4.0);
                         if let Some(sample) = last {
                             if let Some(error) = &sample.inventory_error {
-                                design::error_notice(
-                                    ui,
-                                    "Process usage could not be refreshed",
-                                    error,
-                                );
+                                design::error_notice(ui, "Process list unavailable", error);
                             }
                             self.process_list(ui, &sample.rows);
                         }
@@ -430,7 +414,7 @@ mod tests {
         assert!(
             labels(&mut view)
                 .iter()
-                .any(|s| s == "No matching processes.")
+                .any(|s| s == "No matching processes")
         );
         view.query.clear();
         view.ascending = true;
