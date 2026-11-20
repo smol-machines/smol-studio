@@ -685,32 +685,42 @@ impl Studio {
 
     fn machine_actions(&mut self, ui: &mut egui::Ui, m: &Machine, enabled: bool) {
         ui.horizontal_wrapped(|ui| {
-            if m.can_start()
-                && ui
-                    .add_enabled(enabled, design::primary(ui, "Start machine"))
+            if m.state == "paused" {
+                if ui
+                    .add_enabled(enabled, design::primary(ui, "Resume"))
                     .clicked()
+                {
+                    self.submit(Operation::Resume(m.name.clone()));
+                }
+            } else if ui
+                .add_enabled(enabled && m.can_start(), design::primary(ui, "Start"))
+                .clicked()
             {
                 self.submit(Operation::Start(m.name.clone()));
             }
-            if m.state == "paused"
-                && ui
-                    .add_enabled(enabled, design::primary(ui, "Resume machine"))
-                    .clicked()
+            if ui
+                .add_enabled(enabled && m.state == "running", egui::Button::new("Pause"))
+                .on_hover_text("Save execution to disk so you can resume later.")
+                .clicked()
             {
-                self.submit(Operation::Resume(m.name.clone()));
+                self.submit(Operation::Pause(m.name.clone()));
+            }
+            if ui
+                .add_enabled(enabled && m.can_stop(), egui::Button::new("Stop"))
+                .on_hover_text("Shut down the machine. Its disk is kept for the next start.")
+                .clicked()
+            {
+                self.submit(Operation::Stop(m.name.clone()));
             }
             if m.state == "running"
                 && ui
-                    .add_enabled(enabled, design::primary(ui, "Open terminal"))
+                    .add_enabled(enabled, egui::Button::new("Open terminal"))
                     .clicked()
                 && let Err(error) =
                     self.terminals
                         .open_machine(ui.ctx(), self.runtime.clone(), m.name.clone())
             {
                 self.terminals.show_error(error);
-            }
-            if m.can_stop() && ui.add_enabled(enabled, egui::Button::new("Stop")).clicked() {
-                self.submit(Operation::Stop(m.name.clone()));
             }
             if m.state == "running"
                 && ui
@@ -728,10 +738,6 @@ impl Studio {
             }
             ui.add_enabled_ui(enabled, |ui| {
                 ui.menu_button("More", |ui| {
-                    if m.state == "running" && ui.button("Pause to disk").clicked() {
-                        self.submit(Operation::Pause(m.name.clone()));
-                        ui.close();
-                    }
                     if ui.button("Copy machine name").clicked() {
                         ui.ctx().copy_text(m.name.clone());
                         ui.close();
@@ -762,32 +768,16 @@ impl Studio {
         };
         ui.spacing_mut().item_spacing.y = 4.0;
         let enabled = self.local_ready();
-        let wide = ui.available_width() >= 640.0;
-        ui.horizontal(|ui| {
-            let title_width = (ui.available_width() - if wide { 260.0 } else { 0.0 }).max(120.0);
-            ui.allocate_ui_with_layout(
-                egui::vec2(title_width, 56.0),
-                egui::Layout::top_down(egui::Align::LEFT),
-                |ui| {
-                    ui.set_min_width(title_width);
-                    design::workload_heading(
-                        ui,
-                        Icon::Machine,
-                        &m.name,
-                        &format!("Local VM · {}", m.workspace_label()),
-                        &m.state,
-                        None,
-                    );
-                },
-            );
-            if wide {
-                self.machine_actions(ui, &m, enabled);
-            }
-        });
-        if !wide {
-            ui.add_space(10.0);
-            self.machine_actions(ui, &m, enabled);
-        }
+        design::workload_heading(
+            ui,
+            Icon::Machine,
+            &m.name,
+            &format!("Local VM · {}", m.workspace_label()),
+            &m.state,
+            None,
+        );
+        ui.add_space(10.0);
+        self.machine_actions(ui, &m, enabled);
         if m.state == "frozen" {
             ui.label("This machine is a branch source for its children.");
         }
