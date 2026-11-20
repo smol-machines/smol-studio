@@ -1,0 +1,117 @@
+Native Studio screenshot fixture
+
+In a disposable Studio worktree, run from the repository root:
+
+    git apply tests/fixtures/native-render.patch
+    capture_dir=$(mktemp -d)
+    SMOL_STUDIO_CAPTURE_FRAME="$capture_dir/frame.ppm" \
+    SMOL_STUDIO_CAPTURE_SETTINGS="$capture_dir/settings" \
+    SMOL_STUDIO_CAPTURE_TAB=files \
+    cargo run --locked --bin smol-studio
+
+Run this in a graphical session with a test machine if the capture should
+show machine data. Studio requests a screenshot after five seconds, writes
+frame.ppm and frame.json, and closes. Use a fresh output directory each
+time. Supported tabs are overview (default), files and usage. Set
+SMOL_STUDIO_CAPTURE_SIZE=compact for a 960 by 640 logical window.
+
+diff --git a/src/files_ui.rs b/src/files_ui.rs
+index a048e69..9e957c9 100644
+--- a/src/files_ui.rs
++++ b/src/files_ui.rs
+@@ -71,4 +71,14 @@ impl Default for FilesView {
+ }
+ impl FilesView {
++    // Private render-fixture evidence; never shipped.
++    pub fn capture_state(&self) -> serde_json::Value {
++        serde_json::json!({
++            "machine": self.machine,
++            "path": self.path,
++            "loaded": self.listing.is_some(),
++            "error": self.error,
++        })
++    }
++
+     pub fn modal_open(&self) -> bool {
+         self.picker.is_open() || self.transfer.is_some()
+diff --git a/src/preferences.rs b/src/preferences.rs
+index bcb8b01..a40313e 100644
+--- a/src/preferences.rs
++++ b/src/preferences.rs
+@@ -17,4 +17,7 @@ pub struct Preferences {
+ }
+ pub(crate) fn directory() -> Result<PathBuf, String> {
++    if let Some(path) = std::env::var_os("SMOL_STUDIO_CAPTURE_SETTINGS") {
++        return Ok(path.into());
++    }
+     directories::ProjectDirs::from("com", "smolmachines", "studio")
+         .map(|d| d.config_dir().to_path_buf())
+diff --git a/src/ui.rs b/src/ui.rs
+index 07d1fc5..92f389c 100644
+--- a/src/ui.rs
++++ b/src/ui.rs
+@@ -1235,4 +1235,64 @@ impl eframe::App for Studio {
+             return;
+         }
++        // Private native rendering fixture; never included in a release PR.
++        if let Some(path) = std::env::var_os("SMOL_STUDIO_CAPTURE_FRAME") {
++            use std::sync::{
++                OnceLock,
++                atomic::{AtomicBool, Ordering},
++            };
++            static START: OnceLock<Instant> = OnceLock::new();
++            static SENT: AtomicBool = AtomicBool::new(false);
++            let start = START.get_or_init(|| {
++                if std::env::var("SMOL_STUDIO_CAPTURE_SIZE").as_deref() == Ok("compact") {
++                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
++                        960.0, 640.0,
++                    )));
++                }
++                self.workspace = Workspace::Machines;
++                Instant::now()
++            });
++            self.tab = match std::env::var("SMOL_STUDIO_CAPTURE_TAB").as_deref() {
++                Ok("files") => Tab::Files,
++                Ok("usage") => Tab::Usage,
++                _ => Tab::Overview,
++            };
++            if start.elapsed() >= std::time::Duration::from_secs(5)
++                && !SENT.swap(true, Ordering::SeqCst)
++            {
++                let report = serde_json::json!({
++                    "scope": "instrumented native rendering, not physical input validation",
++                    "inventory_valid": self.inventory_valid,
++                    "machines": self.machines.len(),
++                    "selected": self.selected,
++                    "error": self.error,
++                    "tab": format!("{:?}", self.tab).to_lowercase(),
++                    "files": self.files.capture_state(),
++                });
++                let context = ctx.clone();
++                ctx.request_screenshot(move |frame| {
++                    use std::io::Write;
++                    let path = std::path::PathBuf::from(path);
++                    let mut file = std::fs::OpenOptions::new()
++                        .write(true)
++                        .create_new(true)
++                        .open(&path)
++                        .expect("private capture file");
++                    write!(file, "P6\n{} {}\n255\n", frame.size[0], frame.size[1]).unwrap();
++                    let mut rgb = Vec::with_capacity(frame.pixels.len() * 3);
++                    for pixel in &frame.pixels {
++                        rgb.extend_from_slice(&pixel.to_array()[..3]);
++                    }
++                    file.write_all(&rgb).unwrap();
++                    file.sync_all().unwrap();
++                    std::fs::write(
++                        path.with_extension("json"),
++                        serde_json::to_vec_pretty(&report).unwrap(),
++                    )
++                    .unwrap();
++                    context.send_viewport_cmd(egui::ViewportCommand::Close);
++                });
++            }
++            ctx.request_repaint_after(std::time::Duration::from_millis(50));
++        }
+         // AppKit hiding and window occlusion do not necessarily minimize the
+         // viewport. Stop view-only observers whenever the window is not shown.
