@@ -53,7 +53,6 @@ pub struct Studio {
     cloud: crate::cloud_ui::CloudView,
     workspace: Workspace,
     terminals: crate::terminal_ui::Terminals,
-    editor: crate::editor_ui::Editor,
     docker: crate::docker_ui::DockerView,
     kubernetes: crate::kubernetes_ui::KubernetesView,
     runtime: Runtime,
@@ -160,7 +159,6 @@ impl Studio {
             cloud,
             workspace: Workspace::Home,
             terminals: crate::terminal_ui::Terminals::default(),
-            editor: crate::editor_ui::Editor::default(),
             docker,
             kubernetes: crate::kubernetes_ui::KubernetesView::default(),
             runtime,
@@ -686,14 +684,7 @@ impl Studio {
     }
 
     fn machine_actions(&mut self, ui: &mut egui::Ui, m: &Machine, enabled: bool) {
-        let enabled = enabled && !self.editor.busy(&m.name);
         ui.horizontal_wrapped(|ui| {
-            self.editor.button(
-                ui,
-                &self.runtime,
-                &m.name,
-                enabled && (m.can_start() || matches!(m.state.as_str(), "running" | "paused")),
-            );
             if m.can_start()
                 && ui
                     .add_enabled(enabled, design::primary(ui, "Start machine"))
@@ -797,7 +788,6 @@ impl Studio {
             ui.add_space(10.0);
             self.machine_actions(ui, &m, enabled);
         }
-        self.editor.show_error(ui, &m.name);
         if m.state == "frozen" {
             ui.label("This machine is a branch source for its children.");
         }
