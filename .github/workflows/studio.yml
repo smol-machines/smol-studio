@@ -65,7 +65,7 @@ jobs:
           python tests/native_registry_linux.py
       - run: cargo build --locked
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         with:
           retention-days: 7
           name: studio-debug-${{ runner.os }}-${{ runner.arch }}
@@ -74,7 +74,7 @@ jobs:
             target/debug/smol-studio.exe
           if-no-files-found: error
       - name: Locate native window test executable
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
         run: |
           python - <<'PY'
           import json, os, pathlib, shutil, subprocess
@@ -93,7 +93,7 @@ jobs:
           shutil.copy2(executables[0], destination / 'desktop-menu')
           PY
       - name: Preserve native window test executable
-        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           retention-days: 7
