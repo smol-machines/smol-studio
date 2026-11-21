@@ -396,6 +396,12 @@ impl View {
                     scroll = scroll.vertical_scroll_offset(0.0);
                 }
                 ui.spacing_mut().item_spacing.y = 0.0;
+                let colors = design::palette(ui);
+                let stripe = if ui.visuals().dark_mode {
+                    egui::Color32::from_rgb(41, 46, 53)
+                } else {
+                    egui::Color32::from_rgb(229, 235, 241)
+                };
                 scroll.show_rows(ui, 24.0, rows.len(), |ui, range| {
                     for i in range {
                         let row = rows[i];
@@ -414,12 +420,16 @@ impl View {
                             ui.painter().rect_filled(
                                 rect,
                                 0.0,
-                                if selected {
-                                    design::palette(ui).selected
-                                } else {
-                                    ui.visuals().faint_bg_color
-                                },
+                                if selected { colors.selected } else { stripe },
                             );
+                            if selected {
+                                ui.painter().rect_stroke(
+                                    rect,
+                                    0.0,
+                                    egui::Stroke::new(1.0, colors.green),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
                         }
                         let cells = ui.horizontal(|ui| {
                             for ((column, _), width) in
