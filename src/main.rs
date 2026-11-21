@@ -11,7 +11,7 @@ mod file_picker;
 mod files_ui;
 #[cfg(target_os = "linux")]
 mod installation_ui;
-mod kubernetes_ui;
+mod kubernetes_agent;
 mod live_logs_ui;
 mod local_apps_ui;
 mod machine_settings_ui;

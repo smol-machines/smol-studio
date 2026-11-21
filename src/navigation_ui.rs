@@ -7,18 +7,16 @@ pub enum Destination {
     Home,
     Resources,
     Machines,
-    Kubernetes,
     Docker(Kind),
     Account,
     Settings,
 }
 
 impl Destination {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 9] = [
         Self::Home,
         Self::Resources,
         Self::Machines,
-        Self::Kubernetes,
         Self::Docker(Kind::Containers),
         Self::Docker(Kind::Images),
         Self::Docker(Kind::Volumes),
@@ -31,7 +29,6 @@ impl Destination {
         match self {
             Self::Resources => ("Resources", Icon::Activity, Key::Num9),
             Self::Home => ("Home", Icon::Project, Key::Num0),
-            Self::Kubernetes => ("Kubernetes", Icon::Network, Key::Num8),
             Self::Machines => ("Machines", Icon::Machine, Key::Num1),
             Self::Docker(Kind::Containers) => ("Containers", Icon::Containers, Key::Num2),
             Self::Docker(Kind::Images) => ("Images", Icon::Image, Key::Num4),
@@ -209,5 +206,19 @@ impl Switcher {
             self.open = false;
         }
         chosen
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switcher_omits_kubernetes_and_releases_its_shortcut() {
+        assert!(
+            Destination::ALL
+                .iter()
+                .all(|d| d.details().0 != "Kubernetes" && d.details().2 != Key::Num8)
+        );
     }
 }

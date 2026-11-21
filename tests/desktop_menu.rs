@@ -127,20 +127,20 @@ fn main() {
         .expect("Studio menu-bar button");
     assert_eq!(status_button.title().to_string(), "smol");
     assert_eq!(status_button.toolTip().unwrap().to_string(), "Smol Studio");
-    assert_eq!(status_menu.numberOfItems(), 8);
+    assert_eq!(status_menu.numberOfItems(), 7);
     assert_eq!(
         status_menu.itemAtIndex(0).unwrap().title().to_string(),
         "Open Smol Studio"
     );
     assert_eq!(
-        status_menu.itemAtIndex(5).unwrap().title().to_string(),
+        status_menu.itemAtIndex(4).unwrap().title().to_string(),
         "Settings…"
     );
     assert_eq!(
-        status_menu.itemAtIndex(7).unwrap().title().to_string(),
+        status_menu.itemAtIndex(6).unwrap().title().to_string(),
         "Quit Smol Studio"
     );
-    for index in [0, 3, 4, 6] {
+    for index in [0, 3, 5] {
         assert!(
             status_menu
                 .itemAtIndex(index)
@@ -226,6 +226,10 @@ fn main() {
             .find(|&index| view.itemAtIndex(index).unwrap().title().to_string() == title)
             .expect("workspace menu item")
     };
+    assert!(
+        (0..view.numberOfItems())
+            .all(|i| view.itemAtIndex(i).unwrap().title().to_string() != "Kubernetes")
+    );
     let home_index = view_index("Home");
 
     menu.update(false, false, false);
@@ -240,13 +244,13 @@ fn main() {
         status_menu.itemAtIndex(0).unwrap().isEnabled(),
         "Studio must remain reachable while busy"
     );
-    assert!(!status_menu.itemAtIndex(5).unwrap().isEnabled());
-    assert!(!status_menu.itemAtIndex(7).unwrap().isEnabled());
+    assert!(!status_menu.itemAtIndex(4).unwrap().isEnabled());
+    assert!(!status_menu.itemAtIndex(6).unwrap().isEnabled());
     let mut raw = egui::RawInput::default();
     app_menu.performActionForItemAtIndex(1);
     edit.performActionForItemAtIndex(find_index);
-    status_menu.performActionForItemAtIndex(5);
-    status_menu.performActionForItemAtIndex(7);
+    status_menu.performActionForItemAtIndex(4);
+    status_menu.performActionForItemAtIndex(6);
     assert!(!menu.input(&mut raw));
     assert!(
         raw.events.is_empty(),
@@ -290,7 +294,7 @@ fn main() {
     assert!(commands.contains(&egui::ViewportCommand::Minimized(false)));
     assert!(commands.contains(&egui::ViewportCommand::Focus));
     show_output.textures_delta.clear();
-    status_menu.performActionForItemAtIndex(5);
+    status_menu.performActionForItemAtIndex(4);
     assert!(!menu.input(&mut raw));
     assert!(matches!(raw.events.as_slice(), [
         Event::Key { key: Key::Comma, pressed: true, modifiers, .. },
@@ -361,7 +365,7 @@ fn main() {
     );
     app_menu.performActionForItemAtIndex(app_menu.numberOfItems() - 1);
     assert!(menu.input(&mut raw), "Quit must enter the same close guard");
-    status_menu.performActionForItemAtIndex(7);
+    status_menu.performActionForItemAtIndex(6);
     assert!(
         menu.input(&mut raw),
         "Menu-bar Quit must enter Studio's close guard"
@@ -385,7 +389,6 @@ fn main() {
     let snapshot = Snapshot {
         environments: vec![entry],
         containers: vec![Entry::notice("Updating containers…")],
-        contexts: Default::default(),
     };
     assert!(snapshot.permits(&action));
     assert!(!snapshot.permits(&Action {
@@ -426,47 +429,6 @@ fn main() {
         menu.take_workload_actions().is_empty(),
         "retained old menu must not target replacement workloads"
     );
-    let fixture = tempfile::tempdir().unwrap();
-    let config = fixture.path().join("config");
-    std::fs::write(
-        &config,
-        "current-context: dev\ncontexts:\n- name: dev\n  context: {cluster: local}\n",
-    )
-    .unwrap();
-    let source =
-        smol_studio::kubeconfig::Sources::from_environment(None, config, fixture.path().into())
-            .unwrap();
-    let selection = source.load().unwrap().selection("dev").unwrap();
-    let context_action = Action {
-        target: Target::KubernetesContext(selection),
-        verb: Verb::SelectContext,
-    };
-    let snapshot = Snapshot {
-        contexts: desktop_menu::model::ContextMenu {
-            notice: None,
-            choices: vec![desktop_menu::model::Choice {
-                title: "dev".into(),
-                checked: true,
-                enabled: true,
-                action: context_action.clone(),
-            }],
-        },
-        ..Default::default()
-    };
-    menu.workloads(snapshot.clone());
-    let contexts = status_menu.itemAtIndex(3).unwrap().submenu().unwrap();
-    assert_eq!(
-        status_menu.itemAtIndex(3).unwrap().title().to_string(),
-        "Kubernetes terminal connection"
-    );
-    assert_eq!(contexts.itemAtIndex(2).unwrap().state(), 1);
-    contexts.performActionForItemAtIndex(2);
-    menu.input(&mut raw);
-    assert_eq!(menu.take_workload_actions(), vec![context_action.clone()]);
-    assert!(snapshot.permits(&context_action));
-    assert!(!context_action.verb.opens_studio());
-    menu.workloads(Snapshot::default());
-    assert!(!Snapshot::default().permits(&context_action));
     let runtime = smol_studio::runtime::Runtime {
         executable: "/fixture/smol".into(),
         state_dir: None,
@@ -512,7 +474,6 @@ fn main() {
         let snapshot = Snapshot {
             environments: vec![entry],
             containers: vec![],
-            contexts: Default::default(),
         };
         menu.workloads(snapshot.clone());
         let submenu = environments.itemAtIndex(2).unwrap().submenu().unwrap();
@@ -639,14 +600,6 @@ fn winit_menu_probe(root: std::path::PathBuf) {
                     "app URL copy arrived without restoring Studio"
                 });
                 self.phase += 1;
-            } else if self.phase == 19 && !actions.is_empty() {
-                assert_eq!(actions.len(), 1);
-                assert_eq!(actions[0].verb, desktop_menu::model::Verb::SelectContext);
-                assert!(
-                    NSApplication::sharedApplication(MainThreadMarker::new().unwrap()).isHidden()
-                );
-                self.checked("context selection arrived without restoring Studio");
-                self.phase = 20;
             } else if self.phase == 11 && !actions.is_empty() {
                 assert_eq!(actions.len(), 1);
                 assert_eq!(actions[0].verb, desktop_menu::model::Verb::Open);
@@ -715,7 +668,7 @@ fn winit_menu_probe(root: std::path::PathBuf) {
                     }
                     4 if !window.isMiniaturized() && window.isVisible() => {
                         self.checked("menu restored minimized window");
-                        self.action(5);
+                        self.action(4);
                         self.phase = 5;
                     }
                     6 => {
@@ -745,33 +698,9 @@ fn winit_menu_probe(root: std::path::PathBuf) {
                         };
                         entry.add("Open app", &app_target, Verb::OpenApp, true);
                         entry.add("Copy app URL", &app_target, Verb::CopyApp, true);
-                        let config = self.root.join("kubeconfig");
-                        std::fs::write(&config, "current-context: old\ncontexts:\n- name: new\n  context: {cluster: local}\n").unwrap();
-                        let selection = smol_studio::kubeconfig::Sources::from_environment(
-                            None,
-                            config,
-                            self.root.clone(),
-                        )
-                        .unwrap()
-                        .load()
-                        .unwrap()
-                        .selection("new")
-                        .unwrap();
                         self.menu.workloads(Snapshot {
                             environments: vec![entry],
                             containers: vec![],
-                            contexts: desktop_menu::model::ContextMenu {
-                                notice: None,
-                                choices: vec![desktop_menu::model::Choice {
-                                    title: "new".into(),
-                                    enabled: true,
-                                    checked: false,
-                                    action: desktop_menu::model::Action {
-                                        target: Target::KubernetesContext(selection),
-                                        verb: Verb::SelectContext,
-                                    },
-                                }],
-                            },
                         });
                         let menu = self
                             .menu
@@ -807,18 +736,6 @@ fn winit_menu_probe(root: std::path::PathBuf) {
                         self.phase = phase + 1;
                     }
                     18 => {
-                        self.menu
-                            .status_item
-                            .menu(MainThreadMarker::new().unwrap())
-                            .unwrap()
-                            .itemAtIndex(3)
-                            .unwrap()
-                            .submenu()
-                            .unwrap()
-                            .performActionForItemAtIndex(2);
-                        self.phase = 19;
-                    }
-                    20 => {
                         let menu = self
                             .menu
                             .status_item
@@ -844,12 +761,12 @@ fn winit_menu_probe(root: std::path::PathBuf) {
                         assert!(window.isVisible());
                         self.menu.update(true, true, true);
                         self.phase = 9;
-                        self.action(7);
+                        self.action(6);
                     }
                     _ => {}
                 }
             }
-            if !matches!(self.phase, 13 | 15 | 17 | 19) {
+            if !matches!(self.phase, 13 | 15 | 17) {
                 ctx.request_repaint_after(Duration::from_millis(50));
             }
         }

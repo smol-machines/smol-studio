@@ -36,7 +36,6 @@ enum Tab {
 enum Workspace {
     Home,
     Resources,
-    Kubernetes,
     Machines,
     Containers,
 }
@@ -55,7 +54,7 @@ pub struct Studio {
     terminals: crate::terminal_ui::Terminals,
     machine_consoles: crate::terminal_ui::Terminals,
     docker: crate::docker_ui::DockerView,
-    kubernetes: crate::kubernetes_ui::KubernetesView,
+    kubernetes: crate::kubernetes_agent::KubernetesAgent,
     runtime: Runtime,
     worker: Worker,
     inventory: Inventory,
@@ -169,7 +168,7 @@ impl Studio {
             terminals: crate::terminal_ui::Terminals::default(),
             machine_consoles: Default::default(),
             docker,
-            kubernetes: crate::kubernetes_ui::KubernetesView::default(),
+            kubernetes: crate::kubernetes_agent::KubernetesAgent::default(),
             runtime,
             worker,
             inventory,
@@ -529,7 +528,6 @@ impl Studio {
         match destination {
             Destination::Resources => self.workspace = Workspace::Resources,
             Destination::Home => self.workspace = Workspace::Home,
-            Destination::Kubernetes => self.workspace = Workspace::Kubernetes,
             Destination::Machines => self.workspace = Workspace::Machines,
             Destination::Account => {
                 self.open_settings();
@@ -552,7 +550,6 @@ impl Studio {
 
     fn non_cloud_modal_open(&self) -> bool {
         self.files.modal_open()
-            || (self.workspace == Workspace::Kubernetes && self.kubernetes.modal_open())
             || self.create.is_some()
             || self.editing.is_some()
             || self.delete.is_some()
@@ -627,17 +624,6 @@ impl Studio {
                         .clicked()
                         {
                             self.workspace = Workspace::Machines;
-                        }
-                        if design::nav(
-                            ui,
-                            self.workspace == Workspace::Kubernetes,
-                            Icon::Network,
-                            "Kubernetes",
-                        )
-                        .on_hover_text("Clusters, workloads and services")
-                        .clicked()
-                        {
-                            self.workspace = Workspace::Kubernetes;
                         }
                         ui.add_space(12.0);
                         design::nav_group(ui, "Containers");
@@ -1262,19 +1248,7 @@ impl eframe::App for Studio {
         self.docker.logic(&self.runtime);
         self.receive_agents(ctx);
         self.receive_workload_menu(ctx);
-        self.kubernetes.logic(
-            ctx,
-            &self.runtime,
-            self.workspace == Workspace::Kubernetes
-                && !self.settings
-                && !self.switcher.open
-                && visible,
-        );
-        if self.kubernetes.take_context_failure() {
-            self.workspace = Workspace::Kubernetes;
-            self.settings = false;
-            crate::desktop_menu::reveal(ctx);
-        }
+        self.kubernetes.poll_agent(&self.runtime);
         let docker_visible = self.workspace == Workspace::Containers && visible;
         self.docker.logs_visibility(docker_visible);
         self.docker.sample_usage(
@@ -1440,7 +1414,7 @@ impl eframe::App for Studio {
                         format!("Agent · {}", self.docker.status())
                     } else if self.cloud.agent_progress_active() {
                         "Agent · Managing machines and transfers".into()
-                    } else if self.kubernetes.agent_progress_active() {
+                    } else if self.kubernetes.mutating() {
                         format!("Agent · {}", self.kubernetes.status())
                     } else if self
                         .machine_agent
@@ -1458,7 +1432,6 @@ impl eframe::App for Studio {
                         match self.workspace {
                             Workspace::Home => "Your workspace".to_owned(),
                             Workspace::Resources => "System resources".to_owned(),
-                            Workspace::Kubernetes => self.kubernetes.status().to_owned(),
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
                                 .pending
@@ -1469,7 +1442,7 @@ impl eframe::App for Studio {
                         }
                     };
                     if self.docker.agent_progress_active()
-                        || self.kubernetes.agent_progress_active()
+                        || self.kubernetes.mutating()
                         || self.cloud.agent_progress_active()
                         || self
                             .machine_agent
@@ -1485,6 +1458,9 @@ impl eframe::App for Studio {
                             .size(11.0)
                             .color(design::palette(ui).muted),
                     );
+                    if self.kubernetes.mutating() && ui.small_button("Stop operation").clicked() {
+                        self.kubernetes.stop_agent();
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             RichText::new(if self.inventory_valid {
@@ -1513,11 +1489,6 @@ impl eframe::App for Studio {
         match self.workspace {
             Workspace::Resources => self.resources_view.show(ui, &self.resources),
             Workspace::Home => self.start_page(ui, frame),
-            Workspace::Kubernetes => {
-                if self.kubernetes.ui(ui, &self.runtime, frame) {
-                    self.open_settings();
-                }
-            }
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
             Workspace::Machines => {
                 egui::Panel::top("machines-heading")

@@ -54,7 +54,6 @@ fn cloud_app_menu_requires_current_account_permissions_and_ready_machine() {
     let menu = |view: &CloudView| MenuSnapshot {
         environments: view.workload_menu(true),
         containers: vec![],
-        contexts: Default::default(),
     };
     let snapshot = menu(&view);
     let action = snapshot.environments[0].children[0].choices[0]

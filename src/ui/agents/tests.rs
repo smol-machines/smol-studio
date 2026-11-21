@@ -11,7 +11,7 @@ fn call(app: &mut Studio, name: &str, arguments: Value) -> Result<Value, String>
         app.receive();
         app.receive_agents(&ctx);
         app.cloud.logic(&ctx, false);
-        app.kubernetes.logic(&ctx, &app.runtime, false);
+        app.kubernetes.poll_agent(&app.runtime);
         assert!(Instant::now() < deadline, "agent call timed out");
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -446,14 +446,14 @@ esac
     while !root.join("stop-entered").exists() {
         app.receive();
         app.receive_agents(&ctx);
-        app.kubernetes.logic(&ctx, &app.runtime, false);
+        app.kubernetes.poll_agent(&app.runtime);
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(app.kubernetes.mutating() && app.kubernetes.agent_active());
     app.kubernetes.stop_agent();
     while !stopping.is_finished() {
-        app.kubernetes.logic(&ctx, &app.runtime, false);
+        app.kubernetes.poll_agent(&app.runtime);
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
