@@ -257,7 +257,7 @@ impl View {
         if !self.setup_open {
             return;
         }
-        let modal = egui::Modal::new(egui::Id::unique("local-app-setup")).frame(design::card(ctx).inner_margin(20)).show(ctx,|ui| {
+        let modal = egui::Modal::new(egui::Id::unique("local-app-setup")).backdrop_color(egui::Color32::TRANSPARENT).frame(design::card(ctx).inner_margin(20)).show(ctx,|ui| {
             ui.set_width(380.0);
             ui.label(design::heading("Enable local app addresses", 20.0));
             ui.add_space(12.0);

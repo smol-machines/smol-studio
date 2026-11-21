@@ -91,6 +91,7 @@ impl Switcher {
         }
         let mut chosen = None;
         let modal = egui::Modal::new(egui::Id::unique("workspace-switcher"))
+            .backdrop_color(egui::Color32::TRANSPARENT)
             .frame(design::card(ctx).inner_margin(18))
             .show(ctx, |ui| {
                 ui.set_width(440.0);

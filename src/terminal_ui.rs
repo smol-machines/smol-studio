@@ -205,7 +205,7 @@ impl Terminals {
             .min_size([420.0, 240.0])
             .collapsible(false)
             .show(ctx, |ui| {
-                if !enabled { ui.disable(); }
+                if !enabled { design::disable_dialog_background(ui); }
                 egui::ScrollArea::horizontal().id_salt("terminal-tabs").auto_shrink([false, true]).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (index, session) in self.sessions.iter_mut().enumerate() {

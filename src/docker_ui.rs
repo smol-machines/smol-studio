@@ -1751,7 +1751,7 @@ impl DockerView {
             || self.tag_image.is_some()
             || self.archive_image.as_ref().is_some_and(|f| !f.transferring)
         {
-            ui.disable();
+            design::disable_dialog_background(ui);
         }
         egui::Panel::top("docker-heading")
             .resizable(false)

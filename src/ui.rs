@@ -1386,7 +1386,7 @@ impl eframe::App for Studio {
         }
         self.terminals.ui(&ctx, !self.modal_open() && !switching);
         if self.modal_open() || switching {
-            ui.disable();
+            design::disable_dialog_background(ui);
         }
         egui::Panel::bottom("status")
             .resizable(false)

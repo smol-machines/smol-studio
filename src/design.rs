@@ -67,6 +67,13 @@ pub fn palette(ui: &egui::Ui) -> Palette {
     Palette::for_theme(egui::Theme::from_dark_mode(ui.visuals().dark_mode))
 }
 
+/// Block input behind a dialog while preserving the workspace's painted colors.
+pub fn disable_dialog_background(ui: &mut egui::Ui) {
+    let opacity = ui.painter().opacity();
+    ui.disable();
+    ui.set_opacity(opacity);
+}
+
 #[derive(Clone, Copy)]
 pub enum Icon {
     Activity,
@@ -974,6 +981,29 @@ mod appearance_tests {
             assert_eq!(
                 ctx.options(|o| o.theme_preference),
                 egui::ThemePreference::System
+            );
+        }
+    }
+
+    #[test]
+    fn dialog_background_preserves_opacity_and_blocks_nested_controls() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        for system_theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let _ = ctx.run_ui(
+                egui::RawInput {
+                    system_theme: Some(system_theme),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_opacity(0.8);
+                    disable_dialog_background(ui);
+                    ui.scope(|ui| {
+                        disable_dialog_background(ui);
+                        assert_eq!(ui.painter().opacity(), 0.8);
+                        assert!(!ui.button("Behind dialog").enabled());
+                    });
+                },
             );
         }
     }
