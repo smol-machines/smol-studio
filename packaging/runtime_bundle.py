@@ -313,6 +313,21 @@ def pair_cli_engine(cli: Path, engine: Path):
     launcher.write_text(text)
 
 
+def select_guest_archive(runtime: Path, launcher_name: str, handoff: str):
+    """Let startup select Studio's guest before smolvm relocates its data directory."""
+    archive = next((name for name in ('agent-rootfs.tar.zst', 'agent-rootfs.tar.gz', 'agent-rootfs.tar')
+                    if (runtime / name).is_file()), None)
+    if archive is None:
+        raise ValueError(f'Missing bundled guest archive in {runtime.name}')
+    launcher = runtime / launcher_name
+    text = launcher.read_text()
+    if launcher.is_symlink() or text.splitlines().count(handoff) != 1 or 'SCRIPT_DIR=' not in text:
+        raise ValueError(f'Unrecognized {launcher_name} launcher')
+    setup = ('if [ -z "${SMOLVM_AGENT_ROOTFS:-}" ] && [ -z "${SMOLVM_AGENT_ROOTFS_TAR:-}" ]; then\n'
+             f'    export SMOLVM_AGENT_ROOTFS_TAR="$SCRIPT_DIR/{archive}"\nfi\n')
+    launcher.write_text(text.replace(handoff, setup + handoff))
+
+
 def seal_runtime(root: Path):
     """Force runtime disk-template expansion to use its existing user-cache fallback.
 

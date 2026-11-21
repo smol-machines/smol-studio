@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from runtime_bundle import validate_gpu_assets, archive_guest_rootfs, pair_cli_engine, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
+from runtime_bundle import validate_gpu_assets, archive_guest_rootfs, pair_cli_engine, select_guest_archive, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
 
 
 class CapabilitiesTests(unittest.TestCase):
@@ -92,6 +92,27 @@ def writable_cleanup(root):
 
 
 class PairedEngineTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'executes the Unix launcher')
+    def test_launcher_selects_relocated_archive_and_respects_overrides(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / 'engine with spaces'
+            root.mkdir()
+            handoff = 'exec "$SCRIPT_DIR/tool" "$@"'
+            launcher = root / 'smolvm'
+            launcher.write_text('#!/bin/sh\nSCRIPT_DIR="${0%/*}"\n' + handoff + '\n')
+            launcher.chmod(0o755)
+            tool = root / 'tool'
+            tool.write_text('#!/bin/sh\nprintf "%s" "${SMOLVM_AGENT_ROOTFS_TAR:-}"\n')
+            tool.chmod(0o755)
+            (root / 'agent-rootfs.tar.gz').touch()
+            select_guest_archive(root, 'smolvm', handoff)
+            moved = root.rename(root.with_name('moved engine'))
+            for env, expected in [({}, str(moved / 'agent-rootfs.tar.gz')),
+                                  ({'SMOLVM_AGENT_ROOTFS_TAR': '/explicit.tar'}, '/explicit.tar'),
+                                  ({'SMOLVM_AGENT_ROOTFS': '/explicit-dir'}, '')]:
+                result = subprocess.check_output([moved / 'smolvm'], env=env, text=True)
+                self.assertEqual(result, expected)
+
     @unittest.skipUnless(os.name == 'posix', 'executes the Unix distribution launcher')
     def test_relocated_launcher_selects_paired_engine_and_preserves_arguments_and_status(self):
         with tempfile.TemporaryDirectory() as temporary:

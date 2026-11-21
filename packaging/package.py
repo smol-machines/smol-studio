@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
-from runtime_bundle import validate_gpu_assets, archive_guest_rootfs, pair_cli_engine, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
+from runtime_bundle import validate_gpu_assets, archive_guest_rootfs, pair_cli_engine, select_guest_archive, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
 from docker_tools import bundle as bundle_docker_tools, target, verify_machine
 from linux_install import write_manifest
 from macos_compatibility import inspect_bundle
@@ -117,6 +117,8 @@ with tempfile.TemporaryDirectory() as temporary:
         # The engine discovers these archives and extracts them into its cache.
         archive_guest_rootfs(resources / 'runtime')
         archive_guest_rootfs(resources / 'engine')
+        select_guest_archive(resources / 'runtime', 'smol', 'exec "$SMOL_BIN" "$@"')
+        select_guest_archive(resources / 'engine', 'smolvm', 'exec "$SMOLVM_BIN" "$@"')
         validate_gpu_assets(resources / 'engine', system)
         if system == 'darwin':
             share_runtime_assets(resources / 'runtime', resources / 'engine')
