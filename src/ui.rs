@@ -1,4 +1,5 @@
 mod agents;
+mod help;
 mod machines;
 mod networking;
 mod settings;
@@ -29,6 +30,7 @@ enum Tab {
 #[derive(Clone, Copy, PartialEq)]
 enum Workspace {
     Home,
+    Help,
     Networking,
     ActivityMonitor,
     Machines,
@@ -570,6 +572,7 @@ impl Studio {
         use crate::navigation_ui::Destination;
         match destination {
             Destination::ActivityMonitor => self.workspace = Workspace::ActivityMonitor,
+            Destination::Help => self.workspace = Workspace::Help,
             Destination::Home => self.workspace = Workspace::Home,
             Destination::Networking | Destination::Docker(smol_studio::docker::Kind::Networks) => {
                 self.workspace = Workspace::Networking
@@ -723,14 +726,11 @@ impl Studio {
                     if design::nav(ui, self.settings, Icon::Settings, "Settings").clicked() {
                         self.open_settings();
                     }
-                    let help = design::nav(ui, false, Icon::Help, "Help");
-                    egui::Popup::menu(&help).show(|ui| {
-                        ui.hyperlink_to("Smol documentation", "https://www.smolmachines.com/docs/");
-                        ui.hyperlink_to(
-                            "smolvm on GitHub",
-                            "https://github.com/smol-machines/smolvm",
-                        );
-                    });
+                    if design::nav(ui, self.workspace == Workspace::Help, Icon::Help, "Help")
+                        .clicked()
+                    {
+                        self.navigate(crate::navigation_ui::Destination::Help);
+                    }
                     ui.add_space(8.0);
                     ui.separator();
                 });
@@ -1605,6 +1605,7 @@ impl eframe::App for Studio {
                     } else {
                         match self.workspace {
                             Workspace::Networking => "Networking".to_owned(),
+                            Workspace::Help => "Help".to_owned(),
                             Workspace::Home => "Your workspace".to_owned(),
                             Workspace::ActivityMonitor => {
                                 crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE.to_owned()
@@ -1679,6 +1680,7 @@ impl eframe::App for Studio {
                     )
                     .show(ui, |ui| self.networking_overview(ui));
             }
+            Workspace::Help => self.help_page(ui),
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
             Workspace::Machines => {

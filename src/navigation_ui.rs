@@ -10,11 +10,12 @@ pub enum Destination {
     Networking,
     Docker(Kind),
     Account,
+    Help,
     Settings,
 }
 
 impl Destination {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Home,
         Self::ActivityMonitor,
         Self::Machines,
@@ -23,6 +24,7 @@ impl Destination {
         Self::Networking,
         Self::Docker(Kind::Volumes),
         Self::Account,
+        Self::Help,
         Self::Settings,
     ];
 
@@ -41,15 +43,22 @@ impl Destination {
             Self::Networking => ("Networking", Icon::Network, Key::Num3),
             Self::Docker(Kind::Networks) => ("Container networking", Icon::Network, Key::Num6),
             Self::Account => ("Account", Icon::Cloud, Key::Num7),
+            Self::Help => ("Help", Icon::Help, Key::F1),
             Self::Settings => ("Settings", Icon::Settings, Key::Comma),
         }
     }
 
+    fn shortcut(self) -> egui::KeyboardShortcut {
+        let modifiers = if self == Self::Help {
+            Modifiers::NONE
+        } else {
+            Modifiers::COMMAND
+        };
+        egui::KeyboardShortcut::new(modifiers, self.details().2)
+    }
+
     pub fn hint(self, ctx: &egui::Context) -> String {
-        ctx.format_shortcut(&egui::KeyboardShortcut::new(
-            Modifiers::COMMAND,
-            self.details().2,
-        ))
+        ctx.format_shortcut(&self.shortcut())
     }
 }
 
@@ -83,7 +92,7 @@ impl Switcher {
             return Some(Destination::Networking);
         }
         for destination in Destination::ALL {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, destination.details().2)) {
+            if ctx.input_mut(|i| i.consume_shortcut(&destination.shortcut())) {
                 self.open = false;
                 return Some(destination);
             }
