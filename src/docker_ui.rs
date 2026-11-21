@@ -1118,34 +1118,10 @@ impl DockerView {
             });
             let valid = if pulling {
                 ui.add_space(12.0);
-                ui.label(
-                    RichText::new("Architecture")
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
                 ui.add_enabled_ui(!busy, |ui| {
-                    use smol_studio::storage::ImagePlatform;
-                    egui::ComboBox::from_id_salt("pull-image-platform")
-                        .selected_text(self.resource_platform.label())
-                        .width(ui.available_width())
-                        .show_ui(ui, |ui| {
-                            for platform in [
-                                ImagePlatform::Default,
-                                ImagePlatform::Arm64,
-                                ImagePlatform::Amd64,
-                            ] {
-                                if ui
-                                    .selectable_value(
-                                        &mut self.resource_platform,
-                                        platform,
-                                        platform.label(),
-                                    )
-                                    .changed()
-                                {
-                                    self.resource_error = None;
-                                }
-                            }
-                        });
+                    if run_container::platform_picker(ui, &mut self.resource_platform) {
+                        self.resource_error = None;
+                    }
                 });
                 smol_studio::storage::validate_reference(self.resource_input.trim())
             } else {

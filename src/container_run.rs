@@ -21,6 +21,7 @@ pub struct Mount {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Draft {
+    pub platform: crate::storage::ImagePlatform,
     pub image: String,
     pub name: String,
     pub command: Vec<String>,
@@ -105,6 +106,9 @@ impl Draft {
             "--name".into(),
             self.name.clone(),
         ];
+        if let Some(platform) = self.platform.platform() {
+            args.extend(["--platform".into(), platform.into()]);
+        }
         if !self.environment.is_empty() {
             args.extend(["--env-file".into(), env_file.to_string_lossy().into_owned()]);
         }
@@ -233,6 +237,27 @@ mod tests {
             name: "studio-test".into(),
             image: format!("sha256:{}", "a".repeat(64)),
             ..Default::default()
+        }
+    }
+    #[test]
+    fn create_passes_only_explicit_platforms_for_the_selected_local_image() {
+        use crate::storage::ImagePlatform;
+        for platform in [
+            ImagePlatform::Default,
+            ImagePlatform::Arm64,
+            ImagePlatform::Amd64,
+        ] {
+            let d = Draft {
+                platform,
+                ..draft()
+            };
+            let args = d.args(Path::new("env"));
+            assert_eq!(args.last(), Some(&d.image));
+            let value = args
+                .windows(2)
+                .find(|args| args[0] == "--platform")
+                .map(|args| args[1].as_str());
+            assert_eq!(value, platform.platform());
         }
     }
     #[test]
@@ -390,7 +415,7 @@ else exit 12; fi
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
-        let d=Draft {image:image.clone(),name:name.clone(),command:vec!["sh".into(),"-c".into(),"test \"$STUDIO_VALUE\" = 'a=b with spaces' || exit 71; if touch /input/should-not-exist 2>/dev/null; then exit 72; fi; exec httpd -f -p 8080 -h /input".into()], environment:vec![("STUDIO_VALUE".into(),"a=b with spaces".into())],ports:vec![Port {host:port,container:8080,udp:false}],mounts:vec![Mount {host:mount.to_str().unwrap().into(),container:"/input".into(),read_only:true}]};
+        let d=Draft {platform:Default::default(),image:image.clone(),name:name.clone(),command:vec!["sh".into(),"-c".into(),"test \"$STUDIO_VALUE\" = 'a=b with spaces' || exit 71; if touch /input/should-not-exist 2>/dev/null; then exit 72; fi; exec httpd -f -p 8080 -h /input".into()], environment:vec![("STUDIO_VALUE".into(),"a=b with spaces".into())],ports:vec![Port {host:port,container:8080,udp:false}],mounts:vec![Mount {host:mount.to_str().unwrap().into(),container:"/input".into(),read_only:true}]};
         let created = run(&d, &shutdown).unwrap();
         assert!(created.warning.is_none(), "{:?}", created.warning);
         let result = std::panic::catch_unwind(|| {

@@ -14,7 +14,7 @@ pub enum ImagePlatform {
 impl ImagePlatform {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Default => "Engine default",
+            Self::Default => "Auto",
             Self::Arm64 => "ARM 64-bit (linux/arm64)",
             Self::Amd64 => "Intel / AMD 64-bit (linux/amd64)",
         }

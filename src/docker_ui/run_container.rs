@@ -1,6 +1,34 @@
 use super::*;
 use smol_studio::container_run::{Draft, Image, Mount, Port};
 
+pub(super) fn platform_picker(
+    ui: &mut egui::Ui,
+    selected: &mut smol_studio::storage::ImagePlatform,
+) -> bool {
+    use smol_studio::storage::ImagePlatform;
+    let before = *selected;
+    let label = ui.label(
+        RichText::new("Platform")
+            .size(11.5)
+            .color(design::palette(ui).muted),
+    );
+    egui::ComboBox::from_id_salt("image-platform")
+        .selected_text(selected.label())
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for platform in [
+                ImagePlatform::Default,
+                ImagePlatform::Arm64,
+                ImagePlatform::Amd64,
+            ] {
+                ui.selectable_value(selected, platform, platform.label());
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    before != *selected
+}
+
 pub(super) struct Form {
     pub draft: Draft,
     pub images: Vec<Image>,
@@ -90,7 +118,7 @@ impl DockerView {
                             ui.horizontal(|ui| { if busy { ui.spinner(); } ui.label(if busy {"Loading local images…"} else {"Couldn’t load local images. Refresh to try again."}); });
                         } else if form.images.is_empty() {
                             ui.label("No local images yet.");
-                            browse_images=ui.button("Open Images to pull one").clicked();
+                            browse_images=ui.button("Pull image…").clicked();
                         } else {
                             let selected=form.images.iter().find(|i| i.id==form.draft.image).map(|i| i.label.as_str()).unwrap_or("Choose an image");
                             egui::ComboBox::from_id_salt("run-container-image").width(ui.available_width()).truncate().selected_text(selected).show_ui(ui,|ui| {
@@ -101,6 +129,8 @@ impl DockerView {
                                 ui.add(egui::Label::new(RichText::new(&form.draft.image).monospace().size(10.5).color(design::palette(ui).muted)).truncate()).on_hover_text(&form.draft.image);
                             }
                         }
+                        ui.add_space(10.0);
+                        if platform_picker(ui, &mut form.draft.platform) {form.error=None;}
                         ui.add_space(10.0);
                         ui.label(RichText::new("Container name").size(11.5).color(design::palette(ui).muted));
                         let name=ui.add(egui::TextEdit::singleline(&mut form.draft.name).desired_width(f32::INFINITY).hint_text("my-app"));
@@ -198,6 +228,10 @@ impl DockerView {
             self.query.clear();
             self.storage = None;
             self.storage_selected = None;
+            self.resource_input.clear();
+            self.resource_platform = form.draft.platform;
+            self.resource_error = None;
+            self.new_resource = Some(Kind::Images);
             self.refresh(runtime);
             return;
         }
