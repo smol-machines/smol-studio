@@ -167,7 +167,7 @@ impl Editor {
                 file: c.file,
             }
         } else {
-            Operation::Exec { name, command }
+            Operation::ConsoleExec { name, command }
         }
     }
 }

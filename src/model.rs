@@ -256,6 +256,10 @@ pub enum Operation {
         name: String,
         action: crate::machine_access::Access,
     },
+    ConsoleExec {
+        name: String,
+        command: String,
+    },
     SecretExec {
         name: String,
         command: String,
@@ -334,7 +338,9 @@ impl Operation {
             .into(),
             Self::SaveFolder { .. } => "Downloading folder".into(),
             Self::UploadFolder { .. } => "Uploading folder".into(),
-            Self::SecretExec { name, .. } => format!("Running command in {name}"),
+            Self::ConsoleExec { name, .. } | Self::SecretExec { name, .. } => {
+                format!("Running command in {name}")
+            }
             Self::Access { name, action } => {
                 use crate::machine_access::Access::*;
                 let label = match action {

@@ -310,7 +310,7 @@ impl Studio {
                 if op.is_mutation() {
                     self.inventory.invalidate();
                 }
-                if let Operation::Exec { name, .. } = &op {
+                if let Operation::ConsoleExec { name, .. } = &op {
                     self.console_machine = Some(name.clone());
                     self.console_revision = previous_revision.unwrap_or(0);
                     self.console_snapshot = None;
@@ -457,7 +457,7 @@ impl Studio {
                             shown_in_editor = true;
                         }
                     }
-                    if let Operation::Exec { name, .. } = &done.operation {
+                    if let Operation::ConsoleExec { name, .. } = &done.operation {
                         self.output = Some((name.clone(), format!("Command error: {e}")));
                         shown_in_editor = true;
                     }
@@ -938,7 +938,7 @@ impl Studio {
                             }
                         });
                 } else {
-                    ui.label(RichText::new(if matches!(&self.pending, Some(Operation::Exec { name, .. }) if name == &m.name) { "Waiting for command output…" } else { "Command output will appear here." }).size(12.0).color(design::palette(ui).muted));
+                    ui.label(RichText::new(if matches!(&self.pending, Some(Operation::ConsoleExec { name, .. }) if name == &m.name) { "Waiting for command output…" } else { "Command output will appear here." }).size(12.0).color(design::palette(ui).muted));
                 }
             }
 

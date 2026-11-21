@@ -105,7 +105,7 @@ impl Runtime {
         }
         if matches!(
             op,
-            Operation::Access { .. } | Operation::Exec { .. } | Operation::SecretExec { .. }
+            Operation::Access { .. } | Operation::ConsoleExec { .. } | Operation::SecretExec { .. }
         ) || matches!(op, Operation::Create(m) if !m.credentials.is_empty())
         {
             args.push("_engine".into());
@@ -249,17 +249,23 @@ impl Runtime {
                 name.into(),
                 "--json".into(),
             ]),
-            Operation::Exec { name, command } | Operation::SecretExec { name, command, .. } => {
+            Operation::Exec { name, command }
+            | Operation::ConsoleExec { name, command }
+            | Operation::SecretExec { name, command, .. } => {
                 if command.trim().is_empty() || command.contains('\0') {
                     return Err("Enter a shell command.".into());
                 }
+                args.push("exec".into());
+                let sdk_exec = matches!(op, Operation::Exec { .. });
+                if sdk_exec {
+                    args.push("--local".into());
+                }
                 args.extend([
-                    "exec".into(),
                     "--name".into(),
                     name.into(),
                     "--stream".into(),
                     "--timeout".into(),
-                    "60s".into(),
+                    if sdk_exec { "60" } else { "60s" }.into(),
                 ]);
                 if let Operation::SecretExec { variable, file, .. } = op {
                     if !crate::machine_access::variable_name(variable) {
@@ -471,7 +477,9 @@ impl Runtime {
             Operation::Refresh | Operation::ReadSettings(_) | Operation::ListFiles { .. } => {
                 INVENTORY_LIMIT
             }
-            Operation::Logs(_) | Operation::Exec { .. } => LOG_LIMIT,
+            Operation::Logs(_) | Operation::Exec { .. } | Operation::ConsoleExec { .. } => {
+                LOG_LIMIT
+            }
             _ => ERROR_LIMIT,
         };
         let timeout = if op.is_mutation() {
@@ -510,7 +518,7 @@ impl Runtime {
                 text: format!("Exit status: {status} (secret command output hidden)"),
             });
         }
-        if let Operation::Exec { name, .. } = op {
+        if let Operation::Exec { name, .. } | Operation::ConsoleExec { name, .. } = op {
             let fallback = crate::command_progress::Progress::new(|| {});
             let report = progress.unwrap_or(&fallback);
             report.begin(format!("Command in {name}"));
@@ -1755,7 +1763,7 @@ esac
             })
             .unwrap();
         assert_eq!(args.last().unwrap(), script);
-        assert!(args.windows(2).any(|w| w == ["--timeout", "60s"]));
+        assert!(args.windows(2).any(|w| w == ["--timeout", "60"]));
         assert!(args.iter().any(|arg| arg == "--stream"));
     }
     #[test]

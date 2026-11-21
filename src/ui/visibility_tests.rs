@@ -151,7 +151,7 @@ esac
     let second = pid(&root, "reader.pid").unwrap();
     assert!(alive(second), "showing logs must reconnect");
     app.tab = Tab::Console;
-    app.submit(Operation::Exec {
+    app.submit(Operation::ConsoleExec {
         name: "visibility-fixture".into(),
         command: "fixture command".into(),
     });

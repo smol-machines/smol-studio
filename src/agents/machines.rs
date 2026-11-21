@@ -211,7 +211,7 @@ impl LocalMachine {
                     Action::Resume => Operation::Resume(name.clone()),
                     Action::Delete => Operation::Delete(name.clone()),
                     Action::Logs => Operation::Logs(name.clone()),
-                    Action::Exec => Operation::Exec {
+                    Action::Exec => Operation::ConsoleExec {
                         name: name.clone(),
                         command: command.clone().ok_or("Missing command.")?,
                     },
@@ -380,7 +380,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            matches!(op.prepare(&rows).unwrap(),Some(Operation::Exec{command,..}) if command == "printf ok; exit 7")
+            matches!(op.prepare(&rows).unwrap(),Some(Operation::ConsoleExec{command,..}) if command == "printf ok; exit 7")
         );
     }
 }

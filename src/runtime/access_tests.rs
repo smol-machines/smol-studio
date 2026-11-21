@@ -104,7 +104,7 @@ fn live_machine_access() {
             ! touch /mnt/shared/forbidden 2>/dev/null &&
             test -n "$STUDIO_ACCESS_FIXTURE" &&
             test "$STUDIO_ACCESS_FIXTURE" != rotated-fixture"#;
-        let Payload::Output { text, .. } = run(Operation::Exec {
+        let Payload::Output { text, .. } = run(Operation::ConsoleExec {
             name: name.clone(),
             command: command.into(),
         })?
