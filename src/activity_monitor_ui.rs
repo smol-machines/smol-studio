@@ -8,7 +8,7 @@ pub struct View {
     sort: Column,
     ascending: bool,
     query: String,
-    selected: Option<(u32, String)>,
+    selected: Option<(u32, u64)>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -247,6 +247,7 @@ impl View {
             })
             .collect();
         if rows.is_empty() {
+            self.selected = None;
             ui.label(if query.is_empty() {
                 "No processes"
             } else {
@@ -265,32 +266,6 @@ impl View {
                 .small()
                 .color(design::palette(ui).muted),
         );
-        if let Some((pid, name)) = &self.selected {
-            if let Some(row) = rows
-                .iter()
-                .copied()
-                .find(|r| r.pid == *pid && r.name == *name)
-            {
-                let mut close = false;
-                design::card(ui.ctx()).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.strong(&row.name);
-                        ui.label(format!("{} · PID {}", row.kind, row.pid));
-                        close = ui.small_button("Close").clicked();
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        for (col, label) in &COLUMNS[3..] {
-                            ui.label(format!("{label}  {}", col.value(row)));
-                        }
-                    });
-                });
-                if close {
-                    self.selected = None;
-                }
-            } else {
-                self.selected = None;
-            }
-        }
         let gap = ui.spacing().item_spacing.x;
         let columns = &COLUMNS[..];
         let mut widths = [0.0, 82.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
@@ -348,10 +323,8 @@ impl View {
                 scroll.show_rows(ui, 24.0, rows.len(), |ui, range| {
                     for i in range {
                         let row = rows[i];
-                        let selected = self
-                            .selected
-                            .as_ref()
-                            .is_some_and(|(pid, name)| *pid == row.pid && name == &row.name);
+                        let key = row.totals.map(|totals| (row.pid, totals.identity));
+                        let selected = key.is_some() && self.selected == key;
                         if selected || i % 2 == 1 {
                             let rect = egui::Rect::from_min_size(
                                 ui.next_widget_position(),
@@ -395,11 +368,14 @@ impl View {
                             egui::Sense::click(),
                         );
                         if response.clicked() {
-                            self.selected = Some((row.pid, row.name.clone()));
+                            self.selected = if selected { None } else { key };
                         }
                         response.context_menu(|ui| {
-                            if ui.button("Inspect process").clicked() {
-                                self.selected = Some((row.pid, row.name.clone()));
+                            if ui
+                                .add_enabled(key.is_some(), egui::Button::new("Inspect process"))
+                                .clicked()
+                            {
+                                self.selected = key;
                                 ui.close();
                             }
                             if ui.button("Copy process name").clicked() {
@@ -414,6 +390,37 @@ impl View {
                     }
                 });
             });
+        let Some((pid, identity)) = self.selected else {
+            return;
+        };
+        let Some((row, totals)) = rows
+            .iter()
+            .find(|r| r.pid == pid)
+            .and_then(|r| Some((r, r.totals?)))
+            .filter(|(_, t)| t.identity == identity)
+        else {
+            self.selected = None;
+            return;
+        };
+        ui.add_space(8.0);
+        design::card(ui.ctx()).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(&row.name);
+                ui.weak("Since process start");
+                if ui.small_button("Close").clicked() {
+                    self.selected = None;
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("CPU time  {:.1} s", totals.cpu_time.as_secs_f64()));
+                if let Some(read) = totals.bytes_read {
+                    ui.label(format!("Disk read  {}", bytes(read as f64)));
+                }
+                if let Some(written) = totals.bytes_written {
+                    ui.label(format!("Disk written  {}", bytes(written as f64)));
+                }
+            });
+        });
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, monitor: &Monitor) {
@@ -481,6 +488,7 @@ mod tests {
     fn large_process_list_filters_and_renders_only_the_visible_rows() {
         let processes: Vec<_> = (1..=1000)
             .map(|pid| Attribution {
+                totals: None,
                 group: if pid % 2 == 0 {
                     ProcessGroup::Studio
                 } else {
@@ -542,6 +550,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut view = View::default();
         let row = Attribution {
+            totals: None,
             group: ProcessGroup::Linux,
             name: "left-edge-test".into(),
             kind: "Machine".into(),
@@ -593,6 +602,12 @@ mod tests {
     #[test]
     fn secondary_click_opens_actions_for_the_process_under_the_pointer() {
         let rows = vec![Attribution {
+            totals: Some(smol_studio::resource_monitor::ProcessTotals {
+                identity: 1,
+                cpu_time: Duration::from_secs(3),
+                bytes_read: Some(1024),
+                bytes_written: Some(2048),
+            }),
             group: ProcessGroup::Linux,
             name: "dev".into(),
             kind: "Machine".into(),
@@ -636,6 +651,20 @@ mod tests {
             pressed,
             modifiers: egui::Modifiers::NONE,
         };
+        frame(vec![
+            egui::Event::PointerMoved(pos),
+            click(pos, egui::PointerButton::Primary, true),
+        ]);
+        frame(vec![click(pos, egui::PointerButton::Primary, false)]);
+        let opened = frame(vec![]);
+        assert!(locate(&opened, "Since process start").unwrap().y > pos.y);
+        assert!(locate(&opened, "Disk written  2.0 KiB").is_some());
+        frame(vec![
+            egui::Event::PointerMoved(pos),
+            click(pos, egui::PointerButton::Primary, true),
+        ]);
+        frame(vec![click(pos, egui::PointerButton::Primary, false)]);
+        assert!(locate(&frame(vec![]), "Since process start").is_none());
         frame(vec![
             egui::Event::PointerMoved(pos),
             click(pos, egui::PointerButton::Secondary, true),

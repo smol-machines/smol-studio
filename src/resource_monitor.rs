@@ -59,8 +59,17 @@ impl Usage {
         }
     }
 }
+#[derive(Clone, Copy, Debug)]
+pub struct ProcessTotals {
+    pub identity: u64,
+    pub cpu_time: Duration,
+    pub bytes_read: Option<u64>,
+    pub bytes_written: Option<u64>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Attribution {
+    pub totals: Option<ProcessTotals>,
     pub group: ProcessGroup,
     pub name: String,
     pub kind: String,
@@ -134,6 +143,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
             (m.name.clone(), "Machine", ProcessGroup::Linux)
         };
         rows.push(Attribution {
+            totals: None,
             group,
             name,
             kind: kind.into(),
@@ -146,6 +156,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         });
     }
     rows.push(Attribution {
+        totals: None,
         group: ProcessGroup::Studio,
         name: "Smol Studio".into(),
         kind: "Desktop app".into(),
@@ -240,6 +251,12 @@ impl Collector {
         for row in &mut rows {
             if let Some(c) = current.get(&row.pid) {
                 row.memory = Some(c.memory);
+                row.totals = Some(ProcessTotals {
+                    identity: c.identity,
+                    cpu_time: Duration::from_nanos(c.cpu),
+                    bytes_read: c.read,
+                    bytes_written: c.write,
+                });
                 if let Some(old) = self
                     .previous
                     .get(&row.pid)
