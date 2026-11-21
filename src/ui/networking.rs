@@ -87,6 +87,10 @@ pub(super) struct View {
     schedule: RefreshSchedule,
     pending: bool,
     result: Option<Result<Vec<Workload>, String>>,
+    networks: Option<Result<Vec<Value>, String>>,
+    selected_network: Option<String>,
+    details: Option<Result<smol_studio::network::Details, String>>,
+    selection_changed: bool,
     filter: String,
 }
 
@@ -97,19 +101,47 @@ impl View {
         {
             self.pending = false;
             self.schedule.completed(Instant::now());
-            self.result = Some(done.result.and_then(|output| match output {
-                Output::Rows(Kind::Containers, rows) => container_workloads(rows),
-                _ => Err("Unexpected container port inventory.".into()),
-            }));
+            match done.result {
+                Ok(Output::NetworkInventory(inventory)) => {
+                    self.result = Some(inventory.workloads.and_then(container_workloads));
+                    self.networks = Some(inventory.networks);
+                    if let Action::Networking(id) = done.action
+                        && id == self.selected_network
+                    {
+                        self.details = inventory.details;
+                        if let Some(Ok(rows)) = &self.networks
+                            && !rows.iter().any(|r| r["ID"].as_str() == id.as_deref())
+                        {
+                            self.selected_network = None;
+                        }
+                    }
+                }
+                other => {
+                    let message = other
+                        .err()
+                        .unwrap_or_else(|| "Unexpected network inventory.".into());
+                    self.result = Some(Err(message.clone()));
+                    self.networks = Some(Err(message));
+                    self.details = None;
+                }
+            }
         }
-        if self.schedule.due(Instant::now(), visible, self.pending) {
+        if self.schedule.due(Instant::now(), visible, self.pending)
+            || (visible && self.selection_changed && !self.pending)
+        {
+            self.selection_changed = false;
             let worker = self.worker.get_or_insert_with(|| {
                 let ctx = ctx.clone();
                 DockerWorker::new(move || ctx.request_repaint())
             });
-            match worker.submit(runtime.clone(), Action::Networking) {
+            match worker.submit(
+                runtime.clone(),
+                Action::Networking(self.selected_network.clone()),
+            ) {
                 Ok(()) => self.pending = true,
                 Err(error) => {
+                    self.networks = Some(Err(error.clone()));
+                    self.details = None;
                     self.result = Some(Err(error));
                     self.schedule.completed(Instant::now());
                 }
@@ -118,10 +150,107 @@ impl View {
     }
 }
 
+impl View {
+    fn network_list(&mut self, ui: &mut egui::Ui, query: &str, enabled: bool) -> Option<Owner> {
+        ui.label(design::heading("Networks", 16.0));
+        ui.add_space(6.0);
+        let rows = match &self.networks {
+            Some(Ok(rows)) => rows,
+            Some(Err(e)) => {
+                ui.weak("Network list unavailable.").on_hover_text(e);
+                return None;
+            }
+            None => {
+                ui.weak("Loading networks…");
+                return None;
+            }
+        };
+        let mut open = None;
+        let mut found = false;
+        for row in rows {
+            let (Some(id), Some(name), Some(driver)) = (
+                row["ID"].as_str(),
+                row["Name"].as_str(),
+                row["Driver"].as_str(),
+            ) else {
+                continue;
+            };
+            if !name.to_lowercase().contains(query) && !driver.to_lowercase().contains(query) {
+                continue;
+            }
+            found = true;
+            let expanded = self.selected_network.as_deref() == Some(id);
+            ui.push_id(id, |ui| {
+                ui.horizontal(|ui| {
+                    let (rect, toggle) =
+                        ui.allocate_exact_size(egui::vec2(16.0, 24.0), egui::Sense::click());
+                    let chevron = toggle.clone().with_new_rect(egui::Rect::from_center_size(
+                        rect.center(),
+                        egui::Vec2::splat(14.0),
+                    ));
+                    egui::collapsing_header::paint_default_icon(
+                        ui,
+                        if expanded { 1.0 } else { 0.0 },
+                        &chevron,
+                    );
+                    let width = (ui.available_width() * 0.30).clamp(60.0, 190.0);
+                    let name_button = ui
+                        .allocate_ui_with_layout(
+                            egui::vec2(width, 24.0),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.add(egui::Button::new(name).frame(false).truncate())
+                                    .on_hover_text(name)
+                            },
+                        )
+                        .inner;
+                    if toggle.clicked() || name_button.clicked() {
+                        self.selected_network = if expanded { None } else { Some(id.to_owned()) };
+                        self.details = None;
+                        self.selection_changed = true;
+                        ui.ctx().request_repaint();
+                    }
+                    ui.weak(match driver {
+                        "bridge" => "Private container network",
+                        "host" => "Shares the engine host’s network",
+                        "null" => "No external networking",
+                        other => other,
+                    });
+                });
+                if expanded {
+                    ui.indent("network-detail", |ui| match &self.details {
+                        Some(Ok(d)) if d.id == id => {
+                            if let Some((id, name)) =
+                                crate::docker_ui::network_members(ui, d, enabled)
+                            {
+                                open = Some(Owner::Container { id, name });
+                            }
+                            crate::docker_ui::network_overview(ui, d);
+                        }
+                        Some(Err(e)) => {
+                            ui.weak("Network details unavailable.").on_hover_text(e);
+                        }
+                        _ => {
+                            ui.spinner();
+                        }
+                    });
+                }
+                ui.separator();
+            });
+        }
+        if !found {
+            ui.weak(if query.is_empty() {
+                "No networks"
+            } else {
+                "No matching networks"
+            });
+        }
+        open
+    }
+}
+
 impl Studio {
     pub(super) fn networking_header(&mut self, ui: &mut egui::Ui) {
-        use crate::navigation_ui::Destination;
-        let overview = self.workspace == Workspace::Networking;
         egui::Panel::top("networking-header")
             .resizable(false)
             .frame(
@@ -130,34 +259,7 @@ impl Studio {
                     .inner_margin(egui::Margin::symmetric(20, 10)),
             )
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(design::heading(
-                        if overview {
-                            "Networking"
-                        } else {
-                            "Network details"
-                        },
-                        24.0,
-                    ));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if overview {
-                            if ui
-                                .add_enabled(
-                                    !self.docker.navigating(),
-                                    egui::Button::new("Inspect networks…"),
-                                )
-                                .clicked()
-                            {
-                                self.navigate(Destination::Docker(Kind::Networks));
-                            }
-                        } else if ui
-                            .add_enabled(!self.modal_open(), egui::Button::new("Back to workloads"))
-                            .clicked()
-                        {
-                            self.navigate(Destination::Networking);
-                        }
-                    });
-                });
+                ui.label(design::heading("Networking", 24.0));
             });
     }
 
@@ -205,31 +307,6 @@ impl Studio {
                 ui.weak("Loading containers…");
             }
         }
-        if workloads.is_empty() && complete {
-            ui.add_space((ui.available_height() * 0.18).min(76.0));
-            ui.vertical_centered(|ui| {
-                design::empty_state(
-                    ui,
-                    Icon::Network,
-                    "No active workloads",
-                    "Start a virtual machine or container to see its ports and networks.",
-                );
-                ui.add_space(12.0);
-                if ui.button("View virtual machines").clicked() {
-                    self.navigate(crate::navigation_ui::Destination::Machines);
-                }
-                if ui
-                    .add_enabled(
-                        !self.docker.navigating(),
-                        egui::Button::new("View containers"),
-                    )
-                    .clicked()
-                {
-                    self.navigate(crate::navigation_ui::Destination::Docker(Kind::Containers));
-                }
-            });
-            return;
-        }
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 90.0).clamp(120.0, 380.0);
             ui.allocate_ui(egui::vec2(width, 34.0), |ui| {
@@ -265,24 +342,39 @@ impl Studio {
                     .cmp(&matches!(b.owner, Owner::Container { .. }))
             })
         });
-        if workloads.is_empty() {
-            if complete {
-                ui.add_space(24.0);
-                ui.vertical_centered(|ui| {
-                    ui.label("No matching workloads");
-                    if ui.button("Clear search").clicked() {
-                        self.networking.filter.clear();
-                    }
-                });
-            }
-            return;
-        }
         let mut open = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.label(design::heading("Workloads", 16.0));
+                ui.add_space(6.0);
+                if workloads.is_empty() && complete {
+                    ui.weak(if query.is_empty() {
+                        "No active workloads"
+                    } else {
+                        "No matching workloads"
+                    });
+                    if query.is_empty() {
+                        ui.horizontal(|ui| {
+                            if ui.button("View virtual machines").clicked() {
+                                self.navigate(crate::navigation_ui::Destination::Machines);
+                            }
+                            if ui
+                                .add_enabled(
+                                    !self.docker.navigating(),
+                                    egui::Button::new("View containers"),
+                                )
+                                .clicked()
+                            {
+                                self.navigate(crate::navigation_ui::Destination::Docker(
+                                    Kind::Containers,
+                                ));
+                            }
+                        });
+                    }
+                }
                 let compact = ui.available_width() < 640.0;
-                if !compact {
+                if !compact && !workloads.is_empty() {
                     network_row(ui, None, false, false);
                 }
                 for (index, workload) in workloads.iter().enumerate() {
@@ -291,6 +383,13 @@ impl Studio {
                             open = Some(workload.owner.clone());
                         }
                     });
+                }
+                ui.add_space(18.0);
+                if let Some(endpoint) =
+                    self.networking
+                        .network_list(ui, &query, !self.docker.navigating())
+                {
+                    open = Some(endpoint);
                 }
             });
         match open {
@@ -493,6 +592,76 @@ fn network_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unused_host_network_can_be_expanded_inline() {
+        let ctx = egui::Context::default();
+        let id = "ab".repeat(32);
+        let mut view = View {
+            networks: Some(Ok(vec![
+                serde_json::json!({"ID":id,"Name":"host","Driver":"host"}),
+            ])),
+            ..Default::default()
+        };
+        let render = |view: &mut View, query: &str, events: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(700., 450.),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(raw, |ui| {
+                view.network_list(ui, query, false);
+            });
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) => {
+                        Some((t.galley.job.text.clone(), t.visual_bounding_rect().center()))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let rows = render(&mut view, "", vec![]);
+        let pos = rows.iter().find(|(text, _)| text == "host").unwrap().1;
+        for pressed in [true, false] {
+            render(
+                &mut view,
+                "",
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        assert_eq!(view.selected_network.as_deref(), Some(id.as_str()));
+        assert!(view.selection_changed);
+        view.details = Some(smol_studio::network::Details::parse(
+            &id,
+            &serde_json::to_vec(
+                &serde_json::json!({"Id":id,"Name":"host","Driver":"host","Containers":{}}),
+            )
+            .unwrap(),
+        ));
+        let expanded = render(&mut view, "host", vec![]);
+        assert!(expanded.iter().any(|(s, _)| s == "Network ID"));
+        assert!(expanded.iter().any(|(s, _)| s == "No containers attached"));
+        assert!(
+            render(&mut view, "bridge", vec![])
+                .iter()
+                .any(|(s, _)| s == "No matching networks")
+        );
+    }
+
     #[test]
     fn endpoint_rows_align_in_wide_and_compact_views() {
         let workload = Workload {

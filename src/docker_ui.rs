@@ -9,6 +9,7 @@ mod project_form;
 mod registry_signins;
 mod rename_container;
 mod resources;
+pub(crate) use resources::{network_members, network_overview};
 mod run_container;
 mod usage;
 mod workload_menu;
@@ -740,7 +741,7 @@ impl DockerView {
                         self.details = Some(*details);
                     }
                 }
-                Ok(Output::Stats { .. }) => {}
+                Ok(Output::Stats { .. } | Output::NetworkInventory(_)) => {}
                 Ok(Output::Text(text)) => self.text = text,
                 Ok(Output::TerminalToolsChanged(message)) => {
                     self.activity = message.clone();

@@ -47,7 +47,8 @@ pub enum Action {
     RemoveTerminalTools,
     RunImages,
     RunVolumes,
-    Networking,
+    Networking(Option<String>),
+    NetworkWorkloads,
     RunContainer(crate::container_run::Draft),
     List(Kind),
     Start(String),
@@ -143,7 +144,8 @@ impl Action {
             Self::Status
                 | Self::ScanDesktop
                 | Self::ReviewRegistrySignins
-                | Self::Networking
+                | Self::Networking(_)
+                | Self::NetworkWorkloads
                 | Self::RunVolumes
                 | Self::RunImages
                 | Self::List(_)
@@ -162,7 +164,13 @@ impl Action {
         )
     }
 }
+pub struct NetworkInventory {
+    pub workloads: Result<Vec<Value>, String>,
+    pub networks: Result<Vec<Value>, String>,
+    pub details: Option<Result<crate::network::Details, String>>,
+}
 pub enum Output {
+    NetworkInventory(NetworkInventory),
     RegistrySignins(crate::registry_credentials::Plan),
     RegistrySigninsMigrated(String),
     DesktopPlan(crate::docker_migration::Plan),
@@ -295,7 +303,7 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
             ]
             .map(str::to_owned),
         ),
-        Action::Networking => args.extend(
+        Action::NetworkWorkloads => args.extend(
             [
                 "container",
                 "ls",
@@ -484,7 +492,7 @@ fn execute_with_progress(
         crate::compose::save_source(&crate::compose::source_store(runtime)?, name, None)?;
         return Ok(Output::Completed);
     }
-    if matches!(action, Action::Networking) {
+    if let Action::Networking(selected) = action {
         let endpoint = capture(
             docker_command().args([
                 "context",
@@ -500,6 +508,30 @@ fn execute_with_progress(
         if !crate::volume_files::local_endpoint(String::from_utf8_lossy(&endpoint).trim()) {
             return Err("The smol context points to a remote engine.".into());
         }
+        let rows = |action| match execute(runtime, &action, shutdown)? {
+            Output::Rows(_, rows) => Ok(rows),
+            _ => Err("Unexpected network inventory.".into()),
+        };
+        let workloads = rows(Action::NetworkWorkloads);
+        let networks = rows(Action::List(Kind::Networks));
+        let details = selected
+            .as_ref()
+            .filter(|id| {
+                networks
+                    .as_ref()
+                    .is_ok_and(|rows| rows.iter().any(|r| r["ID"].as_str() == Some(id)))
+            })
+            .map(
+                |id| match execute(runtime, &Action::NetworkInspect(id.clone()), shutdown)? {
+                    Output::Network(details) => Ok(details),
+                    _ => Err("Unexpected network details.".into()),
+                },
+            );
+        return Ok(Output::NetworkInventory(NetworkInventory {
+            workloads,
+            networks,
+            details,
+        }));
     }
     if matches!(action, Action::Status) {
         return Ok(Output::Connection(crate::docker_connection::check(
@@ -654,7 +686,7 @@ fn execute_with_progress(
             names.sort();
             Ok(Output::RunVolumes(names))
         }
-        Action::List(_) | Action::Networking => {
+        Action::List(_) | Action::NetworkWorkloads => {
             let rows = bytes
                 .split(|b| *b == b'\n')
                 .filter(|line| !line.is_empty())

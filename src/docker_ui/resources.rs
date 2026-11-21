@@ -115,7 +115,47 @@ fn network_field(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
     });
 }
 
-fn network_overview(ui: &mut egui::Ui, details: &smol_studio::network::Details) {
+pub(crate) fn network_members(
+    ui: &mut egui::Ui,
+    details: &smol_studio::network::Details,
+    enabled: bool,
+) -> Option<(String, String)> {
+    let mut open = None;
+    ui.label(design::heading("Connected containers", 15.0));
+    ui.add_space(6.0);
+    if details.endpoints.is_empty() {
+        DockerView::empty_connections(ui);
+    }
+    for endpoint in &details.endpoints {
+        ui.push_id(&endpoint.id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        enabled && smol_studio::docker::validate_container_id(&endpoint.id).is_ok(),
+                        egui::Link::new(&endpoint.name),
+                    )
+                    .clicked()
+                {
+                    open = Some((endpoint.id.clone(), endpoint.name.clone()));
+                }
+                for address in [&endpoint.ipv4, &endpoint.ipv6] {
+                    if !address.is_empty()
+                        && ui
+                            .add(egui::Button::new(RichText::new(address).monospace()).frame(false))
+                            .on_hover_text("Copy IP address")
+                            .clicked()
+                    {
+                        ui.ctx().copy_text(address.clone());
+                    }
+                }
+            });
+        });
+        ui.separator();
+    }
+    open
+}
+
+pub(crate) fn network_overview(ui: &mut egui::Ui, details: &smol_studio::network::Details) {
     ui.spacing_mut().item_spacing.y = 2.0;
     ui.spacing_mut().interact_size.y = 20.0;
     if details.subnets.is_empty() {
@@ -677,41 +717,8 @@ impl DockerView {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(12.0);
-                ui.label(design::heading("Connected containers", 15.0));
-                ui.add_space(6.0);
-                if details.endpoints.is_empty() {
-                    Self::empty_connections(ui);
-                }
-                for endpoint in &details.endpoints {
-                    ui.push_id(&endpoint.id, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .add_enabled(
-                                    enabled
-                                        && smol_studio::docker::validate_container_id(&endpoint.id)
-                                            .is_ok(),
-                                    egui::Link::new(&endpoint.name),
-                                )
-                                .clicked()
-                            {
-                                self.open_resource_container(runtime, &endpoint.id);
-                            }
-                            for address in [&endpoint.ipv4, &endpoint.ipv6] {
-                                if !address.is_empty()
-                                    && ui
-                                        .add(
-                                            egui::Button::new(RichText::new(address).monospace())
-                                                .frame(false),
-                                        )
-                                        .on_hover_text("Copy IP address")
-                                        .clicked()
-                                {
-                                    ui.ctx().copy_text(address.clone());
-                                }
-                            }
-                        });
-                    });
-                    ui.separator();
+                if let Some((id, _)) = network_members(ui, details, enabled) {
+                    self.open_resource_container(runtime, &id);
                 }
                 ui.add_space(8.0);
                 egui::CollapsingHeader::new("Network details")

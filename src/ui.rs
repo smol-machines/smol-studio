@@ -568,7 +568,9 @@ impl Studio {
         match destination {
             Destination::ActivityMonitor => self.workspace = Workspace::ActivityMonitor,
             Destination::Home => self.workspace = Workspace::Home,
-            Destination::Networking => self.workspace = Workspace::Networking,
+            Destination::Networking | Destination::Docker(smol_studio::docker::Kind::Networks) => {
+                self.workspace = Workspace::Networking
+            }
             Destination::Machines => self.workspace = Workspace::Machines,
             Destination::Account => {
                 self.open_settings();
@@ -654,9 +656,7 @@ impl Studio {
                         {
                             self.workspace = Workspace::ActivityMonitor;
                         }
-                        let networking = self.workspace == Workspace::Networking
-                            || (self.workspace == Workspace::Containers
-                                && self.docker.destination() == Kind::Networks);
+                        let networking = self.workspace == Workspace::Networking;
                         if design::nav(ui, networking, Icon::Network, "Networking").clicked() {
                             self.navigate(crate::navigation_ui::Destination::Networking);
                         }
@@ -1648,10 +1648,7 @@ impl eframe::App for Studio {
                 });
             });
         self.sidebar(ui);
-        if self.workspace == Workspace::Networking
-            || (self.workspace == Workspace::Containers
-                && self.docker.destination() == smol_studio::docker::Kind::Networks)
-        {
+        if self.workspace == Workspace::Networking {
             self.networking_header(ui);
         }
         match self.workspace {

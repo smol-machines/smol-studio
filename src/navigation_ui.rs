@@ -14,14 +14,13 @@ pub enum Destination {
 }
 
 impl Destination {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 9] = [
         Self::Home,
         Self::ActivityMonitor,
         Self::Machines,
         Self::Docker(Kind::Containers),
         Self::Docker(Kind::Images),
         Self::Networking,
-        Self::Docker(Kind::Networks),
         Self::Docker(Kind::Volumes),
         Self::Account,
         Self::Settings,
@@ -78,6 +77,10 @@ impl Switcher {
             } else {
                 self.open();
             }
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Num6)) {
+            self.open = false;
+            return Some(Destination::Networking);
         }
         for destination in Destination::ALL {
             if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, destination.details().2)) {
@@ -143,7 +146,13 @@ impl Switcher {
                     .filter(|d| {
                         d.details().0.to_lowercase().contains(&query)
                             || (*d == Destination::Networking
-                                && "published ports on this computer".contains(&query))
+                                && [
+                                    "published ports on this computer",
+                                    "container networks",
+                                    "host networks",
+                                ]
+                                .iter()
+                                .any(|term| term.contains(&query)))
                             || (*d == Destination::Docker(Kind::Volumes)
                                 && "storage".contains(&query))
                     })

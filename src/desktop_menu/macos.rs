@@ -287,7 +287,6 @@ impl DesktopMenu {
             ("Images", "4", Key::Num4),
             ("Volumes", "5", Key::Num5),
             ("Networking", "3", Key::Num3),
-            ("Container networking", "6", Key::Num6),
             ("Account", "7", Key::Num7),
         ] {
             if matches!(
