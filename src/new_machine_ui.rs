@@ -26,7 +26,6 @@ impl ContainerImage {
 #[derive(Default)]
 pub struct Editor {
     draft: NewMachine,
-    cpu_input: Option<String>,
     memory_input: Option<String>,
     image_choice: ContainerImage,
     custom_image: String,
@@ -37,12 +36,12 @@ pub struct Editor {
     picking_folder: Option<usize>,
 }
 
-fn resource_input<T: std::fmt::Display + std::str::FromStr + Default>(
+fn resource_input(
     ui: &mut egui::Ui,
     label: &str,
     hint: &str,
     input: &mut Option<String>,
-    value: &mut T,
+    value: &mut u32,
 ) {
     let label = ui.label(label);
     let text = input.get_or_insert_with(|| value.to_string());
@@ -183,7 +182,16 @@ impl Editor {
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.columns(2, |cols| {
-                                resource_input(&mut cols[0], "CPU cores", "1–64", &mut self.cpu_input, &mut self.draft.cpus);
+                                let label = cols[0].label("CPU cores");
+                                egui::ComboBox::from_id_salt("cpu-cores")
+                                    .width(cols[0].available_width())
+                                    .selected_text(self.draft.cpus.to_string())
+                                    .show_ui(&mut cols[0], |ui| {
+                                        for count in 1..=NewMachine::local_cpu_limit() {
+                                            ui.selectable_value(&mut self.draft.cpus, count, count.to_string());
+                                        }
+                                    })
+                                    .response.labelled_by(label.id);
                                 resource_input(&mut cols[1], "Memory limit (MiB)", "256–262144", &mut self.memory_input, &mut self.draft.memory_mib);
                             });
                         });
@@ -538,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn typed_resource_limits_validate_and_submit() {
+    fn cpu_choices_and_typed_memory_validate_and_submit() {
         let ctx = egui::Context::default();
         design::theme(&ctx);
         ctx.all_styles_mut(|s| s.animation_time = 0.0);
@@ -563,8 +571,20 @@ mod tests {
                 ],
             );
         }
-        replace(&ctx, &mut editor, "2", "6");
-        replace(&ctx, &mut editor, "2048", "invalid");
+        let limit = NewMachine::local_cpu_limit();
+        assert_eq!(
+            (editor.draft.cpus, editor.draft.memory_mib),
+            (limit.min(4), 8192)
+        );
+        let (output, _) = draw(&ctx, &mut editor, vec![]);
+        draw(
+            &ctx,
+            &mut editor,
+            click(label(&output, &limit.min(4).to_string()).center()),
+        );
+        let (output, _) = draw(&ctx, &mut editor, vec![]);
+        draw(&ctx, &mut editor, click(label(&output, "1").center()));
+        replace(&ctx, &mut editor, "8192", "invalid");
         let (output, _) = draw(&ctx, &mut editor, vec![]);
         let submit = label(&output, "Create machine");
         assert!(draw(&ctx, &mut editor, click(submit.center())).1.is_none());
@@ -577,7 +597,7 @@ mod tests {
         ) else {
             panic!("Valid CPU and memory limits should submit");
         };
-        assert_eq!((draft.cpus, draft.memory_mib), (6, 3072));
+        assert_eq!((draft.cpus, draft.memory_mib), (1, 3072));
     }
 
     #[test]

@@ -82,11 +82,12 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
         }
         "studio_create_local_machine" => {
             let c: Create = decode(arguments)?;
+            let defaults = NewMachine::default();
             let machine = NewMachine {
                 name: c.name,
                 image: c.image,
-                cpus: c.cpus.unwrap_or(2),
-                memory_mib: c.memory_mib.unwrap_or(2048),
+                cpus: c.cpus.unwrap_or(defaults.cpus),
+                memory_mib: c.memory_mib.unwrap_or(defaults.memory_mib),
                 network: c.network.unwrap_or(true),
                 ssh_agent: c.ssh_agent,
                 init_script: c.init_script,
@@ -271,7 +272,7 @@ pub(super) fn tools() -> Vec<Value> {
     [
         ("studio_local_machines", "List local machines", "List fresh local Linux machine state and published ports from Studio's selected runtime; excludes container, builder and Kubernetes infrastructure.", json!({}), json!([]), true),
         ("studio_local_machine", "Control local machine", "Inspect, start, stop, pause, resume, delete, read logs, execute a shell command or obtain a durable private app URL for an existing local machine by its exact inventory name. Delete requires a stopped machine. Exec output includes its exit status and is bounded to 75 seconds; stop and pause preserve storage. Mutations reuse Studio's app-route holds. app_url requires a published TCP guest port, needs no cloud sign-in, and returns an address available while Studio is open without changing the clipboard or browser.", json!({"name":string,"action":{"type":"string","enum":["inspect","start","stop","pause","resume","delete","logs","exec","app_url"]},"command":string,"port":{"type":"integer","minimum":1,"maximum":65535}}), json!(["name","action"]), false),
-        ("studio_create_local_machine", "Create local machine", "Create a local Linux machine through Studio; then start it with studio_local_machine. Defaults: 2 CPUs, 2048 MiB RAM, networking enabled, SSH agent disabled. Returns refreshed inventory after completion.", json!({"name":string,"image":string,"cpus":{"type":"integer","minimum":1,"maximum":64},"memory_mib":{"type":"integer","minimum":256,"maximum":262144},"network":{"type":"boolean"},"ssh_agent":{"type":"boolean"},"init_script":string,"folders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":string,"guest":string,"read_only":{"type":"boolean"}}}},"ports":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest","protocol"],"properties":{"host":{"type":"integer","minimum":1,"maximum":65535},"guest":{"type":"integer","minimum":1,"maximum":65535},"protocol":{"type":"string","enum":["tcp","udp"]}}}}}), json!(["name","image"]), false),
+        ("studio_create_local_machine", "Create local machine", "Create a local Linux machine through Studio; then start it with studio_local_machine. Defaults: up to 4 CPUs, 8192 MiB RAM, networking enabled, SSH agent disabled. Returns refreshed inventory after completion.", json!({"name":string,"image":string,"cpus":{"type":"integer","minimum":1,"maximum":NewMachine::local_cpu_limit()},"memory_mib":{"type":"integer","minimum":256,"maximum":262144},"network":{"type":"boolean"},"ssh_agent":{"type":"boolean"},"init_script":string,"folders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":string,"guest":string,"read_only":{"type":"boolean"}}}},"ports":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest","protocol"],"properties":{"host":{"type":"integer","minimum":1,"maximum":65535},"guest":{"type":"integer","minimum":1,"maximum":65535},"protocol":{"type":"string","enum":["tcp","udp"]}}}}}), json!(["name","image"]), false),
     ].into_iter().map(|(name,title,description,properties,required,read_only)| json!({
         "name":name,"title":title,"description":description,
         "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
@@ -304,6 +305,26 @@ mod tests {
             .is_err()
         );
         assert!(parse("studio_create_local_machine", json!({"name":"vm","image":"alpine","folders":[{"host":"relative","guest":"/shared"}]})).is_err());
+    }
+
+    #[test]
+    fn local_create_uses_host_limits_and_smolvm_defaults() {
+        let limit = NewMachine::local_cpu_limit();
+        let tool = "studio_create_local_machine";
+        let args = json!({"name":"vm","image":"alpine"});
+        let LocalMachine::Create(mut machine) = parse(tool, args.clone()).unwrap() else {
+            panic!("expected a local create request");
+        };
+        assert_eq!((machine.cpus, machine.memory_mib), (limit.min(4), 8192));
+        machine.cpus = limit;
+        assert!(machine.validate_local().is_ok());
+        machine.cpus = limit + 1;
+        assert!(machine.validate_local().is_err());
+        for cpus in [json!(1.5), json!(limit + 1)] {
+            let mut args = args.clone();
+            args["cpus"] = cpus;
+            assert!(parse(tool, args).is_err());
+        }
     }
 
     #[test]

@@ -160,8 +160,8 @@ impl Default for NewMachine {
         Self {
             name: String::new(),
             image: String::new(),
-            cpus: 2,
-            memory_mib: 2048,
+            cpus: Self::local_cpu_limit().min(4),
+            memory_mib: 8192,
             network: false,
             ssh_agent: false,
             init_script: String::new(),
@@ -172,8 +172,14 @@ impl Default for NewMachine {
 }
 
 impl NewMachine {
+    pub fn local_cpu_limit() -> u16 {
+        std::thread::available_parallelism()
+            .map(|count| count.get().min(64) as u16)
+            .unwrap_or(1)
+    }
+
     pub fn validate_local(&self) -> Result<(), String> {
-        self.validate()?;
+        self.validate_with_cpu_limit(Self::local_cpu_limit())?;
         if self.init_script.contains('\0') || self.init_script.len() > 16 * 1024 {
             return Err(
                 "The first-start script must be at most 16 KiB and contain no null characters."
@@ -184,6 +190,10 @@ impl NewMachine {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_with_cpu_limit(64)
+    }
+
+    fn validate_with_cpu_limit(&self, cpu_limit: u16) -> Result<(), String> {
         let name = self.name.as_bytes();
         if name.is_empty()
             || name.len() > 128
@@ -196,8 +206,11 @@ impl NewMachine {
         {
             return Err("Use 1–128 letters, numbers, underscores or single dashes; start with a letter or number and do not end with a dash.".into());
         }
-        if !(1..=64).contains(&self.cpus) || !(256..=262_144).contains(&self.memory_mib) {
-            return Err("Choose 1–64 CPUs and 256–262144 MiB of memory.".into());
+        if !(1..=cpu_limit).contains(&self.cpus) {
+            return Err(format!("Choose between 1 and {cpu_limit} CPU cores."));
+        }
+        if !(256..=262_144).contains(&self.memory_mib) {
+            return Err("Choose 256–262144 MiB of memory.".into());
         }
         if self.image.contains(['\n', '\r', '\0']) || self.image.trim() == "-" {
             return Err(

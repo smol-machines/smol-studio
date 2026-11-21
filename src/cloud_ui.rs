@@ -526,6 +526,8 @@ impl CloudView {
         if self.can_create() {
             self.create_error = None;
             self.create = Some(NewMachine {
+                cpus: 2,
+                memory_mib: 2048,
                 image: "alpine:latest".into(),
                 ..Default::default()
             });
