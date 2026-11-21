@@ -214,13 +214,14 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
             ));
         }
         Icon::Containers => {
-            for (x, y) in [(0.0, 0.0), (0.55, 0.0), (0.0, 0.55), (0.55, 0.55)] {
-                painter.rect_stroke(
-                    egui::Rect::from_min_max(point(x, y), point(x + 0.4, y + 0.4)),
-                    2,
-                    stroke,
-                    egui::StrokeKind::Inside,
-                );
+            painter.rect_stroke(
+                egui::Rect::from_min_max(point(0.0, 0.18), point(1.0, 0.82)),
+                1,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            for x in [0.25, 0.5, 0.75] {
+                painter.line_segment([point(x, 0.32), point(x, 0.68)], stroke);
             }
         }
         Icon::Settings => {
