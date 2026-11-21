@@ -70,6 +70,7 @@ pub struct ProcessTotals {
 #[derive(Clone, Debug)]
 pub struct Attribution {
     pub totals: Option<ProcessTotals>,
+    pub cpu_power_mw: Option<f64>,
     pub group: ProcessGroup,
     pub name: String,
     pub kind: String,
@@ -144,6 +145,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         };
         rows.push(Attribution {
             totals: None,
+            cpu_power_mw: None,
             group,
             name,
             kind: kind.into(),
@@ -157,6 +159,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
     }
     rows.push(Attribution {
         totals: None,
+        cpu_power_mw: None,
         group: ProcessGroup::Studio,
         name: "Smol Studio".into(),
         kind: "Desktop app".into(),
@@ -267,6 +270,11 @@ impl Collector {
                         .cpu
                         .checked_sub(old.cpu)
                         .map(|v| v as f64 / 1e9 / seconds * 100.0);
+                    row.cpu_power_mw = c
+                        .energy_nj
+                        .zip(old.energy_nj)
+                        .and_then(|(new, old)| new.checked_sub(old))
+                        .map(|nj| nj as f64 / seconds / 1_000_000.0);
                     row.network = c
                         .network
                         .zip(old.network)
