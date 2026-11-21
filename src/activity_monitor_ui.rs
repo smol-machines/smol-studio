@@ -213,6 +213,18 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
         .rect
 }
 
+fn table_label(ui: &mut egui::Ui, width: f32, text: RichText) {
+    let size = egui::vec2(width, 24.0);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_size(size);
+            ui.add(egui::Label::new(text).halign(egui::Align::Min).truncate());
+        },
+    );
+}
+
 impl View {
     fn process_list(&mut self, ui: &mut egui::Ui, processes: &[Attribution]) {
         ui.label(design::heading("Utilization", 16.0));
@@ -292,6 +304,7 @@ impl View {
             .id_salt("process-columns")
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().button_padding.x = 0.0;
                     for ((column, name), width) in
                         columns.iter().copied().zip(widths.iter().copied())
                     {
@@ -302,7 +315,10 @@ impl View {
                             name.to_owned()
                         };
                         if ui
-                            .add_sized([width, 24.0], egui::Button::selectable(selected, label))
+                            .add_sized(
+                                [width, 24.0],
+                                egui::Button::selectable(selected, (label, egui::Atom::grow())),
+                            )
                             .clicked()
                         {
                             self.ascending = if selected {
@@ -346,11 +362,7 @@ impl View {
                     for i in range {
                         let row = match entries[i] {
                             Entry::Heading(group) => {
-                                ui.add_sized(
-                                    [widths[0], 24.0],
-                                    egui::Label::new(RichText::new(group.label()).strong())
-                                        .halign(egui::Align::Min),
-                                );
+                                table_label(ui, widths[0], RichText::new(group.label()).strong());
                                 continue;
                             }
                             Entry::Process(row) => row,
@@ -385,20 +397,14 @@ impl View {
                             for ((column, _), width) in
                                 columns.iter().copied().zip(widths.iter().copied())
                             {
-                                let align = if matches!(column, Column::Process | Column::Type) {
-                                    egui::Align::Min
-                                } else {
-                                    egui::Align::Max
-                                };
-                                ui.add_sized(
-                                    [width, 24.0],
-                                    egui::Label::new(if align == egui::Align::Max {
-                                        RichText::new(column.value(row)).monospace()
-                                    } else {
-                                        RichText::new(column.value(row))
-                                    })
-                                    .halign(align)
-                                    .truncate(),
+                                let text = RichText::new(column.value(row));
+                                table_label(
+                                    ui,
+                                    width,
+                                    match column {
+                                        Column::Process | Column::Type => text,
+                                        _ => text.monospace(),
+                                    },
                                 );
                             }
                         });
@@ -543,6 +549,59 @@ mod tests {
         let visible = labels(&mut view);
         assert!(visible.iter().any(|s| s == "worker-2"));
         assert!(!visible.iter().any(|s| s == "worker-1"));
+    }
+
+    #[test]
+    fn utilization_headers_groups_and_values_share_the_left_edge() {
+        let ctx = egui::Context::default();
+        let mut view = View::default();
+        let row = Attribution {
+            group: ProcessGroup::Linux,
+            name: "left-edge-test".into(),
+            kind: "Machine".into(),
+            pid: 4321,
+            cpu: Some(22.5),
+            memory: Some(1024),
+            read: None,
+            write: None,
+            network: None,
+        };
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200., 600.),
+                )),
+                ..Default::default()
+            },
+            |ui| view.process_list(ui, std::slice::from_ref(&row)),
+        );
+        output.textures_delta.clear();
+        let left = |label: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == label => {
+                        Some(t.visual_bounding_rect().left())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {label}"))
+        };
+        for (header, value) in [
+            ("Process", "Linux"),
+            ("Process", "left-edge-test"),
+            ("PID", "4321"),
+            ("CPU ↓", "22.5%"),
+        ] {
+            assert!(
+                (left(header) - left(value)).abs() <= 2.0,
+                "{header} at {}, {value} at {}",
+                left(header),
+                left(value)
+            );
+        }
     }
 
     #[test]
