@@ -28,10 +28,10 @@ class CapabilitiesTests(unittest.TestCase):
                               ['machine', 'checkpoint-requirements', '--local', '--name',
                                'studio-capability-probe', '--help'],
                               ['machine', 'checkpoint-requirements', '--name',
-                               'studio-capability-probe', '--help']])
+                               'studio-capability-probe', '--help'], ['machine', 'power-off', '--help']])
 
     def test_missing_cli_or_engine_capability_rejects_the_bundle(self):
-        for codes in [[0] * index + [2] for index in range(7)]:
+        for codes in [[0] * index + [2] for index in range(8)]:
             results = [subprocess.CompletedProcess([], code) for code in codes]
             with patch('runtime_bundle.subprocess.run', side_effect=results):
                 with self.assertRaisesRegex(ValueError, 'bundled runtime lacks'):

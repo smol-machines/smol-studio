@@ -38,14 +38,25 @@ fn menu_actions_use_the_worker_and_reject_busy_modal_and_replaced_targets() {
     fs::write(&cli, r#"#!/bin/sh
 set -eu
 case "$*" in
-'machine ls --local --json') printf '[{"name":"menu-a","state":"%s","cpus":1,"memory_mib":512},{"name":"menu-b","state":"stopped","cpus":1,"memory_mib":512}]\n' "$(cat "$SMOLVM_DATA_DIR/state")" ;;
+'machine ls --local --json') state=$(cat "$SMOLVM_DATA_DIR/state"); pid=null; if test "$state" = running; then pid=456; fi; printf '[{"name":"menu-a","state":"%s","pid":%s,"cpus":1,"memory_mib":512},{"name":"menu-b","state":"stopped","cpus":1,"memory_mib":512} ]\n' "$state" "$pid" ;;
 'machine start --local --name menu-a') echo running > "$SMOLVM_DATA_DIR/state"; echo start >> "$SMOLVM_DATA_DIR/actions" ;;
 'machine stop --local --name menu-a') if test -f "$SMOLVM_DATA_DIR/block-stop"; then touch "$SMOLVM_DATA_DIR/stopping"; exec sleep 60; fi; echo stopped > "$SMOLVM_DATA_DIR/state"; echo stop >> "$SMOLVM_DATA_DIR/actions" ;;
- '_engine machine stop --name menu-a --timeout 0') echo stopped > "$SMOLVM_DATA_DIR/state"; echo kill >> "$SMOLVM_DATA_DIR/actions" ;;
 *) echo 'unexpected operation'  >&2; exit 3 ;;
 esac
 "#).unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    let engine = root.join("smolvm");
+    fs::write(
+        &engine,
+        r#"#!/bin/sh
+set -eu
+test "$*" = "machine power-off --name menu-a --expected-pid 456"
+echo stopped > "$SMOLVM_DATA_DIR/state"
+echo kill >> "$SMOLVM_DATA_DIR/actions"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(engine, fs::Permissions::from_mode(0o700)).unwrap();
     let runtime = Runtime {
         executable: cli,
         state_dir: Some(root.clone()),

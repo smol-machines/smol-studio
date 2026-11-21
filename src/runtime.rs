@@ -55,6 +55,11 @@ impl Runtime {
     /// Container activation belongs to the native engine; the SDK's internal
     /// machine commands intentionally expose only part of the engine CLI.
     pub(crate) fn engine_command(&self, args: &[&str]) -> Result<Command, String> {
+        self.engine()
+            .command_args(args.iter().map(Into::into).collect())
+    }
+
+    fn engine(&self) -> Self {
         let name = if cfg!(windows) {
             "smolvm.exe"
         } else {
@@ -69,11 +74,10 @@ impl Runtime {
             .into_iter()
             .flat_map(|parent| [parent.join(name), parent.join("../engine").join(name)])
             .find(|path| path.is_file());
-        let engine = Self {
+        Self {
             executable: paired.unwrap_or_else(|| find_tool(name)),
             state_dir: self.state_dir.clone(),
-        };
-        engine.command_args(args.iter().map(Into::into).collect())
+        }
     }
 
     pub fn discover() -> Self {
@@ -95,7 +99,6 @@ impl Runtime {
         if matches!(
             op,
             Operation::Logs(_)
-                | Operation::ForceStop { .. }
                 | Operation::Stats(_)
                 | Operation::ListFiles { .. }
                 | Operation::TransferFile { .. }
@@ -298,12 +301,15 @@ impl Runtime {
                 "--name".into(),
                 name.into(),
             ]),
-            Operation::ForceStop { name, .. } => args.extend([
-                "stop".into(),
+            Operation::ForceStop { name, pid } => args.extend([
+                "power-off".into(),
                 "--name".into(),
                 name.into(),
-                "--timeout".into(),
-                "0".into(),
+                "--expected-pid".into(),
+                pid.filter(|pid| *pid > 1)
+                    .ok_or("Refresh the machine to verify its process before powering off.")?
+                    .to_string()
+                    .into(),
             ]),
             Operation::Stop(name) => args.extend([
                 "stop".into(),
@@ -421,7 +427,12 @@ impl Runtime {
     }
 
     pub(crate) fn command(&self, op: &Operation) -> Result<Command, String> {
-        self.command_args(self.args(op)?)
+        let args = self.args(op)?;
+        if matches!(op, Operation::ForceStop { .. }) {
+            self.engine().command_args(args)
+        } else {
+            self.command_args(args)
+        }
     }
 
     pub(crate) fn command_args(&self, args: Vec<OsString>) -> Result<Command, String> {
@@ -477,7 +488,11 @@ impl Runtime {
                 .find(|m| &m.name == name)
                 .ok_or("This machine is no longer available.")?;
             if machine.state == "stopped" {
-                return Ok(Payload::Completed);
+                return if machine.pid.is_none() {
+                    Ok(Payload::Completed)
+                } else {
+                    Err("The runtime reports stopped but still lists a process. Power-off could not be verified.".into())
+                };
             }
             if machine.pid != *pid || !machine.can_stop() {
                 return Err("The machine changed. Select it again before force stopping.".into());
@@ -572,6 +587,21 @@ impl Runtime {
         let mut command = self.command(op)?;
         let output = capture(&mut command, timeout, limit, shutdown)?;
         match op {
+            Operation::ForceStop { name, .. } => {
+                let Payload::Machines(rows) = self.execute(&Operation::Refresh, shutdown)? else {
+                    return Err("Could not verify the machine after power-off.".into());
+                };
+                match rows.iter().find(|m| &m.name == name) {
+                    Some(m) if m.state == "stopped" && m.pid.is_none() => Ok(Payload::Completed),
+                    Some(m) => Err(format!(
+                        "After power-off, the runtime reports {name} as {} (PID {:?}). Refresh to review its current execution.",
+                        m.state, m.pid
+                    )),
+                    None => Err(format!(
+                        "{name} disappeared from the inventory during power-off."
+                    )),
+                }
+            }
             Operation::Access {
                 name,
                 action: crate::machine_access::Access::Folders,

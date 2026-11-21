@@ -338,9 +338,7 @@ impl Studio {
         while let Ok(done) = self.worker.responses.try_recv() {
             self.pending = None;
             self.finish_machine_agent(&done.result);
-            if let Some(force) = self.queued_force_stop.take()
-                && done.result.is_err()
-            {
+            if let Some(force) = self.queued_force_stop.take() {
                 self.submit(force);
                 continue;
             }
@@ -753,6 +751,7 @@ impl Studio {
                 self.submit(Operation::Stop(m.name.clone()));
             }
             if m.can_stop()
+                && m.pid.is_some_and(|p| p > 1)
                 && ui
                     .add_enabled(
                         enabled || self.stopping(&m.name),
@@ -1257,7 +1256,7 @@ impl Studio {
                 .open(&mut open)
                 .show(ctx, |ui| {
                     ui.label(format!(
-                        "Stop {name} immediately? Unsaved work may be lost."
+                        "Power off {name} without syncing its filesystems? Pending writes and unsynced folder changes may be lost."
                     ));
                     let stopping = self.stopping(&name);
                     let allowed = stopping

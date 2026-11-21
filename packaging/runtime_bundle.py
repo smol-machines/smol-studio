@@ -29,7 +29,9 @@ def validate_studio_capabilities(cli: Path, engine: Path):
                 'studio-capability-probe', '--help'], 'cloud move compatibility checks'),
               (engine / ('smolvm' + suffix),
                ['machine', 'checkpoint-requirements', '--name',
-                'studio-capability-probe', '--help'], 'checkpoint reader requirements')]
+                'studio-capability-probe', '--help'], 'checkpoint reader requirements'),
+              (engine / ('smolvm' + suffix), ['machine', 'power-off', '--help'],
+               'verified machine power-off')]
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith(('SMOL', 'DOCKER_', 'BUILDX_', 'DYLD_'))}
     # --help checks command availability without reading accounts or booting VMs.

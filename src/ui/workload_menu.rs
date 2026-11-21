@@ -40,12 +40,14 @@ impl Studio {
                 }
                 if machine.can_stop() {
                     entry.add("Stop", &target, Verb::Stop, ready);
-                    entry.add(
-                        "Force stop…",
-                        &target,
-                        Verb::ForceStop,
-                        ready || (enabled && self.stopping(&machine.name)),
-                    );
+                    if machine.pid.is_some_and(|pid| pid > 1) {
+                        entry.add(
+                            "Force stop…",
+                            &target,
+                            Verb::ForceStop,
+                            ready || (enabled && self.stopping(&machine.name)),
+                        );
+                    }
                 }
                 if machine.state == "paused" {
                     entry.add("Resume", &target, Verb::Resume, ready);
