@@ -9,6 +9,7 @@ pub struct View {
     ascending: bool,
     query: String,
     selected: Option<(u32, u64)>,
+    refresh_error: Option<String>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +31,7 @@ const COLUMNS: &[(Column, &str, f32)] = &[
     (Column::Group, "Group", 110.0),
     (Column::Pid, "PID", 60.0),
     (Column::Cpu, "CPU", 76.0),
-    (Column::Battery, "Est. battery", 100.0),
+    (Column::Battery, "Battery equiv.", 112.0),
     (Column::Memory, "Memory", 88.0),
     (Column::Read, "Read/s", 84.0),
     (Column::Write, "Write/s", 84.0),
@@ -336,7 +337,7 @@ impl View {
                                     .frame(false),
                                 );
                             if column == Column::Battery {
-                                header.clone().on_hover_text("Estimated percentage of a full battery used by this process’s CPU while Activity Monitor is focused and the Mac is unplugged. Resets when monitoring resumes.");
+                                header.clone().on_hover_text("CPU energy since monitoring resumed, as a percentage of a full battery. Includes time on AC power.");
                             }
                             if header.clicked() {
                                 self.ascending = if selected {
@@ -447,7 +448,7 @@ impl View {
         });
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, monitor: &Monitor) {
+    pub fn show(&mut self, ui: &mut egui::Ui, monitor: &mut Monitor) {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -460,16 +461,45 @@ impl View {
                     24.0,
                 ));
                 ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let status = if !monitor.active {
+                        "Paused"
+                    } else if monitor.history.is_empty() {
+                        "Measuring…"
+                    } else {
+                        "Last 5 min"
+                    };
+                    ui.label(RichText::new(status).color(design::palette(ui).muted));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let mut seconds = monitor.refresh_seconds();
+                        egui::ComboBox::from_id_salt("activity-refresh")
+                            .selected_text(format!("{seconds} s"))
+                            .show_ui(ui, |ui| {
+                                for choice in smol_studio::resource_monitor::REFRESH_SECONDS {
+                                    ui.selectable_value(
+                                        &mut seconds,
+                                        choice,
+                                        format!("{choice} s"),
+                                    );
+                                }
+                            });
+                        ui.label("Refresh");
+                        if seconds != monitor.refresh_seconds() {
+                            monitor.set_refresh_seconds(seconds);
+                            self.refresh_error = smol_studio::preferences::Preferences::load()
+                                .and_then(|mut preferences| {
+                                    preferences.activity_refresh_seconds = Some(seconds);
+                                    preferences.save()
+                                })
+                                .err();
+                            ui.ctx().request_repaint();
+                        }
+                    });
+                });
+                if let Some(error) = &self.refresh_error {
+                    design::error_notice(ui, "Couldn’t save refresh interval", error);
+                }
                 let last = monitor.history.back();
-                let status = if !monitor.active {
-                    "Paused"
-                } else if last.is_some() {
-                    "Last 5 min"
-                } else {
-                    "Measuring…"
-                };
-                ui.label(RichText::new(status).color(design::palette(ui).muted));
-                ui.add_space(8.0);
                 ui.add_space(12.0);
                 egui::ScrollArea::vertical()
                     .id_salt("resources-page")
@@ -620,7 +650,7 @@ mod tests {
             ("PID", "4321"),
             ("CPU ↓", "22.5%"),
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-            ("Est. battery", "5.120%"),
+            ("Battery equiv.", "5.120%"),
         ] {
             assert!(
                 (left(header) - left(value)).abs() <= 2.0,

@@ -133,9 +133,8 @@ impl Studio {
     pub fn new(cc: &eframe::CreationContext<'_>, runtime: Runtime) -> Self {
         let ctx = cc.egui_ctx.clone();
         theme(&ctx);
-        if let Ok(preferences) = smol_studio::preferences::Preferences::load()
-            && let Some(dark) = preferences.dark_mode
-        {
+        let preferences = smol_studio::preferences::Preferences::load().unwrap_or_default();
+        if let Some(dark) = preferences.dark_mode {
             ctx.set_theme(if dark {
                 egui::ThemePreference::Dark
             } else {
@@ -148,8 +147,11 @@ impl Studio {
         let ctx = cc.egui_ctx.clone();
         let usage = smol_studio::usage::Usage::new(move || ctx.request_repaint());
         let ctx = cc.egui_ctx.clone();
-        let activity_monitor =
+        let mut activity_monitor =
             smol_studio::resource_monitor::Monitor::new(move || ctx.request_repaint());
+        if let Some(seconds) = preferences.activity_refresh_seconds {
+            activity_monitor.set_refresh_seconds(seconds);
+        }
         let runtime_path = runtime.executable.to_string_lossy().into_owned();
         let cloud = crate::cloud_ui::CloudView::new(&cc.egui_ctx, runtime.clone());
         let docker =
@@ -1652,9 +1654,9 @@ impl eframe::App for Studio {
             self.networking_header(ui);
         }
         match self.workspace {
-            Workspace::ActivityMonitor => {
-                self.activity_monitor_view.show(ui, &self.activity_monitor)
-            }
+            Workspace::ActivityMonitor => self
+                .activity_monitor_view
+                .show(ui, &mut self.activity_monitor),
             Workspace::Networking => {
                 egui::CentralPanel::default()
                     .frame(

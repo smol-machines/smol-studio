@@ -16,6 +16,7 @@ use std::{
 };
 
 pub const INTERVAL: Duration = Duration::from_secs(5);
+pub const REFRESH_SECONDS: [u64; 4] = [1, 2, 5, 10];
 pub const WINDOW: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -173,14 +174,14 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
     rows
 }
 
-fn discharging_capacity_wh() -> Option<f64> {
+fn battery_capacity_wh() -> Option<f64> {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         unsafe extern "C" {
-            fn studio_discharging_capacity_wh() -> f64;
+            fn studio_battery_capacity_wh() -> f64;
         }
         // Reads battery properties without transferring pointers across the FFI.
-        let wh = unsafe { studio_discharging_capacity_wh() };
+        let wh = unsafe { studio_battery_capacity_wh() };
         (wh.is_finite() && wh > 0.0).then_some(wh)
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
@@ -279,7 +280,7 @@ impl Collector {
         #[cfg(target_os = "macos")]
         let current = processes::with_network(current, cancel);
         let at = Instant::now();
-        let capacity_wh = discharging_capacity_wh();
+        let capacity_wh = battery_capacity_wh();
         self.battery_used
             .retain(|(pid, start), _| current.get(pid).is_some_and(|c| c.identity == *start));
         let elapsed = self.last.map(|last| at.duration_since(last).as_secs_f64());
@@ -303,14 +304,12 @@ impl Collector {
                         .checked_sub(old.cpu)
                         .map(|v| v as f64 / 1e9 / seconds * 100.0);
                     let key = (row.pid, c.identity);
-                    if seconds <= (INTERVAL * 3).as_secs_f64()
-                        && let Some(percent) = battery_percent_used(
-                            old.energy_nj,
-                            c.energy_nj,
-                            self.previous_capacity_wh,
-                            capacity_wh,
-                        )
-                    {
+                    if let Some(percent) = battery_percent_used(
+                        old.energy_nj,
+                        c.energy_nj,
+                        self.previous_capacity_wh,
+                        capacity_wh,
+                    ) {
                         *self.battery_used.entry(key).or_default() += percent;
                     }
                     row.battery_percent = self.battery_used.get(&key).copied();
@@ -392,6 +391,7 @@ impl Drop for Worker {
 }
 
 pub struct Monitor {
+    interval: Duration,
     wake: Arc<dyn Fn() + Send + Sync>,
     worker: Option<Worker>,
     runtime: Option<Runtime>,
@@ -404,6 +404,7 @@ pub struct Monitor {
 impl Monitor {
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self {
+            interval: INTERVAL,
             wake: Arc::new(wake),
             worker: None,
             runtime: None,
@@ -412,6 +413,16 @@ impl Monitor {
             active: false,
             history: VecDeque::new(),
             error: None,
+        }
+    }
+    pub fn refresh_seconds(&self) -> u64 {
+        self.interval.as_secs()
+    }
+    pub fn set_refresh_seconds(&mut self, seconds: u64) {
+        if REFRESH_SECONDS.contains(&seconds) {
+            let interval = Duration::from_secs(seconds);
+            self.next = self.next.map(|next| next - self.interval + interval);
+            self.interval = interval;
         }
     }
     pub fn update(&mut self, runtime: &Runtime, active: bool, now: Instant) {
@@ -442,7 +453,7 @@ impl Monitor {
                 Ok(worker) => self.worker = Some(worker),
                 Err(error) => {
                     self.error = Some(error);
-                    self.next = Some(now + INTERVAL);
+                    self.next = Some(now + self.interval);
                     return;
                 }
             }
@@ -454,9 +465,13 @@ impl Monitor {
             Ok(sample) => {
                 self.error = None;
                 self.pending = false;
-                self.next = Some(now + INTERVAL);
+                self.next = Some(now + self.interval);
+                // Only the latest sample needs a process table. Chart history uses totals.
+                if let Some(previous) = self.history.back_mut() {
+                    previous.rows = Vec::new();
+                }
                 self.history.push_back(sample);
-                while self.history.len() > 60 {
+                while self.history.len() > WINDOW.as_secs() as usize + 1 {
                     self.history.pop_front();
                 }
             }
@@ -464,7 +479,7 @@ impl Monitor {
                 self.error = Some("Resource collection stopped; retrying.".into());
                 self.worker = None;
                 self.pending = false;
-                self.next = Some(now + INTERVAL);
+                self.next = Some(now + self.interval);
                 return;
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -479,7 +494,7 @@ impl Monitor {
             {
                 self.pending = true;
             } else {
-                self.next = Some(now + INTERVAL);
+                self.next = Some(now + self.interval);
             }
         }
     }
@@ -554,7 +569,7 @@ cat "$SMOLVM_DATA_DIR/machines"
         );
     }
     #[test]
-    fn battery_estimate_uses_full_charge_capacity_and_only_unplugged_intervals() {
+    fn battery_equivalent_uses_full_charge_capacity_and_skips_missing_counters() {
         let estimate =
             |old, new, before, after| battery_percent_used(Some(old), Some(new), before, after);
         assert_eq!(
@@ -611,6 +626,21 @@ cat "$SMOLVM_DATA_DIR/machines"
         assert!(Usage::total(&rows, true).network.is_none());
         rows[0].cpu = None;
         assert!(Usage::total(&rows, true).cpu.is_none());
+    }
+    #[test]
+    fn changing_refresh_reschedules_the_pending_deadline_without_waking_a_paused_monitor() {
+        let mut monitor = Monitor::new(|| {});
+        let now = Instant::now();
+        assert_eq!(monitor.refresh_seconds(), 5);
+        monitor.set_refresh_seconds(1);
+        assert!(monitor.repaint_after(now).is_none());
+        monitor.active = true;
+        monitor.next = Some(now + Duration::from_secs(1));
+        monitor.set_refresh_seconds(10);
+        assert_eq!(monitor.repaint_after(now), Some(Duration::from_secs(10)));
+        monitor.set_refresh_seconds(2);
+        monitor.set_refresh_seconds(0);
+        assert_eq!(monitor.repaint_after(now), Some(Duration::from_secs(2)));
     }
     #[test]
     fn hiding_cancels_reader_and_stops_scheduling_without_touching_workloads() {

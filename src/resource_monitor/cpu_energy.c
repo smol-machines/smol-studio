@@ -27,18 +27,12 @@ static int64_t battery_number(io_service_t battery, CFStringRef key) {
 }
 
 // Approximate full-charge energy from the pack's learned capacity (mAh) and voltage (mV).
-// A nonpositive return excludes AC power, missing batteries and unsupported gauges.
-double studio_discharging_capacity_wh(void) {
+// Capacity is available on either power source. Zero indicates a missing or unsupported gauge.
+double studio_battery_capacity_wh(void) {
     io_service_t battery = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("AppleSmartBattery"));
     if (!battery) return 0;
-    CFTypeRef external = IORegistryEntryCreateCFProperty(battery, CFSTR("ExternalConnected"), kCFAllocatorDefault, 0);
-    double wh = 0;
-    if (external && CFEqual(external, kCFBooleanFalse)) {
-        int64_t mah = battery_number(battery, CFSTR("AppleRawMaxCapacity"));
-        int64_t mv = battery_number(battery, CFSTR("Voltage"));
-        if (mah > 0 && mv > 0) wh = (double)mah * mv / 1e6;
-    }
-    if (external) CFRelease(external);
+    int64_t mah = battery_number(battery, CFSTR("AppleRawMaxCapacity"));
+    int64_t mv = battery_number(battery, CFSTR("Voltage"));
     IOObjectRelease(battery);
-    return wh;
+    return mah > 0 && mv > 0 ? (double)mah * mv / 1e6 : 0;
 }
