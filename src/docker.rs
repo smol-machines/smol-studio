@@ -46,6 +46,7 @@ pub enum Action {
     InstallTerminalTools,
     RemoveTerminalTools,
     RunImages,
+    RunVolumes,
     RunContainer(crate::container_run::Draft),
     List(Kind),
     Start(String),
@@ -141,6 +142,7 @@ impl Action {
             Self::Status
                 | Self::ScanDesktop
                 | Self::ReviewRegistrySignins
+                | Self::RunVolumes
                 | Self::RunImages
                 | Self::List(_)
                 | Self::Logs(_)
@@ -174,6 +176,7 @@ pub enum Output {
         upload: bool,
     },
     Connection(crate::docker_connection::Connection),
+    RunVolumes(Vec<String>),
     RunImages(Vec<crate::container_run::Image>),
     ContainerCreated(crate::container_run::Created),
     Rows(Kind, Vec<Value>),
@@ -290,6 +293,7 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
             ]
             .map(str::to_owned),
         ),
+        Action::RunVolumes => args.extend(["volume", "ls", "--quiet"].map(str::to_owned)),
         Action::List(kind) => {
             let prefix = match kind {
                 Kind::Containers => vec!["container", "ls", "--all", "--no-trunc"],
@@ -614,6 +618,12 @@ fn execute_with_progress(
                 Err(error) => Some(error),
             };
             Ok(Output::Projects(projects, warning))
+        }
+        Action::RunVolumes => {
+            let list = std::str::from_utf8(&bytes).map_err(|_| "Invalid volume list.")?;
+            let mut names = list.lines().map(str::to_owned).collect::<Vec<_>>();
+            names.sort();
+            Ok(Output::RunVolumes(names))
         }
         Action::List(kind) => {
             let rows = bytes

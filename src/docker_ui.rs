@@ -544,6 +544,23 @@ impl DockerView {
                     }
                     .into();
                 }
+                Ok(Output::RunVolumes(names)) => {
+                    if let Some(form) = &mut self.run_container {
+                        form.volume_names = names;
+                        form.error = None;
+                        if let Some(name) = form.volume_names.first() {
+                            form.draft
+                                .volumes
+                                .push(smol_studio::container_run::VolumeMount {
+                                    name: name.clone(),
+                                    container: "/data".into(),
+                                    ..Default::default()
+                                });
+                        } else {
+                            form.error = Some("No volumes yet. Create one in Storage.".into());
+                        }
+                    }
+                }
                 Ok(Output::RunImages(images)) => {
                     if let Some(form) = &mut self.run_container {
                         if !images.iter().any(|i| i.id == form.draft.image) {
@@ -816,6 +833,13 @@ impl DockerView {
                         self.new_resource = None;
                         self.resource_error = None;
                     }
+                    if matches!(done.action, Action::PullImage { .. })
+                        && self.run_container.is_some()
+                    {
+                        self.activity = "Image pulled.".into();
+                        self.submit(runtime, Action::RunImages);
+                        continue;
+                    }
                     if let Action::CreateVolume(name) = &done.action {
                         self.storage_selected = Some(name.clone());
                         self.query.clear();
@@ -904,7 +928,10 @@ impl DockerView {
                         self.refresh(runtime);
                         continue;
                     }
-                    if matches!(done.action, Action::RunImages | Action::RunContainer(_)) {
+                    if matches!(
+                        done.action,
+                        Action::RunImages | Action::RunVolumes | Action::RunContainer(_)
+                    ) {
                         if let Some(form) = &mut self.run_container {
                             form.reveal_error = true;
                             form.error = Some(e);

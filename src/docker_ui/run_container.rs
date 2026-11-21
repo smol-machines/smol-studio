@@ -32,6 +32,7 @@ pub(super) fn platform_picker(
 pub(super) struct Form {
     pub draft: Draft,
     pub images: Vec<Image>,
+    pub volume_names: Vec<String>,
     pub error: Option<String>,
     pub loaded: bool,
     pub reveal_error: bool,
@@ -45,6 +46,7 @@ impl Form {
         Self {
             draft: Draft::default(),
             images: Vec::new(),
+            volume_names: Vec::new(),
             error: None,
             loaded: false,
             reveal_error: false,
@@ -75,6 +77,9 @@ impl DockerView {
         runtime: &Runtime,
         frame: &eframe::Frame,
     ) {
+        if self.new_resource.is_some() {
+            return;
+        }
         let Some(mut form) = self.run_container.take() else {
             return;
         };
@@ -96,6 +101,7 @@ impl DockerView {
         let mut run = false;
         let mut reload = false;
         let mut browse_images = false;
+        let mut add_volume = false;
         let mut window = egui::Window::new("Run container")
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(530.0)
@@ -168,6 +174,31 @@ impl DockerView {
                         if ui.button("Add port").clicked() { form.draft.ports.push(Port {host:8080,container:80,udp:false}); }
                     });
                     ui.add_space(8.0);
+                    egui::CollapsingHeader::new("Volumes").id_salt(("container-volumes", form.draft.volumes.first().is_some_and(|v| v.created.is_some()))).default_open(!form.draft.volumes.is_empty()).show(ui, |ui| {
+                        let mut remove = None;
+                        for (index, volume) in form.draft.volumes.iter_mut().enumerate() {
+                            ui.push_id(("volume", index), |ui| {
+                                if volume.created.is_some() {
+                                    ui.label(&volume.name);
+                                } else {
+                                    egui::ComboBox::from_id_salt("volume-name").selected_text(&volume.name).show_ui(ui, |ui| {
+                                        for name in &form.volume_names {
+                                            ui.selectable_value(&mut volume.name, name.clone(), name);
+                                        }
+                                    });
+                                }
+                                ui.label("Container path");
+                                ui.text_edit_singleline(&mut volume.container);
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut volume.read_only, "Read only");
+                                    if ui.small_button("Remove volume").clicked() { remove = Some(index); }
+                                });
+                            });
+                        }
+                        if let Some(index) = remove { form.draft.volumes.remove(index); }
+                        add_volume = ui.button("Add volume").clicked();
+                    });
+                    ui.add_space(8.0);
                     ui.collapsing("Shared folders", |ui| {
                         let mut remove=None;
                         for (index,mount) in form.draft.mounts.iter_mut().enumerate() {
@@ -220,23 +251,18 @@ impl DockerView {
             });
         });
         if browse_images {
-            self.kind = Kind::Images;
-            self.compose = false;
-            self.rows.clear();
-            self.list_entries.invalidate();
-            self.valid = false;
-            self.query.clear();
-            self.storage = None;
-            self.storage_selected = None;
             self.resource_input.clear();
             self.resource_platform = form.draft.platform;
             self.resource_error = None;
             self.new_resource = Some(Kind::Images);
-            self.refresh(runtime);
+            self.run_container = Some(form);
             return;
         }
         if (!open || cancel || ctx.input(|i| i.key_pressed(egui::Key::Escape))) && !busy {
             return;
+        }
+        if add_volume {
+            self.submit(runtime, Action::RunVolumes);
         }
         if reload {
             self.submit(runtime, Action::RunImages);

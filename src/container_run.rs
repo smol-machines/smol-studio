@@ -20,6 +20,13 @@ pub struct Mount {
     pub read_only: bool,
 }
 #[derive(Clone, Debug, Default)]
+pub struct VolumeMount {
+    pub name: String,
+    pub created: Option<String>,
+    pub container: String,
+    pub read_only: bool,
+}
+#[derive(Clone, Debug, Default)]
 pub struct Draft {
     pub platform: crate::storage::ImagePlatform,
     pub image: String,
@@ -28,6 +35,7 @@ pub struct Draft {
     pub environment: Vec<(String, String)>,
     pub ports: Vec<Port>,
     pub mounts: Vec<Mount>,
+    pub volumes: Vec<VolumeMount>,
 }
 #[derive(Debug)]
 pub struct Created {
@@ -78,19 +86,31 @@ impl Draft {
             {
                 return Err("Choose an existing host folder using its absolute path.".into());
             }
+        }
+        for volume in &self.volumes {
+            crate::storage::validate_volume(&volume.name)?;
+        }
+        for path in self
+            .mounts
+            .iter()
+            .map(|m| &m.container)
+            .chain(self.volumes.iter().map(|v| &v.container))
+        {
             // Container paths are Linux paths even when Studio is compiled on Windows.
-            let parts: Vec<_> = mount
-                .container
+            let parts: Vec<_> = path
                 .split('/')
                 .filter(|part| !part.is_empty() && *part != ".")
                 .collect();
-            if !mount.container.starts_with('/')
+            if !path.starts_with('/')
                 || parts.is_empty()
-                || mount.container.contains(['\0', '\n', '\r'])
+                || path.contains(['\0', '\n', '\r'])
                 || parts.contains(&"..")
                 || !targets.insert(parts.join("/"))
             {
-                return Err("Shared folders need distinct absolute container paths other than /, without .. components.".into());
+                return Err(
+                    "Mounts need distinct absolute container paths below /, without .. components."
+                        .into(),
+                );
             }
         }
         Ok(())
@@ -131,6 +151,17 @@ impl Draft {
                     csv(&format!("source={}", mount.host)),
                     csv(&format!("target={}", mount.container)),
                     if mount.read_only { ",readonly" } else { "" }
+                ),
+            ]);
+        }
+        for volume in &self.volumes {
+            args.extend([
+                "--mount".into(),
+                format!(
+                    "type=volume,source={},{}{}",
+                    volume.name,
+                    csv(&format!("target={}", volume.container)),
+                    if volume.read_only { ",readonly" } else { "" }
                 ),
             ]);
         }
@@ -195,6 +226,32 @@ fn run_with(
     docker: impl Fn() -> std::process::Command,
 ) -> Result<Created, String> {
     draft.validate()?;
+    for volume in &draft.volumes {
+        let bytes = capture(
+            docker().args([
+                "--context",
+                "smol",
+                "volume",
+                "inspect",
+                "--format",
+                "{{json .}}",
+                &volume.name,
+            ]),
+            Duration::from_secs(20),
+            128 * 1024,
+            shutdown,
+        )
+        .map_err(|e| format!("Could not open volume {}. {e}", volume.name))?;
+        let details =
+            crate::storage::Details::parse(crate::docker::Kind::Volumes, &volume.name, &bytes)?;
+        if volume
+            .created
+            .as_ref()
+            .is_some_and(|created| *created != details.created)
+        {
+            return Err("This volume has changed. Select it again.".into());
+        }
+    }
     // Values stay out of the process argument list and disappear after create.
     let mut env = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
     for (key, value) in &draft.environment {
@@ -296,6 +353,29 @@ mod tests {
             args.iter()
                 .any(|a| a.contains("\"target=/with,comma\",readonly"))
         );
+    }
+    #[test]
+    fn named_volume_uses_engine_mount_and_shares_target_validation_with_folders() {
+        let mut draft = draft();
+        draft.volumes.push(VolumeMount {
+            name: "project-data".into(),
+            container: "/data,files".into(),
+            read_only: true,
+            created: None,
+        });
+        draft.validate().unwrap();
+        assert!(draft.args(Path::new("env")).windows(2).any(|a| a
+            == [
+                "--mount",
+                r#"type=volume,source=project-data,"target=/data,files",readonly"#
+            ]));
+        let host = tempfile::tempdir().unwrap();
+        draft.mounts.push(Mount {
+            host: host.path().display().to_string(),
+            container: "/./data,files/".into(),
+            read_only: false,
+        });
+        assert!(draft.validate().is_err());
     }
     #[test]
     fn rejects_ambiguous_inputs_before_creation() {
@@ -415,7 +495,7 @@ else exit 12; fi
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
-        let d=Draft {platform:Default::default(),image:image.clone(),name:name.clone(),command:vec!["sh".into(),"-c".into(),"test \"$STUDIO_VALUE\" = 'a=b with spaces' || exit 71; if touch /input/should-not-exist 2>/dev/null; then exit 72; fi; exec httpd -f -p 8080 -h /input".into()], environment:vec![("STUDIO_VALUE".into(),"a=b with spaces".into())],ports:vec![Port {host:port,container:8080,udp:false}],mounts:vec![Mount {host:mount.to_str().unwrap().into(),container:"/input".into(),read_only:true}]};
+        let d=Draft {volumes:Vec::new(),platform:Default::default(),image:image.clone(),name:name.clone(),command:vec!["sh".into(),"-c".into(),"test \"$STUDIO_VALUE\" = 'a=b with spaces' || exit 71; if touch /input/should-not-exist 2>/dev/null; then exit 72; fi; exec httpd -f -p 8080 -h /input".into()], environment:vec![("STUDIO_VALUE".into(),"a=b with spaces".into())],ports:vec![Port {host:port,container:8080,udp:false}],mounts:vec![Mount {host:mount.to_str().unwrap().into(),container:"/input".into(),read_only:true}]};
         let created = run(&d, &shutdown).unwrap();
         assert!(created.warning.is_none(), "{:?}", created.warning);
         let result = std::panic::catch_unwind(|| {

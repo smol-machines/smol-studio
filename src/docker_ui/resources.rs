@@ -404,8 +404,26 @@ impl DockerView {
         egui::ScrollArea::vertical().id_salt(("resource-details", self.kind.label(), &details.id, self.resource_tab)).auto_shrink([false, false]).show(ui, |ui| {
             match self.resource_tab {
                 Tab::Overview => {
-            if details.kind == Kind::Volumes && local_volume {
-                self.volume_machine_controls(ui, runtime, &details, enabled);
+            if details.kind == Kind::Volumes {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(enabled, egui::Button::new("Use in new container…")).clicked() {
+                        self.open_run_container(runtime, None);
+                        if let Some(form) = &mut self.run_container {
+                            form.draft.volumes.push(smol_studio::container_run::VolumeMount {
+                                name: details.id.clone(),
+                                created: Some(details.created.clone()),
+                                container: "/data".into(),
+                                read_only: false,
+                            });
+                        }
+                    }
+                    if local_volume {
+                        self.machine_volume_picker(ui, &details, enabled);
+                    }
+                });
+                if let Some(Ok(rows)) = &details.machines {
+                    self.machine_volume_form(ui, runtime, &details, rows, enabled);
+                }
             }
             ui.horizontal_wrapped(|ui| {
                 if details.kind == Kind::Volumes && ui.add_enabled(enabled && local_volume, design::primary(ui, smol_studio::volume_files::open_label())).on_disabled_hover_text("Opening a folder requires a local Smol connection.").clicked() {
@@ -500,10 +518,9 @@ impl DockerView {
             }
         });
     }
-    fn volume_machine_controls(
+    fn machine_volume_picker(
         &mut self,
         ui: &mut egui::Ui,
-        runtime: &Runtime,
         details: &smol_studio::storage::Details,
         enabled: bool,
     ) {
@@ -536,6 +553,16 @@ impl DockerView {
                 }
             });
         });
+    }
+
+    fn machine_volume_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        runtime: &Runtime,
+        details: &smol_studio::storage::Details,
+        rows: &[smol_studio::machine_volumes::Target],
+        enabled: bool,
+    ) {
         if self.attach_volume.is_none()
             && let Some(row) = rows.iter().find(|r| {
                 Some(&r.name) == self.attach_to_machine.as_ref()
