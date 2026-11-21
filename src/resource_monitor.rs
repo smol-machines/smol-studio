@@ -471,13 +471,14 @@ cat "$SMOLVM_DATA_DIR/machines"
         let mut collector = Collector::new();
         let cancel = AtomicBool::new(false);
         let first = collector.sample(&runtime, &cancel);
-        assert!(first.cpu.is_none());
+        assert!(first.cpu.is_none() && first.core_usage.is_empty());
         assert!(first.rows[0].cpu.is_none() && first.rows[0].read.is_none());
         assert!(first.memory_total > 0 && first.memory_used <= first.memory_total);
         assert!(first.disk.is_some());
         thread::sleep(Duration::from_millis(300));
         let second = collector.sample(&runtime, &cancel);
         assert!(second.cpu.is_some_and(|v| (0.0..=100.0).contains(&v)));
+        assert_eq!(second.core_usage.len(), second.cores);
         assert!(second.rows[0].cpu.is_some_and(|v| v >= 0.0));
         assert!(second.rows[0].memory.is_some_and(|v| v > 0));
         assert_eq!(
@@ -502,6 +503,11 @@ cat "$SMOLVM_DATA_DIR/machines"
             {"name":"cluster","state":"running","pid":45,"cpus":8,"memory_mib":8192,"labels":{"smol.kubernetes.name":"dev"}}
         ])).unwrap();
         let rows = targets(&machines);
+        assert_eq!(
+            (rows[0].vcpus, rows[0].memory_limit_mib),
+            (Some(8), Some(8192))
+        );
+        assert!(rows.last().unwrap().memory_limit_mib.is_none());
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0].name, "mine");
         assert_eq!(rows[1].kind, "Container VM");
