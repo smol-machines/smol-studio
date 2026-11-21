@@ -174,13 +174,17 @@ pub fn parent(path: &str) -> String {
 
 impl Listing {
     pub fn parse(bytes: &[u8], expected: &str) -> Result<Self, String> {
-        let mut listing: Self =
+        let listing: Self =
             serde_json::from_slice(bytes).map_err(|e| format!("Cannot read this folder: {e}"))?;
         if listing.path != expected {
             return Err("The runtime returned a different folder.".into());
         }
+        listing.validated()
+    }
+
+    pub(crate) fn validated(mut self) -> Result<Self, String> {
         let mut names = HashSet::new();
-        for entry in &listing.entries {
+        for entry in &self.entries {
             if entry.name.is_empty()
                 || matches!(entry.name.as_str(), "." | "..")
                 || entry.name.contains(['/', '\0'])
@@ -189,10 +193,9 @@ impl Listing {
                 return Err("The runtime returned an invalid directory entry.".into());
             }
         }
-        listing
-            .entries
+        self.entries
             .sort_by(|a, b| (a.kind != "dir", &a.name).cmp(&(b.kind != "dir", &b.name)));
-        Ok(listing)
+        Ok(self)
     }
 }
 

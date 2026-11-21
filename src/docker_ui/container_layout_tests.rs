@@ -1,0 +1,63 @@
+use super::*;
+
+#[test]
+fn builder_header_keeps_actions_visible_and_aligned() {
+    for width in [420.0, 640.0, 1200.0] {
+        let ctx = egui::Context::default();
+        design::theme(&ctx);
+        let mut view = DockerView::new(&ctx);
+        view.valid = true;
+        let name = "buildx_buildkit_default";
+        view.details = Some(
+            smol_studio::container_details::ContainerDetails::parse(
+                &serde_json::to_vec(&serde_json::json!({"Id":"a".repeat(64),"Name":name,
+                "Config":{"Image":"moby/buildkit:buildx-stable-1"},"State":{"Status":"running"}}))
+                .unwrap(),
+            )
+            .unwrap(),
+        );
+        let runtime = Runtime {
+            executable: "unused".into(),
+            state_dir: None,
+        };
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 700.0));
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                view.inspector(ui, &runtime, &eframe::Frame::_new_kittest());
+            },
+        );
+        output.textures_delta.clear();
+        let rect = |label: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
+                        assert!(
+                            screen.contains_rect(rect) && s.clip_rect.contains_rect(rect),
+                            "{label} clipped at {width}"
+                        );
+                        Some(rect)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{label} missing at {width}"))
+        };
+        let buttons = ["Open terminal", "Stop", "Force stop…", "More"].map(rect);
+        for pair in buttons.windows(2) {
+            assert!(pair[0].right() < pair[1].left());
+            assert!((pair[0].center().y - pair[1].center().y).abs() < 2.0);
+        }
+        assert!(width - buttons[3].right() < 28.0);
+        if width >= 640.0 {
+            assert!(rect(name).right() < buttons[0].left());
+        } else {
+            assert!(rect(name).bottom() < buttons[0].top());
+        }
+    }
+}

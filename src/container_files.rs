@@ -12,6 +12,7 @@ use std::{
 };
 
 pub(crate) mod folder_download;
+mod legacy_listing;
 
 fn socket(shutdown: &AtomicBool) -> Result<PathBuf, String> {
     let connection = crate::docker_connection::check(shutdown);
@@ -79,7 +80,7 @@ pub(crate) fn execute(request: &Request, shutdown: &AtomicBool) -> Result<Output
             }));
             command
                 .args(["engine", "files", "--socket"])
-                .arg(socket)
+                .arg(&socket)
                 .args(["--container", id, "list", path, "--json"])
                 .env("NO_COLOR", "1")
                 .env("RUST_LOG", "error");
@@ -88,18 +89,25 @@ pub(crate) fn execute(request: &Request, shutdown: &AtomicBool) -> Result<Output
                 use std::os::windows::process::CommandExt;
                 command.creation_flags(0x0800_0000);
             }
-            let bytes = capture(
+            let listing = match capture(
                 &mut command,
                 Duration::from_secs(75),
                 8 * 1024 * 1024,
                 shutdown,
-            )?;
-            let value: serde_json::Value = serde_json::from_slice(&bytes)
-                .map_err(|e| format!("Cannot read this folder: {e}"))?;
-            if value["id"].as_str() != Some(id) {
-                return Err("The engine returned files from a different container.".into());
-            }
-            let listing = Listing::parse(&bytes, path)?;
+            ) {
+                Ok(bytes) => {
+                    let value: serde_json::Value = serde_json::from_slice(&bytes)
+                        .map_err(|e| format!("Cannot read this folder: {e}"))?;
+                    if value["id"].as_str() != Some(id) {
+                        return Err("The engine returned files from a different container.".into());
+                    }
+                    Listing::parse(&bytes, path)?
+                }
+                Err(error) if error.starts_with("error: unrecognized subcommand 'files'") => {
+                    legacy_listing::list(&socket, id, path, shutdown)?
+                }
+                Err(error) => return Err(error),
+            };
             Ok(Output::Files {
                 id: id.into(),
                 listing,

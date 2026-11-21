@@ -1470,74 +1470,71 @@ impl DockerView {
         details: &smol_studio::container_details::ContainerDetails,
         enabled: bool,
     ) {
-        ui.horizontal_wrapped(|ui| {
-            if details.state == "running" {
-                if ui
-                    .add_enabled(enabled, design::primary(ui, "Open terminal"))
-                    .clicked()
-                {
-                    self.terminal_request = Some((details.id.clone(), details.name.clone()));
+        ui.spacing_mut().interact_size.y = 32.0;
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.menu_button("More", |ui| {
+                if details.can_rename() && ui.button("Rename…").clicked() {
+                    self.rename_container =
+                        Some(rename_container::Form::new(&details.id, &details.name));
+                    ui.close();
                 }
-            } else if details.state == "paused" {
-                if ui
-                    .add_enabled(enabled, design::primary(ui, "Resume container"))
-                    .clicked()
-                {
-                    self.submit(runtime, Action::Resume(details.id.clone()));
+                if details.state == "running" && ui.button("Restart…").clicked() {
+                    self.confirm = Some(Action::Restart(details.id.clone()));
+                    ui.close();
                 }
-            } else if details.can_start()
-                && ui
-                    .add_enabled(enabled, design::primary(ui, "Start container"))
-                    .clicked()
-            {
-                self.submit(runtime, Action::Start(details.id.clone()));
-            }
-            if details.can_stop() && ui.add_enabled(enabled, egui::Button::new("Stop")).clicked() {
-                self.submit(runtime, Action::Stop(details.id.clone()));
-            }
-            if details.state == "running"
-                && ui
-                    .add_enabled(
-                        enabled || self.stopping(&details.id),
-                        egui::Button::new("Force stop…"),
-                    )
-                    .clicked()
-            {
-                self.confirm = Some(Action::Kill(details.id.clone()));
-            }
-            ui.add_enabled_ui(enabled, |ui| {
-                ui.menu_button("More", |ui| {
-                    if details.can_rename() && ui.button("Rename…").clicked() {
-                        self.rename_container =
-                            Some(rename_container::Form::new(&details.id, &details.name));
+                if details.can_rename() {
+                    ui.separator();
+                }
+                if ui.button("Copy container ID").clicked() {
+                    ui.ctx().copy_text(details.id.clone());
+                    ui.close();
+                }
+                if details.can_remove() {
+                    ui.separator();
+                    if ui
+                        .button(RichText::new("Remove container…").color(design::palette(ui).red))
+                        .clicked()
+                    {
+                        self.confirm = Some(Action::Delete(details.id.clone()));
                         ui.close();
                     }
-                    if details.state == "running" && ui.button("Restart…").clicked() {
-                        self.confirm = Some(Action::Restart(details.id.clone()));
-                        ui.close();
-                    }
-                    if details.can_rename() {
-                        ui.separator();
-                    }
-                    if ui.button("Copy container ID").clicked() {
-                        ui.ctx().copy_text(details.id.clone());
-                        ui.close();
-                    }
-                    if details.can_remove() {
-                        ui.separator();
-                        if ui
-                            .button(
-                                RichText::new("Remove container…").color(design::palette(ui).red),
-                            )
-                            .clicked()
-                        {
-                            self.confirm = Some(Action::Delete(details.id.clone()));
-                            ui.close();
-                        }
-                    }
-                });
+                }
             });
         });
+        if details.state == "running"
+            && ui
+                .add_enabled(
+                    enabled || self.stopping(&details.id),
+                    egui::Button::new("Force stop…"),
+                )
+                .clicked()
+        {
+            self.confirm = Some(Action::Kill(details.id.clone()));
+        }
+        if details.can_stop() && ui.add_enabled(enabled, egui::Button::new("Stop")).clicked() {
+            self.submit(runtime, Action::Stop(details.id.clone()));
+        }
+        if details.state == "running" {
+            if ui
+                .add_enabled(enabled, design::primary(ui, "Open terminal"))
+                .clicked()
+            {
+                self.terminal_request = Some((details.id.clone(), details.name.clone()));
+            }
+        } else if details.state == "paused" {
+            if ui
+                .add_enabled(enabled, design::primary(ui, "Resume container"))
+                .clicked()
+            {
+                self.submit(runtime, Action::Resume(details.id.clone()));
+            }
+        } else if details.can_start()
+            && ui
+                .add_enabled(enabled, design::primary(ui, "Start container"))
+                .clicked()
+        {
+            self.submit(runtime, Action::Start(details.id.clone()));
+        }
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, runtime: &Runtime, frame: &eframe::Frame) {
@@ -1552,34 +1549,35 @@ impl DockerView {
             return;
         };
         let enabled = self.valid && self.pending.is_none();
-        let wide = ui.available_width() >= 640.0;
-        ui.horizontal(|ui| {
-            let title_width = (ui.available_width() - if wide { 300.0 } else { 0.0 }).max(120.0);
-            ui.allocate_ui_with_layout(
-                egui::vec2(title_width, 56.0),
-                egui::Layout::top_down(egui::Align::LEFT),
-                |ui| {
-                    ui.set_min_width(title_width);
-                    design::workload_heading(
-                        ui,
-                        design::Icon::Containers,
-                        &details.name,
-                        &details.image,
-                        &details.state,
-                        details
-                            .health
-                            .as_deref()
-                            .filter(|_| details.state == "running"),
-                    );
-                },
+        let heading = |ui: &mut egui::Ui| {
+            design::workload_heading(
+                ui,
+                design::Icon::Containers,
+                &details.name,
+                &details.image,
+                &details.state,
+                details
+                    .health
+                    .as_deref()
+                    .filter(|_| details.state == "running"),
             );
-            if wide {
-                self.container_actions(ui, runtime, &details, enabled);
-            }
-        });
-        if !wide {
+        };
+        if ui.available_width() >= 640.0 {
+            egui::Sides::new()
+                .height(56.0)
+                .spacing(16.0)
+                .shrink_left()
+                .show(ui, heading, |ui| {
+                    self.container_actions(ui, runtime, &details, enabled)
+                });
+        } else {
+            heading(ui);
             ui.add_space(10.0);
-            self.container_actions(ui, runtime, &details, enabled);
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), 32.0),
+                egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                |ui| self.container_actions(ui, runtime, &details, enabled),
+            );
         }
         if let Some(notice) = details.state_notice() {
             ui.add_space(10.0);
@@ -2160,6 +2158,10 @@ fn text(row: &Value, key: &str) -> String {
 fn count(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
+
+#[cfg(test)]
+#[path = "docker_ui/container_layout_tests.rs"]
+mod container_layout_tests;
 
 #[cfg(test)]
 mod project_start_tests {
