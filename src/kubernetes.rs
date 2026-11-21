@@ -798,6 +798,22 @@ esac
         }
     }
     #[test]
+    fn pod_roles_follow_cluster_labels_and_fall_back_to_container_images() {
+        let pod = serde_json::json!({"metadata":{"labels":{"k8s-app":"kube-dns"}}, "spec":{"containers":[{"image":"dns:1"}]}});
+        assert_eq!(
+            pod_description("kube-system", &pod),
+            "Resolves service names inside the cluster"
+        );
+        assert_eq!(pod_description("test", &pod), "dns:1");
+        let unknown =
+            serde_json::json!({"spec":{"containers":[{"image":"custom:1"},{"image":"proxy:2"}]}});
+        assert_eq!(
+            pod_description("kube-system", &unknown),
+            "custom:1, proxy:2"
+        );
+    }
+
+    #[test]
     fn flags_and_paths_cannot_be_resource_names() {
         for name in ["--help", "../other", "a b", "", "a;echo"] {
             assert!(resource_name(name).is_err());

@@ -1422,6 +1422,25 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
+        details.workloads.push(kubernetes::Workload {
+            namespace: "kube-system".into(),
+            name: "dns-pod".into(),
+            description: "Resolves service names".into(),
+            phase: "Running".into(),
+            ready: 1,
+            containers: vec!["dns".into()],
+            restarts: 0,
+        });
+        view.tab = DetailTab::Pods;
+        let apps = render(&mut view, &details);
+        assert!(apps.iter().any(|s| s == "App pods (0)"));
+        assert!(apps.iter().any(|s| s == "System pods (1)"));
+        assert!(!apps.iter().any(|s| s == "dns-pod"));
+        view.tab = DetailTab::System;
+        let system = render(&mut view, &details);
+        assert!(system.iter().any(|s| s == "Resolves service names"));
+        assert!(system.iter().any(|s| s == "dns-pod"));
+        view.tab = DetailTab::Networking;
         let labels = render(&mut view, &details);
         for name in ["frontend", "web-route"] {
             assert!(labels.iter().any(|s| s == name));
