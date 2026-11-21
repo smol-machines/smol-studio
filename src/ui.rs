@@ -596,12 +596,12 @@ impl Studio {
                     .id_salt("navigation-sections")
                     .max_height((ui.available_height() - 68.0).max(0.0))
                     .show(ui, |ui| {
+                        design::nav_group(ui, "General");
                         if design::nav(ui, self.workspace == Workspace::Home, Icon::Project, "Home")
                             .clicked()
                         {
                             self.workspace = Workspace::Home;
                         }
-                        ui.add_space(12.0);
                         if design::nav(
                             ui,
                             self.workspace == Workspace::Resources,
