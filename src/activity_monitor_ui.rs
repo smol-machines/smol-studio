@@ -266,7 +266,7 @@ impl View {
                 .small()
                 .color(design::palette(ui).muted),
         );
-        let gap = ui.spacing().item_spacing.x;
+        let gap = 12.0;
         let columns = &COLUMNS[..];
         let mut widths = [0.0, 82.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
         widths[0] = (ui.available_width()
@@ -278,6 +278,7 @@ impl View {
         egui::ScrollArea::horizontal()
             .id_salt("process-columns")
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = gap;
                 let header = ui.horizontal(|ui| {
                     ui.spacing_mut().button_padding.x = 0.0;
                     for ((column, name), width) in
@@ -306,6 +307,12 @@ impl View {
                         }
                     }
                 });
+                let header = header.response.rect;
+                ui.painter().hline(
+                    header.x_range(),
+                    header.bottom(),
+                    egui::Stroke::new(1.0, design::palette(ui).line),
+                );
                 rows.sort_unstable_by(|a, b| self.sort.compare(a, b, self.ascending));
                 let mut scroll = egui::ScrollArea::vertical()
                     .id_salt("process-rows")
@@ -320,7 +327,7 @@ impl View {
                 } else {
                     egui::Color32::from_rgb(229, 235, 241)
                 };
-                let body = scroll.show_rows(ui, 24.0, rows.len(), |ui, range| {
+                scroll.show_rows(ui, 24.0, rows.len(), |ui, range| {
                     for i in range {
                         let row = rows[i];
                         let key = row.totals.map(|totals| (row.pid, totals.identity));
@@ -389,16 +396,6 @@ impl View {
                         });
                     }
                 });
-                let divider = egui::Stroke::new(1.0, colors.line.lerp_to_gamma(colors.muted, 0.4));
-                let mut x = header.response.rect.left();
-                for width in &widths[..widths.len() - 1] {
-                    x += width + gap;
-                    ui.painter().vline(
-                        x - gap * 0.5,
-                        header.response.rect.top()..=body.inner_rect.bottom(),
-                        divider,
-                    );
-                }
             });
         let Some((pid, identity)) = self.selected else {
             return;
@@ -594,23 +591,10 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("missing {label}"))
         };
-        let dividers: Vec<_> = output
-            .shapes
-            .iter()
-            .filter_map(|s| match &s.shape {
-                egui::Shape::LineSegment { points: [a, b], .. }
-                    if a.x == b.x && b.y - a.y >= 48.0 =>
-                {
-                    Some(a.x)
-                }
-                _ => None,
-            })
-            .collect();
-        assert_eq!(dividers.len(), COLUMNS.len() - 1);
-        for (x, pair) in dividers.iter().zip(COLUMNS.windows(2)) {
-            let header_left = |name| left(if name == "CPU" { "CPU ↓" } else { name });
-            assert!(header_left(pair[0].1) < *x && *x < header_left(pair[1].1));
-        }
+        assert!(!output.shapes.iter().any(|s| matches!(
+            &s.shape,
+            egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x && b.y - a.y >= 48.0
+        )));
         for (header, value) in [
             ("Group", "Linux"),
             ("Process", "left-edge-test"),
