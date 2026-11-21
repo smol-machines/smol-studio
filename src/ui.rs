@@ -338,7 +338,9 @@ impl Studio {
         while let Ok(done) = self.worker.responses.try_recv() {
             self.pending = None;
             self.finish_machine_agent(&done.result);
-            if let Some(force) = self.queued_force_stop.take() {
+            if self.pending.is_none()
+                && let Some(force) = self.queued_force_stop.take()
+            {
                 self.submit(force);
                 continue;
             }
