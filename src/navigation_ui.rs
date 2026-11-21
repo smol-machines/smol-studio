@@ -5,7 +5,7 @@ use smol_studio::docker::Kind;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Destination {
     Home,
-    Resources,
+    ActivityMonitor,
     Machines,
     Docker(Kind),
     Account,
@@ -15,7 +15,7 @@ pub enum Destination {
 impl Destination {
     pub const ALL: [Self; 9] = [
         Self::Home,
-        Self::Resources,
+        Self::ActivityMonitor,
         Self::Machines,
         Self::Docker(Kind::Containers),
         Self::Docker(Kind::Images),
@@ -27,7 +27,11 @@ impl Destination {
 
     fn details(self) -> (&'static str, Icon, Key) {
         match self {
-            Self::Resources => ("Activity Monitor", Icon::Activity, Key::Num9),
+            Self::ActivityMonitor => (
+                crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE,
+                Icon::Activity,
+                Key::Num9,
+            ),
             Self::Home => ("Home", Icon::Project, Key::Num0),
             Self::Machines => ("Machines", Icon::Machine, Key::Num1),
             Self::Docker(Kind::Containers) => ("Containers", Icon::Containers, Key::Num2),

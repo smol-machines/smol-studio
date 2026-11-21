@@ -121,7 +121,7 @@ esac
     assert!(app.machines.iter().all(|m| m.state == "stopped"));
     // A change made outside Studio must appear after the next menu opening,
     // while the main workspace and its selection remain unchanged.
-    app.workspace = Workspace::Resources;
+    app.workspace = Workspace::ActivityMonitor;
     fs::write(root.join("state"), "running").unwrap();
     app.refresh_workload_menu();
     app.refresh_workload_menu();
@@ -130,7 +130,7 @@ esac
         "cached lifecycle state is disabled during the read"
     );
     settle(&mut app);
-    assert!(app.workspace == Workspace::Resources);
+    assert!(app.workspace == Workspace::ActivityMonitor);
     assert!(app.workload_menu().permits(&action(Verb::Stop)));
     assert!(!app.workload_menu().permits(&action(Verb::Start)));
     assert_eq!(
@@ -197,7 +197,7 @@ esac
         !app.workload_menu_action(&ctx, app_action),
         "a queued app action must not follow a replacement process"
     );
-    assert!(app.workspace == Workspace::Resources);
+    assert!(app.workspace == Workspace::ActivityMonitor);
     let request = smol_studio::app_routes::Request::Local {
         runtime: runtime.clone(),
         name: "menu-a".into(),
@@ -217,7 +217,7 @@ esac
     // The owned CLI deliberately rejects the app's settings read. Surface that
     // failure at the selected machine instead of silently losing a hidden action.
     let deadline = Instant::now() + Duration::from_secs(5);
-    while app.workspace == Workspace::Resources {
+    while app.workspace == Workspace::ActivityMonitor {
         app.cloud.logic(&ctx, false);
         app.receive_menu_app_failure(&ctx);
         assert!(

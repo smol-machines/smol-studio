@@ -230,6 +230,12 @@ fn main() {
         (0..view.numberOfItems())
             .all(|i| view.itemAtIndex(i).unwrap().title().to_string() != "Kubernetes")
     );
+    let activity_monitor = view.itemAtIndex(view_index("Activity Monitor")).unwrap();
+    assert_eq!(activity_monitor.keyEquivalent().to_string(), "9");
+    assert_eq!(
+        status_menu.itemAtIndex(3).unwrap().title().to_string(),
+        "Activity Monitor"
+    );
     let home_index = view_index("Home");
 
     menu.update(false, false, false);

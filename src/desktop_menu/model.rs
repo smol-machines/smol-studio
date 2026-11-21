@@ -1,5 +1,6 @@
 use smol_studio::runtime::Runtime;
 
+pub const ACTIVITY_MONITOR_TITLE: &str = "Activity Monitor";
 pub const LINUX_SECTION: &str = "Linux";
 
 #[derive(Clone, Debug, PartialEq)]

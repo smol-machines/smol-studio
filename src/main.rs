@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod activity_monitor_ui;
 mod app_access_ui;
 mod appearance;
 mod cloud_ui;
@@ -17,7 +18,6 @@ mod local_apps_ui;
 mod machine_settings_ui;
 mod navigation_ui;
 mod new_machine_ui;
-mod resources_ui;
 mod search_ui;
 mod terminal_ui;
 mod ui;

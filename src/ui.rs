@@ -35,7 +35,7 @@ enum Tab {
 #[derive(Clone, Copy, PartialEq)]
 enum Workspace {
     Home,
-    Resources,
+    ActivityMonitor,
     Machines,
     Containers,
 }
@@ -59,8 +59,8 @@ pub struct Studio {
     worker: Worker,
     inventory: Inventory,
     usage: smol_studio::usage::Usage,
-    resources: smol_studio::resource_monitor::Monitor,
-    resources_view: crate::resources_ui::View,
+    activity_monitor: smol_studio::resource_monitor::Monitor,
+    activity_monitor_view: crate::activity_monitor_ui::View,
     machines: Vec<Machine>,
     selected: Option<String>,
     selected_cloud: bool,
@@ -149,7 +149,8 @@ impl Studio {
         let ctx = cc.egui_ctx.clone();
         let usage = smol_studio::usage::Usage::new(move || ctx.request_repaint());
         let ctx = cc.egui_ctx.clone();
-        let resources = smol_studio::resource_monitor::Monitor::new(move || ctx.request_repaint());
+        let activity_monitor =
+            smol_studio::resource_monitor::Monitor::new(move || ctx.request_repaint());
         let runtime_path = runtime.executable.to_string_lossy().into_owned();
         let cloud = crate::cloud_ui::CloudView::new(&cc.egui_ctx, runtime.clone());
         let docker =
@@ -173,8 +174,8 @@ impl Studio {
             worker,
             inventory,
             usage,
-            resources,
-            resources_view: crate::resources_ui::View::default(),
+            activity_monitor,
+            activity_monitor_view: crate::activity_monitor_ui::View::default(),
             machines: Vec::new(),
             selected: None,
             selected_cloud: false,
@@ -526,7 +527,7 @@ impl Studio {
     fn navigate(&mut self, destination: crate::navigation_ui::Destination) {
         use crate::navigation_ui::Destination;
         match destination {
-            Destination::Resources => self.workspace = Workspace::Resources,
+            Destination::ActivityMonitor => self.workspace = Workspace::ActivityMonitor,
             Destination::Home => self.workspace = Workspace::Home,
             Destination::Machines => self.workspace = Workspace::Machines,
             Destination::Account => {
@@ -604,13 +605,13 @@ impl Studio {
                         }
                         if design::nav(
                             ui,
-                            self.workspace == Workspace::Resources,
+                            self.workspace == Workspace::ActivityMonitor,
                             Icon::Activity,
-                            "Activity Monitor",
+                            crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE,
                         )
                         .clicked()
                         {
-                            self.workspace = Workspace::Resources;
+                            self.workspace = Workspace::ActivityMonitor;
                         }
                         ui.add_space(12.0);
                         design::nav_group(ui, crate::desktop_menu::model::LINUX_SECTION);
@@ -1316,12 +1317,12 @@ impl eframe::App for Studio {
             && self.local_ready()
             && !self.modal_open();
         let now = Instant::now();
-        self.resources.update(
+        self.activity_monitor.update(
             &self.runtime,
-            visible && self.workspace == Workspace::Resources && !self.modal_open(),
+            visible && self.workspace == Workspace::ActivityMonitor && !self.modal_open(),
             now,
         );
-        if let Some(after) = self.resources.repaint_after(now) {
+        if let Some(after) = self.activity_monitor.repaint_after(now) {
             ctx.request_repaint_after(after);
         }
         self.usage.update(usage_target, usage_active, now);
@@ -1431,7 +1432,9 @@ impl eframe::App for Studio {
                     } else {
                         match self.workspace {
                             Workspace::Home => "Your workspace".to_owned(),
-                            Workspace::Resources => "Activity Monitor".to_owned(),
+                            Workspace::ActivityMonitor => {
+                                crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE.to_owned()
+                            }
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
                                 .pending
@@ -1487,7 +1490,9 @@ impl eframe::App for Studio {
             });
         self.sidebar(ui);
         match self.workspace {
-            Workspace::Resources => self.resources_view.show(ui, &self.resources),
+            Workspace::ActivityMonitor => {
+                self.activity_monitor_view.show(ui, &self.activity_monitor)
+            }
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
             Workspace::Machines => {
