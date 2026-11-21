@@ -35,7 +35,6 @@ pub struct Sample {
     pub at: Instant,
     pub cpu: Option<f64>,
     pub cores: usize,
-    pub core_usage: Vec<f32>,
     pub memory_used: u64,
     pub memory_total: u64,
     pub disk: Option<(u64, u64)>,
@@ -254,15 +253,6 @@ impl Collector {
             at,
             cpu: self.last.map(|_| f64::from(self.system.global_cpu_usage())),
             cores: self.system.cpus().len(),
-            core_usage: if self.last.is_some() {
-                self.system
-                    .cpus()
-                    .iter()
-                    .map(|cpu| cpu.cpu_usage())
-                    .collect()
-            } else {
-                vec![]
-            },
             memory_used: self.system.used_memory(),
             memory_total: self.system.total_memory(),
             disk: disk.as_ref().map(|d| {
@@ -471,14 +461,13 @@ cat "$SMOLVM_DATA_DIR/machines"
         let mut collector = Collector::new();
         let cancel = AtomicBool::new(false);
         let first = collector.sample(&runtime, &cancel);
-        assert!(first.cpu.is_none() && first.core_usage.is_empty());
+        assert!(first.cpu.is_none());
         assert!(first.rows[0].cpu.is_none() && first.rows[0].read.is_none());
         assert!(first.memory_total > 0 && first.memory_used <= first.memory_total);
         assert!(first.disk.is_some());
         thread::sleep(Duration::from_millis(300));
         let second = collector.sample(&runtime, &cancel);
         assert!(second.cpu.is_some_and(|v| (0.0..=100.0).contains(&v)));
-        assert_eq!(second.core_usage.len(), second.cores);
         assert!(second.rows[0].cpu.is_some_and(|v| v >= 0.0));
         assert!(second.rows[0].memory.is_some_and(|v| v > 0));
         assert_eq!(

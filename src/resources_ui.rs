@@ -173,61 +173,6 @@ fn metric_color(ui: &egui::Ui, index: usize) -> egui::Color32 {
     }
 }
 
-fn core_meters(ui: &mut egui::Ui, sample: &Sample) {
-    let columns = ((ui.available_width() / 162.0) as usize).clamp(1, 6);
-    let colors = design::palette(ui);
-    for start in (0..sample.cores).step_by(columns) {
-        ui.columns(columns, |cols| {
-            for (offset, col) in cols
-                .iter_mut()
-                .enumerate()
-                .take((sample.cores - start).min(columns))
-            {
-                let index = start + offset;
-                let usage = sample
-                    .core_usage
-                    .get(index)
-                    .copied()
-                    .filter(|v| v.is_finite());
-                col.horizontal(|ui| {
-                    ui.add_sized(
-                        [26.0, 16.0],
-                        egui::Label::new(RichText::new(index.to_string()).monospace().small()),
-                    );
-                    let w = (ui.available_width() - 43.0).max(16.0);
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(w, 8.0), egui::Sense::hover());
-                    let slots = (w / 5.0).floor().max(1.0) as usize;
-                    let step = w / slots as f32;
-                    let lit = usage.map_or(0, |v| {
-                        (v.clamp(0.0, 100.0) * slots as f32 / 100.0).round() as usize
-                    });
-                    for n in 0..slots {
-                        let r = egui::Rect::from_min_size(
-                            rect.min + egui::vec2(n as f32 * step, 0.0),
-                            egui::vec2(step - 1.0, rect.height()),
-                        );
-                        ui.painter().rect_filled(
-                            r,
-                            1.0,
-                            if n < lit { colors.green } else { colors.line },
-                        );
-                    }
-                    ui.label(
-                        RichText::new(
-                            usage
-                                .map(|v| format!("{v:.0}%"))
-                                .unwrap_or_else(|| "—".into()),
-                        )
-                        .monospace()
-                        .small(),
-                    );
-                });
-            }
-        });
-    }
-}
-
 fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect {
     let last = monitor.history.back();
     design::card(ui.ctx())
@@ -560,16 +505,9 @@ impl View {
                             });
                             ui.add_space(12.0);
                         }
-                        if let Some(sample) = last {
-                            egui::CollapsingHeader::new(format!("CPU cores ({})", sample.cores))
-                                .id_salt("logical-cpu-meters")
-                                .default_open(true)
-                                .show(ui, |ui| core_meters(ui, sample));
-                        }
                         if let Some(error) = &monitor.error {
                             design::error_notice(ui, "Metrics unavailable", error);
                         }
-                        ui.add_space(8.0);
                         ui.add_space(4.0);
                         if let Some(sample) = last {
                             if let Some(error) = &sample.inventory_error {
@@ -718,7 +656,6 @@ mod tests {
                     at: Instant::now(),
                     cpu: Some(12.5),
                     cores: 16,
-                    core_usage: vec![12.5; 16],
                     memory_used: 1024,
                     memory_total: 4096,
                     disk: Some((1024, 4096)),
