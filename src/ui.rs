@@ -1447,9 +1447,12 @@ impl eframe::App for Studio {
             self.inventory.invalidate();
             self.start_inventory();
         }
+        // A visible machine list must notice exits initiated outside Studio,
+        // even when the user is working in another window.
+        let inventory_visible = visible && self.workspace == Workspace::Machines;
         if self.schedule.due(
             Instant::now(),
-            active && (self.workspace == Workspace::Machines),
+            inventory_visible,
             self.pending.is_some()
                 || self.inventory.busy()
                 || self.files.modal_open()
@@ -1462,7 +1465,7 @@ impl eframe::App for Studio {
         ) {
             self.refresh_inventory();
         }
-        if active && self.workspace == Workspace::Machines {
+        if inventory_visible {
             ctx.request_repaint_after(REFRESH_INTERVAL);
         }
         // Native menus must track completed work even while the window is hidden.

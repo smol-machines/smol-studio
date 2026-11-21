@@ -2,21 +2,21 @@ use std::time::{Duration, Instant};
 
 pub const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 
-/// Scheduling is independent of rendering: an unfocused/minimized app does
+/// Scheduling is independent of rendering: a hidden machine list does
 /// not request timer repaints or launch observational runtime processes.
 #[derive(Default)]
 pub struct RefreshSchedule {
     last: Option<Instant>,
-    was_active: bool,
+    was_visible: bool,
 }
 
 impl RefreshSchedule {
-    pub fn due(&mut self, now: Instant, active: bool, busy: bool) -> bool {
-        let regained_focus = active && !self.was_active;
-        self.was_active = active;
-        active
+    pub fn due(&mut self, now: Instant, visible: bool, busy: bool) -> bool {
+        let became_visible = visible && !self.was_visible;
+        self.was_visible = visible;
+        visible
             && !busy
-            && (regained_focus
+            && (became_visible
                 || self
                     .last
                     .is_none_or(|t| now.duration_since(t) >= REFRESH_INTERVAL))
@@ -32,7 +32,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_background_polls_or_overlap_and_refresh_on_focus() {
+    fn no_background_polls_or_overlap_and_refresh_on_show() {
         let mut s = RefreshSchedule::default();
         let now = Instant::now();
         assert!(!s.due(now, false, false));
