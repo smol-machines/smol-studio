@@ -2,7 +2,13 @@ use super::*;
 use eframe::App;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command, time::Duration};
 
-fn tick(ctx: &egui::Context, app: &mut Studio, frame: &mut eframe::Frame, hidden: bool) {
+fn tick(
+    ctx: &egui::Context,
+    app: &mut Studio,
+    frame: &mut eframe::Frame,
+    hidden: bool,
+    focused: bool,
+) {
     let mut raw = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -13,7 +19,7 @@ fn tick(ctx: &egui::Context, app: &mut Studio, frame: &mut eframe::Frame, hidden
     let viewport = raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
     viewport.minimized = Some(false);
     viewport.occluded = Some(hidden);
-    viewport.focused = Some(false);
+    viewport.focused = Some(focused);
     if hidden {
         let _ = ctx.run_logic(&raw, |ctx| app.logic(ctx, frame));
     } else {
@@ -121,22 +127,22 @@ esac
     let mut app = Studio::new(&eframe::CreationContext::_new_kittest(ctx.clone()), runtime);
     app.workspace = Workspace::Machines;
     until("initial inventory", || {
-        tick(&ctx, &mut app, &mut frame, false);
+        tick(&ctx, &mut app, &mut frame, false, false);
         app.inventory_valid
     });
     app.tab = Tab::Logs;
     until("visible log reader", || {
-        tick(&ctx, &mut app, &mut frame, false);
+        tick(&ctx, &mut app, &mut frame, false, false);
         pid(&root, "reader.pid").is_some()
     });
     let first = pid(&root, "reader.pid").unwrap();
     assert!(alive(first));
     until("hidden log reader shutdown", || {
-        tick(&ctx, &mut app, &mut frame, true);
+        tick(&ctx, &mut app, &mut frame, true, false);
         !alive(first)
     });
     for _ in 0..10 {
-        tick(&ctx, &mut app, &mut frame, true);
+        tick(&ctx, &mut app, &mut frame, true, false);
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(
@@ -145,7 +151,7 @@ esac
         "hidden reader restarted"
     );
     until("log reader reconnection", || {
-        tick(&ctx, &mut app, &mut frame, false);
+        tick(&ctx, &mut app, &mut frame, false, false);
         pid(&root, "reader.pid").is_some_and(|next| next != first)
     });
     let second = pid(&root, "reader.pid").unwrap();
@@ -156,15 +162,15 @@ esac
         command: "fixture command".into(),
     });
     until("command start", || {
-        tick(&ctx, &mut app, &mut frame, false);
+        tick(&ctx, &mut app, &mut frame, false, false);
         pid(&root, "command.pid").is_some()
     });
     let command = pid(&root, "command.pid").unwrap();
-    tick(&ctx, &mut app, &mut frame, true);
+    tick(&ctx, &mut app, &mut frame, true, false);
     assert!(alive(command), "hiding must preserve a submitted command");
     fs::write(root.join("finish"), "complete").unwrap();
     until("hidden command completion", || {
-        tick(&ctx, &mut app, &mut frame, true);
+        tick(&ctx, &mut app, &mut frame, true, false);
         app.pending.is_none()
     });
     assert!(
@@ -173,6 +179,19 @@ esac
             .is_some_and(|(_, text)| text.contains("command completed while hidden")
                 && text.contains("Exit status: 0"))
     );
+    app.workspace = Workspace::ActivityMonitor;
+    tick(&ctx, &mut app, &mut frame, false, true);
+    assert!(app.activity_monitor.active);
+    tick(&ctx, &mut app, &mut frame, false, false);
+    assert!(!app.activity_monitor.active);
+    assert!(app.activity_monitor.repaint_after(Instant::now()).is_none());
+    tick(&ctx, &mut app, &mut frame, true, true);
+    assert!(!app.activity_monitor.active);
+    let samples = app.activity_monitor.history.len();
+    until("fresh sample after refocusing", || {
+        tick(&ctx, &mut app, &mut frame, false, true);
+        app.activity_monitor.history.len() > samples
+    });
     drop(app);
     until("fixture process cleanup", || {
         !alive(second) && !alive(command)

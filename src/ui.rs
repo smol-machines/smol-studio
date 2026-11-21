@@ -1470,7 +1470,7 @@ impl eframe::App for Studio {
         let now = Instant::now();
         self.activity_monitor.update(
             &self.runtime,
-            visible && self.workspace == Workspace::ActivityMonitor && !self.modal_open(),
+            active && self.workspace == Workspace::ActivityMonitor && !self.modal_open(),
             now,
         );
         if let Some(after) = self.activity_monitor.repaint_after(now) {
