@@ -24,6 +24,8 @@ pub struct Attribution {
     pub name: String,
     pub kind: String,
     pub pid: u32,
+    pub vcpus: Option<u16>,
+    pub memory_limit_mib: Option<u64>,
     pub cpu: Option<f64>,
     pub memory: Option<u64>,
     pub read: Option<f64>,
@@ -33,6 +35,7 @@ pub struct Sample {
     pub at: Instant,
     pub cpu: Option<f64>,
     pub cores: usize,
+    pub core_usage: Vec<f32>,
     pub memory_used: u64,
     pub memory_total: u64,
     pub disk: Option<(u64, u64)>,
@@ -102,6 +105,8 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
             name,
             kind: kind.into(),
             pid,
+            vcpus: Some(m.cpus),
+            memory_limit_mib: Some(m.memory_mib),
             cpu: None,
             memory: None,
             read: None,
@@ -112,6 +117,8 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         name: "Smol Studio".into(),
         kind: "Desktop app".into(),
         pid: std::process::id(),
+        vcpus: None,
+        memory_limit_mib: None,
         cpu: None,
         memory: None,
         read: None,
@@ -247,6 +254,15 @@ impl Collector {
             at,
             cpu: self.last.map(|_| f64::from(self.system.global_cpu_usage())),
             cores: self.system.cpus().len(),
+            core_usage: if self.last.is_some() {
+                self.system
+                    .cpus()
+                    .iter()
+                    .map(|cpu| cpu.cpu_usage())
+                    .collect()
+            } else {
+                vec![]
+            },
             memory_used: self.system.used_memory(),
             memory_total: self.system.total_memory(),
             disk: disk.as_ref().map(|d| {
