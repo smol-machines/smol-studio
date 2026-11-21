@@ -572,13 +572,17 @@ fn execute_with_progress(
                     state: row["State"].as_str().unwrap_or("unknown").into(),
                 });
             }
-            if *kind == Kind::Volumes
-                && crate::volume_files::is_local(&crate::docker_connection::check(shutdown))
-            {
-                details.machines = Some(
-                    crate::volume_files::mountpoint(id, &details.created, &bytes)
-                        .and_then(|path| crate::machine_volumes::inspect(runtime, &path, shutdown)),
-                );
+            if *kind == Kind::Volumes {
+                let connection = crate::docker_connection::check(shutdown);
+                if connection.state != crate::docker_connection::State::Ready {
+                    details.machines = Some(Err(connection.description().to_owned()));
+                } else if crate::volume_files::is_local(&connection) {
+                    details.machines = Some(
+                        crate::volume_files::mountpoint(id, &details.created, &bytes).and_then(
+                            |path| crate::machine_volumes::inspect(runtime, &path, shutdown),
+                        ),
+                    );
+                }
             }
             Ok(Output::Storage(details))
         }

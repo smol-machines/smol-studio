@@ -323,7 +323,11 @@ impl DockerView {
                 } else {
                     (
                         "Select a resource",
-                        "Choose an item to see its configuration and containers.",
+                        if self.kind == Kind::Volumes {
+                            "Choose a volume to see its files and attachments."
+                        } else {
+                            "Choose an item to see its configuration and containers."
+                        },
                     )
                 };
                 design::empty_state(ui, icon(self.kind), title, message);
@@ -451,7 +455,7 @@ impl DockerView {
                             design::property(ui, label, if value.is_empty() { "Not reported" } else { &value });
                         }
                         ui.separator();
-                        if ui.link(format!("{} →", if details.kind == Kind::Volumes {count(details.users.len() + references, "attachment")} else { count(details.users.len(),"container") })).clicked() { self.resource_tab = Tab::Containers; }
+                        if ui.link(format!("{} →", if details.kind == Kind::Volumes {count(details.users.len() + references, "workload")} else { count(details.users.len(),"container") })).clicked() { self.resource_tab = Tab::Containers; }
                     });
                     ui.add_space(20.0);
                     if details.kind == Kind::Images {
@@ -486,7 +490,7 @@ impl DockerView {
                         ui.weak("Containers that reference this resource, including stopped containers.");
                     }
                     ui.add_space(12.0);
-                    if details.users.is_empty() && references == 0 { if details.kind == Kind::Volumes { ui.weak("No attachments"); } else { Self::empty_connections(ui); } }
+                    if details.users.is_empty() && references == 0 { if let Some(Err(e)) = &details.machines { ui.weak(e); } else if details.kind == Kind::Volumes { ui.weak("No saved attachments"); } else { Self::empty_connections(ui); } }
                     for user in &details.users {
                         ui.add_enabled_ui(enabled, |ui| {
                             if design::resource_row(ui, false, &user.name, &user.state, &user.state, design::Icon::Containers).clicked() { self.open_resource_container(runtime, &user.id); }

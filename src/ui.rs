@@ -1092,11 +1092,15 @@ impl Studio {
                     None => "Not reported",
                 },
             );
-            if !m.allowed_hosts.is_empty() {
-                design::property(ui, "Allowed hosts", &m.allowed_hosts.join(", "));
+            if let Some(values) = &m.allowed_hosts
+                && !values.is_empty()
+            {
+                design::property(ui, "Allowed hosts", &values.join(", "));
             }
-            if !m.allowed_cidrs.is_empty() {
-                design::property(ui, "Allowed IP ranges", &m.allowed_cidrs.join(", "));
+            if let Some(values) = &m.allowed_cidrs
+                && !values.is_empty()
+            {
+                design::property(ui, "Allowed IP ranges", &values.join(", "));
             }
             if let Some(exceptions) = &m.block_private {
                 design::property(ui, "Private networks", "Blocked");

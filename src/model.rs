@@ -16,9 +16,9 @@ pub struct Machine {
     #[serde(default)]
     pub network: Option<bool>,
     #[serde(default)]
-    pub allowed_hosts: Vec<String>,
+    pub allowed_hosts: Option<Vec<String>>,
     #[serde(default)]
-    pub allowed_cidrs: Vec<String>,
+    pub allowed_cidrs: Option<Vec<String>>,
     pub block_private: Option<Vec<String>>,
     #[serde(default)]
     pub shared_folders: Option<Vec<MachineFolder>>,
