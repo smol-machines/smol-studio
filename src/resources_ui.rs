@@ -477,7 +477,7 @@ impl View {
                     .inner_margin(22),
             )
             .show(ui, |ui| {
-                ui.label(design::heading("Resources", 24.0));
+                ui.label(design::heading("Activity Monitor", 24.0));
                 ui.add_space(4.0);
                 let last = monitor.history.back();
                 let status = if !monitor.active {

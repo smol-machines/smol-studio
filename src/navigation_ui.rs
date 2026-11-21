@@ -27,7 +27,7 @@ impl Destination {
 
     fn details(self) -> (&'static str, Icon, Key) {
         match self {
-            Self::Resources => ("Resources", Icon::Activity, Key::Num9),
+            Self::Resources => ("Activity Monitor", Icon::Activity, Key::Num9),
             Self::Home => ("Home", Icon::Project, Key::Num0),
             Self::Machines => ("Machines", Icon::Machine, Key::Num1),
             Self::Docker(Kind::Containers) => ("Containers", Icon::Containers, Key::Num2),

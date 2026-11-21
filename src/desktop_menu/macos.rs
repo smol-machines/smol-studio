@@ -281,7 +281,7 @@ impl DesktopMenu {
         let mut docker = Vec::new();
         for (title, key, code) in [
             ("Home", "0", Key::Num0),
-            ("Resources", "9", Key::Num9),
+            ("Activity Monitor", "9", Key::Num9),
             ("Machines", "1", Key::Num1),
             ("Containers", "2", Key::Num2),
             ("Images", "4", Key::Num4),
@@ -316,7 +316,7 @@ impl DesktopMenu {
         let containers = submenu(mtm, &status_menu, "Containers");
         navigation.push(add(
             &status_menu,
-            "System resources",
+            "Activity Monitor",
             "",
             Command::ShowKey(Key::Num9),
         ));

@@ -606,7 +606,7 @@ impl Studio {
                             ui,
                             self.workspace == Workspace::Resources,
                             Icon::Activity,
-                            "Resources",
+                            "Activity Monitor",
                         )
                         .clicked()
                         {
@@ -1431,7 +1431,7 @@ impl eframe::App for Studio {
                     } else {
                         match self.workspace {
                             Workspace::Home => "Your workspace".to_owned(),
-                            Workspace::Resources => "System resources".to_owned(),
+                            Workspace::Resources => "Activity Monitor".to_owned(),
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
                                 .pending
