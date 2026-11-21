@@ -103,7 +103,7 @@ pub(crate) fn execute(request: &Request, shutdown: &AtomicBool) -> Result<Output
                     }
                     Listing::parse(&bytes, path)?
                 }
-                Err(error) if error.starts_with("error: unrecognized subcommand 'files'") => {
+                Err(error) if legacy_listing::unsupported(&error) => {
                     legacy_listing::list(&socket, id, path, shutdown)?
                 }
                 Err(error) => return Err(error),

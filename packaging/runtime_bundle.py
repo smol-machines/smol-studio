@@ -33,6 +33,9 @@ def validate_studio_capabilities(cli: Path, engine: Path):
               (engine / ('smolvm' + suffix), ['machine', 'power-off', '--help'],
                'verified machine power-off')]
     if os.name == 'posix':
+        probes.append((engine / 'smolvm', ['engine', 'files', '--socket', 'studio-probe.sock',
+                                          '--container', 'studio-probe', 'list', '/', '--json', '--help'],
+                       'native container file browsing'))
         for executable in (cli / 'smol', engine / 'smolvm'):
             probes.append((executable, ['machine', 'create', '--gpu', '--gpu-vram', '512', '--help'],
                            'local Vulkan machines'))

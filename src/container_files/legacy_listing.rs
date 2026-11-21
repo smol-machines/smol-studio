@@ -6,6 +6,15 @@ use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 // The requested path is a positional argument. Filenames never enter shell source.
 const LIST: &str = r#"cd "$1" && LC_ALL=C find . ! -name . -prune -exec sh -c 'stat -c "%f %s" "$@" && printf "\0" && printf "%s\0" "$@"' sh {} +"#;
 
+pub(super) fn unsupported(error: &str) -> bool {
+    // A running engine can predate the CLI in a newly installed Studio bundle.
+    error.starts_with("error: unrecognized subcommand 'files'")
+        || error.lines().any(|line| {
+            line.strip_prefix("Error: ").unwrap_or(line)
+                == "agent operation failed: list container files: page not found"
+        })
+}
+
 pub(super) fn list(
     socket: &Path,
     id: &str,
@@ -87,6 +96,19 @@ mod tests {
                     .any(|entry| entry.name == child && entry.kind == "dir")
             );
         }
+    }
+
+    #[test]
+    fn fallback_only_for_missing_command_or_route() {
+        assert!(unsupported(
+            "error: unrecognized subcommand 'files'\n\nUsage: smolvm engine"
+        ));
+        assert!(unsupported(
+            "Error: agent operation failed: list container files: page not found"
+        ));
+        assert!(!unsupported(
+            "Error: agent operation failed: list container files: no such directory"
+        ));
     }
 
     #[test]

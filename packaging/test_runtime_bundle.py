@@ -45,11 +45,13 @@ class CapabilitiesTests(unittest.TestCase):
                                'studio-capability-probe', '--help'],
                               ['machine', 'checkpoint-requirements', '--name',
                                'studio-capability-probe', '--help'], ['machine', 'power-off', '--help']] +
-                             ([['machine', 'create', '--gpu', '--gpu-vram', '512', '--help']] * 2
+                             ([['engine', 'files', '--socket', 'studio-probe.sock', '--container',
+                                'studio-probe', 'list', '/', '--json', '--help']] +
+                              [['machine', 'create', '--gpu', '--gpu-vram', '512', '--help']] * 2
                               if os.name == 'posix' else []))
 
     def test_missing_cli_or_engine_capability_rejects_the_bundle(self):
-        for codes in [[0] * index + [2] for index in range(10 if os.name == 'posix' else 8)]:
+        for codes in [[0] * index + [2] for index in range(11 if os.name == 'posix' else 8)]:
             results = [subprocess.CompletedProcess([], code) for code in codes]
             with patch('runtime_bundle.subprocess.run', side_effect=results):
                 with self.assertRaisesRegex(ValueError, 'bundled runtime lacks'):
