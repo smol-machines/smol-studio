@@ -267,7 +267,7 @@ fn main() {
     app_menu.update();
     assert!(settings.isEnabled());
     assert!(
-        view.itemAtIndex(view_index("Machines"))
+        view.itemAtIndex(view_index("Virtual Machines"))
             .unwrap()
             .isEnabled(),
         "Machines remains available"
@@ -394,7 +394,7 @@ fn main() {
     entry.add("Stop", &target, Verb::Stop, false);
     entry.add("Force stop…", &target, Verb::ForceStop, false);
     let snapshot = Snapshot {
-        linux_machines: vec![entry],
+        virtual_machines: vec![entry],
         containers: vec![Entry::notice("Updating containers…")],
     };
     assert!(snapshot.permits(&action));
@@ -404,17 +404,17 @@ fn main() {
     }));
     menu.update(true, true, true);
     menu.workloads(snapshot.clone());
-    let linux_machines = status_menu.itemAtIndex(1).unwrap().submenu().unwrap();
-    assert_eq!(linux_machines.title().to_string(), "Linux");
+    let virtual_machines = status_menu.itemAtIndex(1).unwrap().submenu().unwrap();
+    assert_eq!(virtual_machines.title().to_string(), "Virtual Machines");
     assert_eq!(
-        linux_machines.itemAtIndex(0).unwrap().title().to_string(),
-        "Open Linux machines…"
+        virtual_machines.itemAtIndex(0).unwrap().title().to_string(),
+        "Open virtual machines…"
     );
-    let workload = linux_machines.itemAtIndex(2).unwrap().submenu().unwrap();
-    let original_item = linux_machines.itemAtIndex(2).unwrap();
+    let workload = virtual_machines.itemAtIndex(2).unwrap().submenu().unwrap();
+    let original_item = virtual_machines.itemAtIndex(2).unwrap();
     menu.workloads(snapshot.clone());
     assert!(
-        std::ptr::eq(&*original_item, &*linux_machines.itemAtIndex(2).unwrap()),
+        std::ptr::eq(&*original_item, &*virtual_machines.itemAtIndex(2).unwrap()),
         "unchanged state must not rebuild native menus"
     );
     workload.performActionForItemAtIndex(0);
@@ -428,7 +428,7 @@ fn main() {
         "disabled actions must not dispatch"
     );
     let mut changed = snapshot;
-    if let Target::Local(runtime, _) = &mut changed.linux_machines[0].choices[0].action.target {
+    if let Target::Local(runtime, _) = &mut changed.virtual_machines[0].choices[0].action.target {
         runtime.state_dir = Some("/fixture/two".into());
     }
     assert!(
@@ -485,11 +485,11 @@ fn main() {
             entry.add("Action", &target, verb, true);
         }
         let snapshot = Snapshot {
-            linux_machines: vec![entry],
+            virtual_machines: vec![entry],
             containers: vec![],
         };
         menu.workloads(snapshot.clone());
-        let submenu = linux_machines.itemAtIndex(2).unwrap().submenu().unwrap();
+        let submenu = virtual_machines.itemAtIndex(2).unwrap().submenu().unwrap();
         for (index, verb) in verbs.into_iter().enumerate() {
             submenu.performActionForItemAtIndex(index as isize);
             menu.input(&mut raw);
@@ -712,7 +712,7 @@ fn winit_menu_probe(root: std::path::PathBuf) {
                         entry.add("Open app", &app_target, Verb::OpenApp, true);
                         entry.add("Copy app URL", &app_target, Verb::CopyApp, true);
                         self.menu.workloads(Snapshot {
-                            linux_machines: vec![entry],
+                            virtual_machines: vec![entry],
                             containers: vec![],
                         });
                         let menu = self

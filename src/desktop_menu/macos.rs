@@ -195,7 +195,7 @@ pub struct DesktopMenu {
     docker: Vec<Retained<NSMenuItem>>,
     close: Vec<Retained<NSMenuItem>>,
     enabled: Cell<Option<(bool, bool, bool)>>,
-    linux_machines: Retained<NSMenu>,
+    virtual_machines: Retained<NSMenu>,
     containers: Retained<NSMenu>,
     workload_target: RefCell<Option<Retained<StudioMenuTarget>>>,
     workload_snapshot: RefCell<Snapshot>,
@@ -282,7 +282,7 @@ impl DesktopMenu {
         for (title, key, code) in [
             ("Home", "0", Key::Num0),
             (super::model::ACTIVITY_MONITOR_TITLE, "9", Key::Num9),
-            ("Machines", "1", Key::Num1),
+            ("Virtual Machines", "1", Key::Num1),
             ("Containers", "2", Key::Num2),
             ("Images", "4", Key::Num4),
             ("Volumes", "5", Key::Num5),
@@ -319,7 +319,7 @@ impl DesktopMenu {
         status_menu.setTitle(&NSString::from_str("Smol Studio"));
         status_menu.setAutoenablesItems(false);
         add(&status_menu, "Open Smol Studio", "", Command::Show);
-        let linux_machines = submenu(mtm, &status_menu, super::model::LINUX_SECTION);
+        let virtual_machines = submenu(mtm, &status_menu, super::model::VIRTUAL_MACHINES_SECTION);
         let containers = submenu(mtm, &status_menu, "Containers");
         navigation.push(add(
             &status_menu,
@@ -379,7 +379,7 @@ impl DesktopMenu {
             docker,
             close,
             enabled: Cell::new(None),
-            linux_machines,
+            virtual_machines,
             containers,
             workload_target: RefCell::new(None),
             workload_snapshot: RefCell::new(Snapshot::default()),
@@ -494,9 +494,9 @@ impl DesktopMenu {
         }
         for (menu, entries, title, key) in [
             (
-                &self.linux_machines,
-                &snapshot.linux_machines,
-                "Open Linux machines…",
+                &self.virtual_machines,
+                &snapshot.virtual_machines,
+                "Open virtual machines…",
                 Key::Num1,
             ),
             (

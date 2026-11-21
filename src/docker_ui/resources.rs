@@ -496,7 +496,7 @@ impl DockerView {
                                 ui.strong(&machine.name);
                                 for mount in &machine.mounts {
                                     ui.horizontal_wrapped(|ui| {
-                                        ui.label(format!("Linux · {} · {}", mount.guest, mount.mode));
+                                        ui.label(format!("Virtual machine · {} · {}", mount.guest, mount.mode));
                                         if mount.exact && ui.add_enabled(enabled && matches!(machine.state.as_str(), "created" | "stopped"), egui::Button::new("Detach")).on_disabled_hover_text("Stop the machine to detach this volume.").clicked() {
                                             self.submit(runtime, Action::DetachVolume(smol_studio::machine_volumes::Attachment {volume: details.id.clone(), volume_created:details.created.clone(), machine: machine.name.clone(), machine_created:machine.created_at, guest:mount.guest.clone(), read_only:mount.mode=="ro"}));
                                         }
@@ -535,9 +535,9 @@ impl DockerView {
             }
         };
         ui.add_enabled_ui(enabled, |ui| {
-            ui.menu_button("Attach to Linux machine…", |ui| {
+            ui.menu_button("Attach to virtual machine…", |ui| {
                 if rows.is_empty() {
-                    ui.label("No local Linux machines");
+                    ui.label("No local virtual machines");
                 }
                 for row in rows {
                     let ready = matches!(row.state.as_str(), "created" | "stopped");

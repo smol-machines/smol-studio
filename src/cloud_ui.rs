@@ -672,7 +672,7 @@ impl CloudView {
             .source
             .as_ref()
             .and_then(|s| s.reference.as_deref())
-            .unwrap_or("Linux machine");
+            .unwrap_or("Virtual machine");
         design::workload_heading(
             ui,
             design::Icon::Machine,

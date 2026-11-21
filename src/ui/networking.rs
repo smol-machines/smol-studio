@@ -140,10 +140,10 @@ impl Studio {
                 }
             }
         } else if self.refresh_error {
-            ui.weak("Linux machine ports unavailable.")
+            ui.weak("Virtual machine ports unavailable.")
                 .on_hover_text(self.error.as_deref().unwrap_or_default());
         } else {
-            ui.weak("Loading Linux machine ports…");
+            ui.weak("Loading virtual machine ports…");
         }
         match &self.published_ports.result {
             Some(Ok(rows)) => bindings.extend_from_slice(rows),
@@ -196,7 +196,7 @@ impl Studio {
                         ui.monospace(&b.target);
                         ui.label(&b.protocol);
                         ui.label(match b.owner {
-                            Owner::Machine(_) => "Linux",
+                            Owner::Machine(_) => "Virtual machine",
                             Owner::Container { .. } => "Container",
                         });
                         if ui

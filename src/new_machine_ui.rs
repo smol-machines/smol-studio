@@ -140,7 +140,7 @@ impl Editor {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.label(
-                    RichText::new("Create a Linux machine on this computer.")
+                    RichText::new("Create a virtual machine on this computer.")
                         .size(12.0)
                         .color(design::palette(ui).muted),
                 );

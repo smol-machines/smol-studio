@@ -268,7 +268,7 @@ impl View {
         );
         let gap = 12.0;
         let columns = &COLUMNS[..];
-        let mut widths = [0.0, 82.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
+        let mut widths = [0.0, 110.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
         widths[0] = (ui.available_width()
             - widths.iter().sum::<f32>()
             - gap * (columns.len() - 1) as f32
@@ -499,7 +499,7 @@ mod tests {
                 group: if pid % 2 == 0 {
                     ProcessGroup::Studio
                 } else {
-                    ProcessGroup::Linux
+                    ProcessGroup::VirtualMachines
                 },
                 pid,
                 name: format!("worker-{pid}"),
@@ -558,7 +558,7 @@ mod tests {
         let mut view = View::default();
         let row = Attribution {
             totals: None,
-            group: ProcessGroup::Linux,
+            group: ProcessGroup::VirtualMachines,
             name: "left-edge-test".into(),
             kind: "Machine".into(),
             pid: 4321,
@@ -596,7 +596,7 @@ mod tests {
             egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x && b.y - a.y >= 48.0
         )));
         for (header, value) in [
-            ("Group", "Linux"),
+            ("Group", "Virtual Machines"),
             ("Process", "left-edge-test"),
             ("PID", "4321"),
             ("CPU ↓", "22.5%"),
@@ -619,7 +619,7 @@ mod tests {
                 bytes_read: Some(1024),
                 bytes_written: Some(2048),
             }),
-            group: ProcessGroup::Linux,
+            group: ProcessGroup::VirtualMachines,
             name: "dev".into(),
             kind: "Machine".into(),
             pid: 42,

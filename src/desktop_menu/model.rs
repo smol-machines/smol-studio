@@ -1,7 +1,7 @@
 use smol_studio::runtime::Runtime;
 
 pub const ACTIVITY_MONITOR_TITLE: &str = "Activity Monitor";
-pub const LINUX_SECTION: &str = "Linux";
+pub const VIRTUAL_MACHINES_SECTION: &str = "Virtual Machines";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -101,12 +101,12 @@ impl Entry {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
-    pub linux_machines: Vec<Entry>,
+    pub virtual_machines: Vec<Entry>,
     pub containers: Vec<Entry>,
 }
 impl Snapshot {
     pub fn permits(&self, action: &Action) -> bool {
-        self.linux_machines
+        self.virtual_machines
             .iter()
             .chain(&self.containers)
             .any(|e| e.permits(action))

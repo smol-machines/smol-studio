@@ -655,14 +655,14 @@ impl Studio {
                             self.workspace = Workspace::ActivityMonitor;
                         }
                         ui.add_space(12.0);
-                        design::nav_group(ui, crate::desktop_menu::model::LINUX_SECTION);
+                        design::nav_group(ui, crate::desktop_menu::model::VIRTUAL_MACHINES_SECTION);
                         if design::nav(
                             ui,
                             self.workspace == Workspace::Machines,
                             Icon::Machine,
                             "Machines",
                         )
-                        .on_hover_text("Linux machines on this computer and in the cloud")
+                        .on_hover_text("Virtual machines on this computer and in the cloud")
                         .clicked()
                         {
                             self.workspace = Workspace::Machines;
@@ -1757,7 +1757,7 @@ impl eframe::App for Studio {
                                     ui,
                                     Icon::Machine,
                                     "Your workspace starts here",
-                                    "Create a Linux machine, open a terminal, and get to work.",
+                                    "Create a virtual machine, open a terminal, and get to work.",
                                 );
                                 ui.add_space(20.0);
                                 if ui

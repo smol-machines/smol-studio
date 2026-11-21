@@ -192,7 +192,7 @@ echo kill >> "$SMOLVM_DATA_DIR/actions"
     assert!(app.workload_menu().permits(&app_action));
     assert_eq!(
         app.workload_menu()
-            .linux_machines
+            .virtual_machines
             .iter()
             .find(|e| e.title.starts_with("menu-a"))
             .unwrap()

@@ -20,7 +20,7 @@ pub const WINDOW: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ProcessGroup {
-    Linux,
+    VirtualMachines,
     Containers,
     Studio,
 }
@@ -28,7 +28,7 @@ pub enum ProcessGroup {
 impl ProcessGroup {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Linux => "Linux",
+            Self::VirtualMachines => "Virtual Machines",
             Self::Containers => "Containers",
             Self::Studio => "Studio",
         }
@@ -129,7 +129,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
                 ProcessGroup::Containers,
             )
         } else if let Some(name) = label("smol.kubernetes.name") {
-            (name.clone(), "Kubernetes VM", ProcessGroup::Linux)
+            (name.clone(), "Kubernetes VM", ProcessGroup::VirtualMachines)
         } else if label("smolvm.engine.builder")
             .or_else(|| label("smolvm.engine/builder"))
             .is_some_and(|v| !v.is_empty())
@@ -140,7 +140,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         {
             (m.name.clone(), "Shared base VM", ProcessGroup::Containers)
         } else {
-            (m.name.clone(), "Machine", ProcessGroup::Linux)
+            (m.name.clone(), "Machine", ProcessGroup::VirtualMachines)
         };
         rows.push(Attribution {
             totals: None,
@@ -538,7 +538,7 @@ cat "$SMOLVM_DATA_DIR/machines"
         assert_eq!(
             rows.iter().map(|r| r.group).collect::<Vec<_>>(),
             [
-                ProcessGroup::Linux,
+                ProcessGroup::VirtualMachines,
                 ProcessGroup::Containers,
                 ProcessGroup::Containers,
                 ProcessGroup::Studio

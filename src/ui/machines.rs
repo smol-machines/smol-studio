@@ -45,7 +45,7 @@ fn rows(
                     m.source
                         .as_ref()
                         .and_then(|s| s.reference.as_deref())
-                        .unwrap_or("Linux machine")
+                        .unwrap_or("Virtual machine")
                 ),
             state: if m.is_started() {
                 if m.is_ready() { "running" } else { "starting" }.into()
