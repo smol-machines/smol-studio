@@ -15,6 +15,7 @@ pub mod runtime;
 pub mod schedule;
 pub mod usage;
 
+pub mod build_history;
 pub mod docker;
 mod docker_cli;
 mod docker_tools;

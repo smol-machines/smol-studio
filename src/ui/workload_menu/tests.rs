@@ -84,9 +84,11 @@ echo kill >> "$SMOLVM_DATA_DIR/actions"
         target: Target::Local(runtime.clone(), "menu-a".into()),
         verb,
     };
-    app.settings = true;
+    app.open_settings();
+    assert!(!app.modal_open());
+    app.delete = Some("pending confirmation".into());
     assert!(!app.workload_menu_action(&ctx, action(Verb::Start)));
-    app.settings = false;
+    app.delete = None;
     assert!(app.workload_menu_action(&ctx, action(Verb::Start)));
     assert!(
         !app.workload_menu_action(&ctx, action(Verb::Start)),

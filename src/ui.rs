@@ -1,4 +1,5 @@
 mod agents;
+mod builds;
 mod help;
 mod machines;
 mod networking;
@@ -31,6 +32,8 @@ enum Tab {
 enum Workspace {
     Home,
     Help,
+    Settings,
+    Builds,
     Networking,
     ActivityMonitor,
     Machines,
@@ -51,6 +54,7 @@ pub struct Studio {
     terminals: crate::terminal_ui::Terminals,
     machine_consoles: crate::terminal_ui::Terminals,
     docker: crate::docker_ui::DockerView,
+    builds: builds::View,
     kubernetes: crate::kubernetes_agent::KubernetesAgent,
     runtime: Runtime,
     worker: Worker,
@@ -85,7 +89,6 @@ pub struct Studio {
     force_stop: Option<(String, Option<u32>)>,
     queued_force_stop: Option<Operation>,
     delete: Option<String>,
-    settings: bool,
     #[cfg(target_os = "linux")]
     installation: crate::installation_ui::View,
     settings_error: Option<String>,
@@ -207,9 +210,9 @@ impl Studio {
             force_stop: None,
             queued_force_stop: None,
             delete: None,
-            settings: false,
             #[cfg(target_os = "linux")]
             installation: crate::installation_ui::View::default(),
+            builds: Default::default(),
             settings_error: None,
             settings_appearance_error: None,
             #[cfg(target_os = "macos")]
@@ -582,6 +585,12 @@ impl Studio {
                 self.open_settings();
                 self.account_settings = true;
             }
+            Destination::Builds => {
+                if self.workspace != Workspace::Builds {
+                    self.builds = Default::default();
+                    self.workspace = Workspace::Builds;
+                }
+            }
             Destination::Settings => self.open_settings(),
             Destination::Docker(kind) if !self.docker.navigating() => {
                 if self.workspace != Workspace::Containers || self.docker.destination() != kind {
@@ -603,7 +612,8 @@ impl Studio {
             || self.editing.is_some()
             || self.force_stop.is_some()
             || self.delete.is_some()
-            || self.settings
+            || self.settings_picker.is_open()
+            || self.installation_mutating()
             // A background Docker operation can finish with a retry dialog.
             // Its hidden form must not disable another workspace.
             || (self.workspace == Workspace::Containers && self.docker.modal_open())
@@ -730,12 +740,30 @@ impl Studio {
                                         self.docker.navigate(&self.runtime, kind);
                                     }
                                 }
+                                if section == "Containers"
+                                    && design::nav(
+                                        ui,
+                                        self.workspace == Workspace::Builds,
+                                        Icon::Build,
+                                        "Builds",
+                                    )
+                                    .clicked()
+                                {
+                                    self.navigate(crate::navigation_ui::Destination::Builds);
+                                }
                             });
                         }
                     });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.add_space(4.0);
-                    if design::nav(ui, self.settings, Icon::Settings, "Settings").clicked() {
+                    if design::nav(
+                        ui,
+                        self.workspace == Workspace::Settings,
+                        Icon::Settings,
+                        "Settings",
+                    )
+                    .clicked()
+                    {
                         self.open_settings();
                     }
                     if design::nav(ui, self.workspace == Workspace::Help, Icon::Help, "Help")
@@ -1283,7 +1311,6 @@ impl Studio {
             self.create = None;
             self.force_stop = None;
             self.delete = None;
-            self.settings = false;
             return;
         }
         if let Some(mut editor) = self.editing.take() {
@@ -1368,7 +1395,6 @@ impl Studio {
                 self.delete = None;
             }
         }
-        self.settings_dialog(ctx, frame);
     }
 }
 
@@ -1426,18 +1452,10 @@ impl eframe::App for Studio {
         self.kubernetes.poll_agent(&self.runtime);
         let docker_visible = self.workspace == Workspace::Containers && visible;
         self.docker.logs_visibility(docker_visible);
-        self.docker.sample_usage(
-            ctx,
-            &self.runtime,
-            docker_visible,
-            self.settings || self.switcher.open,
-        );
-        self.docker.watch(
-            ctx,
-            &self.runtime,
-            docker_visible,
-            self.settings || self.switcher.open,
-        );
+        self.docker
+            .sample_usage(ctx, &self.runtime, docker_visible, self.switcher.open);
+        self.docker
+            .watch(ctx, &self.runtime, docker_visible, self.switcher.open);
         if ctx.input(|i| i.viewport().close_requested())
             && (self.pending.as_ref().is_some_and(Operation::is_mutation)
                 || self.cloud.mutating()
@@ -1510,7 +1528,8 @@ impl eframe::App for Studio {
 
         self.cloud.logic(
             ctx,
-            active && (self.workspace == Workspace::Machines || self.settings),
+            active
+                && (self.workspace == Workspace::Machines || self.workspace == Workspace::Settings),
         );
         self.receive_menu_app_failure(ctx);
         if self.cloud.take_local_change() {
@@ -1529,7 +1548,6 @@ impl eframe::App for Studio {
             self.pending.is_some()
                 || self.inventory.busy()
                 || self.files.modal_open()
-                || self.settings
                 || self.switcher.open
                 || self.create.is_some()
                 || self.editing.is_some()
@@ -1617,6 +1635,8 @@ impl eframe::App for Studio {
                     } else {
                         match self.workspace {
                             Workspace::Networking => "Networking".to_owned(),
+                            Workspace::Settings => "Settings".to_owned(),
+                            Workspace::Builds => "Builds".to_owned(),
                             Workspace::Help => "Help".to_owned(),
                             Workspace::Home => "Your workspace".to_owned(),
                             Workspace::ActivityMonitor => {
@@ -1692,6 +1712,8 @@ impl eframe::App for Studio {
                     )
                     .show(ui, |ui| self.networking_overview(ui));
             }
+            Workspace::Settings => self.settings_page(ui, frame),
+            Workspace::Builds => self.builds.show(ui),
             Workspace::Help => self.help_page(ui),
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),

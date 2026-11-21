@@ -268,7 +268,7 @@ impl Studio {
         }
         if self.location != Location::Cloud && !self.inventory_valid {
             ui.label("Local runtime unavailable");
-            if ui.button("Runtime settings…").clicked() {
+            if ui.button("Runtime settings").clicked() {
                 self.open_settings();
                 self.account_settings = false;
             }

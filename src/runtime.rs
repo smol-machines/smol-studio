@@ -743,19 +743,26 @@ pub(crate) fn capture_cooperative(
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum OutputMode {
+pub(crate) enum OutputMode {
     Capture,
+    Progress,
     Cooperative,
     Discard,
 }
 
-fn capture_controlled(
+pub(crate) fn capture_controlled(
     command: &mut Command,
     timeout: Duration,
     limit: u64,
     shutdown: &AtomicBool,
     mode: OutputMode,
 ) -> Result<Captured, String> {
+    // Buildx writes its ordinary progress transcript to stderr.
+    let stderr_limit = if mode == OutputMode::Progress {
+        limit
+    } else {
+        ERROR_LIMIT
+    };
     let cooperative = mode == OutputMode::Cooperative;
     let mut stdout = tempfile::tempfile().map_err(|e| e.to_string())?;
     let mut stderr = tempfile::tempfile().map_err(|e| e.to_string())?;
@@ -794,7 +801,7 @@ fn capture_controlled(
         } else if stdout.metadata().map(|m| m.len() > limit).unwrap_or(true)
             || stderr
                 .metadata()
-                .map(|m| m.len() > ERROR_LIMIT)
+                .map(|m| m.len() > stderr_limit)
                 .unwrap_or(true)
         {
             Some(
@@ -811,7 +818,7 @@ fn capture_controlled(
                 || stdout.metadata().map(|m| m.len() > limit).unwrap_or(true)
                 || stderr
                     .metadata()
-                    .map(|m| m.len() > ERROR_LIMIT)
+                    .map(|m| m.len() > stderr_limit)
                     .unwrap_or(true)
             {
                 let _ = child.kill();
@@ -837,7 +844,7 @@ fn capture_controlled(
     drop(control);
     Ok(Captured {
         stdout: read_limited(&mut stdout, limit)?,
-        stderr: read_limited(&mut stderr, ERROR_LIMIT)?,
+        stderr: read_limited(&mut stderr, stderr_limit)?,
         code: outcome.code(),
         success: outcome.success(),
     })

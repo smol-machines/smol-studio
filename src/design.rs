@@ -76,6 +76,7 @@ pub fn disable_dialog_background(ui: &mut egui::Ui) {
 
 #[derive(Clone, Copy)]
 pub enum Icon {
+    Build,
     Activity,
     Help,
     Machine,
@@ -94,6 +95,18 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
     let stroke = Stroke::new(1.5, color);
     let point = |x: f32, y: f32| r.min + egui::vec2(x * r.width(), y * r.height());
     match kind {
+        Icon::Build => {
+            for y in [0.32, 0.57, 0.82] {
+                painter.add(egui::Shape::line(
+                    vec![point(0.04, y), point(0.5, y + 0.17), point(0.96, y)],
+                    stroke,
+                ));
+            }
+            painter.add(egui::Shape::line(
+                vec![point(0.04, 0.32), point(0.5, 0.12), point(0.96, 0.32)],
+                stroke,
+            ));
+        }
         Icon::Activity => {
             painter.add(egui::Shape::line(
                 vec![

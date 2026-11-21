@@ -112,13 +112,15 @@ esac
         )
         .is_err()
     );
-    app.settings = true;
+    app.open_settings();
+    assert!(!app.modal_open());
+    app.delete = Some("pending confirmation".into());
     assert!(
         call(&mut app, "studio_local_machines", json!({}))
             .unwrap_err()
             .contains("busy")
     );
-    app.settings = false;
+    app.delete = None;
     let created = call(
         &mut app,
         "studio_create_local_machine",

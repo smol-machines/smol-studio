@@ -98,35 +98,31 @@ impl View {
         }
     }
 
-    /// Returns true when the whole Settings dialog should close.
-    pub fn show(&mut self, ctx: &egui::Context) -> bool {
+    pub fn show(&mut self, ui: &mut egui::Ui) {
         self.poll();
-        let mut window_open = true;
+        let ctx = ui.ctx().clone();
         let mut back = false;
         let mut refresh = false;
         let mut restore = None;
         let busy = self.job.is_some();
-        let mut window = egui::Window::new("Installed versions")
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(510.0);
-        if !self.restoring {
-            window = window.open(&mut window_open);
+        ui.label(design::heading("Installed versions", 18.0));
+        ui.label(RichText::new("Restore an installed version of Studio.").size(13.0));
+        ui.label(
+            RichText::new(
+                "Running workloads keep their current runtime. Saved data is not rolled back.",
+            )
+            .size(12.0)
+            .color(design::palette(ui).muted),
+        );
+        ui.add_space(14.0);
+        let before_error = ui.cursor().top();
+        if let Some(error) = &self.error {
+            design::error_notice(ui, "Could not finish the installation task.", error);
+            ui.label("Refresh the list before trying again.");
+            ui.add_space(8.0);
         }
-        window.show(ctx, |ui| {
-            ui.set_width(510.0);
-            ui.label(RichText::new("Restore an installed version of Studio.").size(13.0));
-            ui.label(RichText::new("Running workloads keep their current runtime. Saved data is not rolled back.").size(12.0).color(design::palette(ui).muted));
-            ui.add_space(14.0);
-            let before_error = ui.cursor().top();
-            if let Some(error) = &self.error {
-                design::error_notice(ui, "Could not finish the installation task.", error);
-                ui.label("Refresh the list before trying again.");
-                ui.add_space(8.0);
-            }
-            let error_height = ui.cursor().top() - before_error;
-            egui::ScrollArea::vertical().id_salt("installed-studio-versions")
+        let error_height = ui.cursor().top() - before_error;
+        egui::ScrollArea::vertical().id_salt("installed-studio-versions")
                 .max_height((ctx.content_rect().height() - 340.0 - error_height).clamp(130.0, 300.0))
                 .auto_shrink([false, false]).show(ui, |ui| {
                     if let Some(inventory) = &self.inventory {
@@ -167,51 +163,84 @@ impl View {
                         ui.label("Install the packaged Linux app with smol-studio --install to manage its versions here.");
                     }
                 });
-            ui.add_space(12.0);
-            if self.review {
-                ui.label(RichText::new("Use the selected version the next time Studio opens?").strong());
-                ui.add_space(8.0);
-            }
-            if let Some(message) = &self.feedback {
-                ui.label(RichText::new(message).color(design::palette(ui).green));
-                ui.add_space(8.0);
-            }
-            ui.separator();
+        ui.add_space(12.0);
+        if self.review {
+            ui.label(
+                RichText::new("Use the selected version the next time Studio opens?").strong(),
+            );
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                back = ui.add_enabled(!self.restoring, egui::Button::new("Back to Settings")).clicked();
-                refresh = ui.add_enabled(!busy, egui::Button::new("Refresh")).clicked();
-                if busy {
-                    ui.spinner();
-                    ui.label(if self.restoring { "Verifying…" } else { "Loading…" });
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let choice = self.inventory.as_ref().and_then(|inventory| {
-                        inventory.versions.iter().find(|v| Some(&v.id) == self.selected.as_ref() && v.id != inventory.current)
-                            .map(|v| RestoreRequest { current: inventory.current.clone(), target: v.id.clone() })
-                    });
-                    if ui.add_enabled(!busy && choice.is_some(), design::primary(ui, if self.review { "Restore version" } else { "Review restore" })).clicked() {
-                        if self.review { restore = choice; } else { self.review = true; }
-                    }
+        }
+        if let Some(message) = &self.feedback {
+            ui.label(RichText::new(message).color(design::palette(ui).green));
+            ui.add_space(8.0);
+        }
+        ui.separator();
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            back = ui
+                .add_enabled(!self.restoring, egui::Button::new("Back to Settings"))
+                .clicked();
+            refresh = ui
+                .add_enabled(!busy, egui::Button::new("Refresh"))
+                .clicked();
+            if busy {
+                ui.spinner();
+                ui.label(if self.restoring {
+                    "Verifying…"
+                } else {
+                    "Loading…"
                 });
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let choice = self.inventory.as_ref().and_then(|inventory| {
+                    inventory
+                        .versions
+                        .iter()
+                        .find(|v| {
+                            Some(&v.id) == self.selected.as_ref() && v.id != inventory.current
+                        })
+                        .map(|v| RestoreRequest {
+                            current: inventory.current.clone(),
+                            target: v.id.clone(),
+                        })
+                });
+                if ui
+                    .add_enabled(
+                        !busy && choice.is_some(),
+                        design::primary(
+                            ui,
+                            if self.review {
+                                "Restore version"
+                            } else {
+                                "Review restore"
+                            },
+                        ),
+                    )
+                    .clicked()
+                {
+                    if self.review {
+                        restore = choice;
+                    } else {
+                        self.review = true;
+                    }
+                }
             });
         });
         if refresh {
-            self.refresh(ctx);
+            self.refresh(&ctx);
         }
         if let Some(request) = restore {
             self.restoring = true;
             self.error = None;
             self.feedback = None;
-            self.start(ctx, move || {
+            self.start(&ctx, move || {
                 restore_version(&request)
                     .map(|_| Outcome::Restored(request.target))
                     .map_err(|e| e.to_string())
             });
         }
-        if back || !window_open {
+        if back {
             self.open = false;
         }
-        !window_open
     }
 }
