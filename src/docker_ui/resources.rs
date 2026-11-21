@@ -88,6 +88,57 @@ fn bool_label(value: Option<bool>) -> &'static str {
     }
 }
 
+fn network_field(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [90.0, 20.0],
+            egui::Label::new(RichText::new(label).color(design::palette(ui).muted))
+                .halign(egui::Align::Min),
+        );
+        if value.is_empty() {
+            ui.label("—");
+        } else if copy {
+            let response = ui
+                .add(
+                    egui::Button::new(RichText::new(value).monospace())
+                        .frame(false)
+                        .truncate(),
+                )
+                .on_hover_text(format!("Copy {label}\n{value}"));
+            if response.clicked() {
+                ui.ctx().copy_text(value.to_owned());
+            }
+        } else {
+            ui.add(egui::Label::new(value).truncate())
+                .on_hover_text(value);
+        }
+    });
+}
+
+fn network_overview(ui: &mut egui::Ui, details: &smol_studio::network::Details) {
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.spacing_mut().interact_size.y = 20.0;
+    if details.subnets.is_empty() {
+        network_field(ui, "Subnets", "None reported", false);
+    }
+    for (index, subnet) in details.subnets.iter().enumerate() {
+        if index > 0 {
+            ui.separator();
+        }
+        network_field(ui, "Subnet", &subnet.subnet, true);
+        network_field(ui, "Gateway", &subnet.gateway, true);
+        if !subnet.range.is_empty() {
+            network_field(ui, "Address range", &subnet.range, true);
+        }
+    }
+    ui.separator();
+    network_field(ui, "Driver", &details.driver, false);
+    network_field(ui, "Scope", &details.scope, false);
+    network_field(ui, "Internal", bool_label(details.internal), false);
+    network_field(ui, "IPv6 enabled", bool_label(details.ipv6), false);
+    network_field(ui, "Network ID", &details.id, true);
+}
+
 impl DockerView {
     pub(super) fn resource_list(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
         egui::Panel::left("storage-list")
@@ -419,7 +470,11 @@ impl DockerView {
         });
     }
     fn resource_tabs(&mut self, ui: &mut egui::Ui, containers: usize) {
-        ui.add_space(20.0);
+        ui.add_space(if self.kind == Kind::Networks {
+            6.0
+        } else {
+            20.0
+        });
         ui.horizontal(|ui| {
             for (tab, label) in [
                 (Tab::Overview, "Overview".to_owned()),
@@ -431,7 +486,11 @@ impl DockerView {
             }
         });
         ui.separator();
-        ui.add_space(16.0);
+        ui.add_space(if self.kind == Kind::Networks {
+            4.0
+        } else {
+            16.0
+        });
     }
     fn empty_connections(ui: &mut egui::Ui) {
         design::card(ui.ctx()).show(ui, |ui| {
@@ -446,60 +505,32 @@ impl DockerView {
         details: &smol_studio::network::Details,
         enabled: bool,
     ) {
-        design::resource_heading(
-            ui,
-            design::Icon::Network,
-            &details.name,
-            "Container network",
-        );
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(24.0), egui::Sense::hover());
+            design::icon(
+                ui.painter(),
+                rect,
+                design::Icon::Network,
+                design::palette(ui).muted,
+            );
+            if ui
+                .add(
+                    egui::Button::new(design::heading(&details.name, 20.0))
+                        .frame(false)
+                        .truncate(),
+                )
+                .on_hover_text(format!("Copy network name\n{}", details.name))
+                .clicked()
+            {
+                ui.ctx().copy_text(details.name.clone());
+            }
+        });
         self.resource_tabs(ui, details.endpoints.len());
         egui::ScrollArea::vertical()
             .id_salt(("network-details", &details.id, self.resource_tab))
             .auto_shrink([false, false])
             .show(ui, |ui| match self.resource_tab {
-                Tab::Overview => {
-                    if ui.button("Copy network name").clicked() {
-                        ui.ctx().copy_text(details.name.clone());
-                    }
-                    ui.add_space(16.0);
-                    design::card(ui.ctx()).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        design::property(ui, "Driver", &details.driver);
-                        design::property(ui, "Scope", &details.scope);
-                        design::property(ui, "Internal network", bool_label(details.internal));
-                        design::property(ui, "IPv6 enabled", bool_label(details.ipv6));
-                    });
-                    ui.add_space(20.0);
-                    ui.label(design::heading("Subnets & gateways", 14.0));
-                    ui.add_space(8.0);
-                    if details.subnets.is_empty() {
-                        ui.label(
-                            RichText::new("No IP address pools reported for this network.")
-                                .size(12.0)
-                                .color(design::palette(ui).muted),
-                        );
-                    }
-                    for (index, subnet) in details.subnets.iter().enumerate() {
-                        ui.push_id(index, |ui| {
-                            design::card(ui.ctx()).show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                metadata(ui, "Subnet", &subnet.subnet, true);
-                                ui.add_space(10.0);
-                                metadata(ui, "Gateway", &subnet.gateway, true);
-                                if !subnet.range.is_empty() {
-                                    ui.add_space(10.0);
-                                    metadata(ui, "Address range", &subnet.range, true);
-                                }
-                            });
-                        });
-                        ui.add_space(8.0);
-                    }
-                    ui.add_space(12.0);
-                    design::card(ui.ctx()).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        metadata(ui, "Network ID", &details.id, true);
-                    });
-                }
+                Tab::Overview => network_overview(ui, details),
                 Tab::Containers => {
                     ui.label(
                         RichText::new("Attached endpoints reported by this network.")
@@ -559,5 +590,79 @@ impl DockerView {
                     }
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dual_stack_overview_fits_a_narrow_inspector_and_copies_the_full_id() {
+        use smol_studio::network::{Details, Subnet};
+        let details = Details {
+            id: "0123456789abcdef".repeat(4),
+            name: "dev".into(),
+            driver: "bridge".into(),
+            scope: "local".into(),
+            internal: Some(false),
+            ipv6: Some(true),
+            subnets: vec![
+                Subnet {
+                    subnet: "10.0.0.0/24".into(),
+                    gateway: "10.0.0.1".into(),
+                    range: String::new(),
+                },
+                Subnet {
+                    subnet: "fd42::/64".into(),
+                    gateway: "fd42::1".into(),
+                    range: "fd42::100/120".into(),
+                },
+            ],
+            endpoints: vec![],
+        };
+        let ctx = egui::Context::default();
+        design::theme(&ctx);
+        let frame = |events| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(340.0, 420.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let width = ui.available_width();
+                    let rect = ui.scope(|ui| network_overview(ui, &details)).response.rect;
+                    assert!(rect.width() <= width + 1.0, "{rect:?}");
+                    assert!(rect.height() < 300.0, "{rect:?}");
+                },
+            );
+            out.textures_delta.clear();
+            out
+        };
+        let out = frame(vec![]);
+        let id_label = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == "Network ID" => Some(t.pos),
+                _ => None,
+            })
+            .expect("Network ID row");
+        let pos = egui::pos2(150.0, id_label.y + 6.0);
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(pos), click(true)]);
+        let output = frame(vec![click(false)]);
+        assert!(output.platform_output.commands.iter().any(
+            |cmd| matches!(cmd, egui::OutputCommand::CopyText(value) if value == &details.id)
+        ));
     }
 }
