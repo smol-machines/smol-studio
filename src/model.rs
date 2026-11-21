@@ -162,7 +162,7 @@ impl Default for NewMachine {
             image: String::new(),
             cpus: Self::local_cpu_limit().min(4),
             memory_mib: 8192,
-            network: false,
+            network: true,
             ssh_agent: false,
             init_script: String::new(),
             folders: vec![],

@@ -1546,17 +1546,22 @@ esac
             executable: "/path with spaces/smolvm".into(),
             state_dir: Some("/state with spaces".into()),
         };
-        let args = runtime
-            .args(&Operation::Create(NewMachine {
-                name: "dev".into(),
-                image: "/images/a $(touch bad).tar".into(),
-                ..Default::default()
-            }))
-            .unwrap();
+        let mut machine = NewMachine {
+            name: "dev".into(),
+            image: "/images/a $(touch bad).tar".into(),
+            ..Default::default()
+        };
+        let args = runtime.args(&Operation::Create(machine.clone())).unwrap();
         assert!(args.contains(&"--local".into()));
         assert!(!args.contains(&"--state-dir".into()));
-        assert_eq!(args.last().unwrap(), "/images/a $(touch bad).tar");
-        assert!(!args.iter().any(|a| a == "--net"));
+        assert!(
+            args.windows(2)
+                .any(|pair| pair[0] == "--image" && pair[1] == machine.image.as_str())
+        );
+        assert!(args.iter().any(|a| a == "--net"));
+        machine.network = false;
+        let offline = runtime.args(&Operation::Create(machine)).unwrap();
+        assert!(!offline.iter().any(|a| a == "--net"));
         let logs = runtime
             .args(&Operation::Logs("name; echo bad".into()))
             .unwrap();
