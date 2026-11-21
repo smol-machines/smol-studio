@@ -67,6 +67,7 @@ enum DetailTab {
 pub struct KubernetesView {
     agent: Option<agents::Pending>,
     host_contexts: contexts::View,
+    terminal_setup_open: bool,
     runtime: Option<Runtime>,
     clusters: Arc<[Cluster]>,
     details: Option<Arc<Details>>,
@@ -109,7 +110,11 @@ impl KubernetesView {
         }
     }
     pub fn take_context_failure(&mut self) -> bool {
-        self.host_contexts.take_menu_failure()
+        let failed = self.host_contexts.take_menu_failure();
+        if failed {
+            self.terminal_setup_open = true;
+        }
+        failed
     }
 
     pub fn mutating(&self) -> bool {
@@ -177,7 +182,8 @@ impl KubernetesView {
 
     pub fn logic(&mut self, ctx: &egui::Context, runtime: &Runtime, visible: bool) {
         self.poll_agent(ctx, runtime);
-        self.host_contexts.logic(ctx, visible);
+        self.host_contexts
+            .logic(ctx, visible && self.terminal_setup_open);
         if self.runtime.as_ref() != Some(runtime) && !self.mutating() {
             self.pending = None;
             self.runtime = Some(runtime.clone());
@@ -386,6 +392,7 @@ impl KubernetesView {
                                 },
                             );
                         }
+                        ui.toggle_value(&mut self.terminal_setup_open, "Command-line tools");
                         if self.pending.is_some() {
                             ui.spinner();
                         }
@@ -399,7 +406,38 @@ impl KubernetesView {
                         }
                     });
                 }
-                ui.add_enabled_ui(!self.mutating(), |ui| self.host_contexts.ui(ui));
+                if self.terminal_setup_open {
+                    ui.separator();
+                    ui.label("Choose where kubectl sends commands from this computer.");
+                    ui.add_enabled_ui(!self.mutating(), |ui| self.host_contexts.ui(ui));
+                    if let Some(details) = self.details.clone().filter(|d| d.cluster.ready()) {
+                        let name = &details.cluster.name;
+                        let enabled = self.valid && self.foreground_available() && !self.mutating();
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add_enabled(
+                                    enabled,
+                                    egui::Button::new(format!("Use {name} in terminal")),
+                                )
+                                .clicked()
+                            {
+                                self.submit(&ctx, runtime, Action::UseWithKubectl(name.clone()));
+                            }
+                            if ui
+                                .add_enabled(enabled, egui::Button::new("Export connection file…"))
+                                .on_hover_text("Save this cluster’s kubeconfig.")
+                                .clicked()
+                            {
+                                self.exporting = Some(name.clone());
+                                self.picker.open_file(
+                                    frame,
+                                    Some(&format!("smol-{name}.kubeconfig")),
+                                    &ctx,
+                                );
+                            }
+                        });
+                    }
+                }
             });
         egui::Panel::left("kubernetes-clusters")
             .resizable(true)
@@ -466,7 +504,7 @@ impl KubernetesView {
                     ui.add_space(12.0);
                 }
                 if let Some(details) = self.details.clone() {
-                    self.details_ui(ui, runtime, frame, &details);
+                    self.details_ui(ui, runtime, &details);
                 } else if !self.valid {
                     ui.add_space(70.0);
                     if self.error.is_some() {
@@ -516,13 +554,7 @@ impl KubernetesView {
         open_settings
     }
 
-    fn details_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        runtime: &Runtime,
-        frame: &eframe::Frame,
-        details: &Details,
-    ) {
+    fn details_ui(&mut self, ui: &mut egui::Ui, runtime: &Runtime, details: &Details) {
         let ctx = ui.ctx().clone();
         let cluster = &details.cluster;
         if self.filter_cluster != cluster.name {
@@ -540,14 +572,6 @@ impl KubernetesView {
         ui.add_space(16.0);
         let enabled = self.foreground_available() && self.valid && !self.host_contexts.mutating();
         ui.horizontal_wrapped(|ui| {
-            if cluster.ready()
-                && ui
-                    .add_enabled(enabled, design::primary(ui, "Use with kubectl"))
-                    .on_hover_text("Set the active kubectl context on this computer.")
-                    .clicked()
-            {
-                self.submit(&ctx, runtime, Action::UseWithKubectl(cluster.name.clone()));
-            }
             if cluster.can_start()
                 && ui
                     .add_enabled(enabled, egui::Button::new("Start"))
@@ -561,21 +585,6 @@ impl KubernetesView {
                 self.submit(&ctx, runtime, Action::Stop(cluster.name.clone()));
             }
             ui.menu_button("Actions", |ui| {
-                if ui
-                    .add_enabled(
-                        enabled && cluster.ready(),
-                        egui::Button::new("Export kubeconfig…"),
-                    )
-                    .clicked()
-                {
-                    ui.close();
-                    self.exporting = Some(cluster.name.clone());
-                    self.picker.open_file(
-                        frame,
-                        Some(&format!("smol-{}.kubeconfig", cluster.name)),
-                        &ctx,
-                    );
-                }
                 if ui
                     .add_enabled(
                         enabled && cluster.phase != "stopped",
@@ -1121,6 +1130,70 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
 mod tests {
     use super::*;
     #[test]
+    fn terminal_connections_are_optional_when_browsing_a_cluster() {
+        let ctx = egui::Context::default();
+        let mut view = KubernetesView {
+            valid: true,
+            details: Some(Arc::new(Details {
+                cluster: Cluster {
+                    name: "dev".into(),
+                    machine: "dev".into(),
+                    version: "v1".into(),
+                    phase: "ready".into(),
+                    endpoints: Default::default(),
+                },
+                workloads: vec![],
+                resources: vec![],
+                resources_error: None,
+                local_images: None,
+                images_error: None,
+            })),
+            ..Default::default()
+        };
+        let draw = |view: &mut KubernetesView| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1024.0, 768.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    view.ui(ui, &runtime("smol"), &eframe::Frame::_new_kittest());
+                },
+            );
+            out.textures_delta.clear();
+            out.shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let normal = draw(&mut view);
+        assert!(normal.iter().any(|s| s == "Pods"));
+        assert!(normal.iter().any(|s| s == "Command-line tools"));
+        for label in [
+            "Terminal connection",
+            "Use dev in terminal",
+            "Export connection file…",
+        ] {
+            assert!(!normal.iter().any(|s| s == label));
+        }
+        view.terminal_setup_open = true;
+        let setup = draw(&mut view);
+        for label in [
+            "Terminal connection",
+            "Use dev in terminal",
+            "Export connection file…",
+        ] {
+            assert!(setup.iter().any(|s| s == label));
+        }
+    }
+
+    #[test]
     fn cluster_tabs_scope_resources_by_kind_and_namespace() {
         let mut details = Details {
             cluster: Cluster {
@@ -1159,12 +1232,7 @@ mod tests {
         let ctx = egui::Context::default();
         let render = |view: &mut KubernetesView, details: &Details| {
             let mut out = ctx.run_ui(Default::default(), |ui| {
-                view.details_ui(
-                    ui,
-                    &runtime("smol"),
-                    &eframe::Frame::_new_kittest(),
-                    details,
-                )
+                view.details_ui(ui, &runtime("smol"), details)
             });
             out.textures_delta.clear();
             out.shapes

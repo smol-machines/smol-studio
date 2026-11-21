@@ -97,14 +97,14 @@ impl View {
     pub fn menu(&self, enabled: bool) -> ContextMenu {
         let notice = if self.pending.is_some() {
             Some(if self.mutating() {
-                "Switching context…"
+                "Switching terminal connection…"
             } else {
-                "Reading host contexts…"
+                "Loading connections…"
             })
         } else if self.error.is_some() {
-            Some("Could not read or switch context; open Kubernetes for details")
+            Some("Open Kubernetes → Command-line tools to check the connection")
         } else if self.snapshot.as_ref().is_none_or(|s| s.contexts.is_empty()) {
-            Some("No host Kubernetes contexts")
+            Some("No saved connections")
         } else {
             None
         };
@@ -137,7 +137,7 @@ impl View {
         let mut selection = None;
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("kubectl context");
+            ui.label("Terminal connection");
             let current = self
                 .snapshot
                 .as_ref()
@@ -187,7 +187,7 @@ impl View {
             if ui
                 .add_enabled(
                     self.pending.is_none(),
-                    egui::Button::new("Refresh contexts"),
+                    egui::Button::new("Refresh connections"),
                 )
                 .clicked()
             {
@@ -198,7 +198,7 @@ impl View {
             }
         });
         if let Some(error) = &self.error {
-            design::error_notice(ui, "Kubernetes context needs attention", error);
+            design::error_notice(ui, "Terminal connection unavailable", error);
         }
         if let Some(selection) = selection {
             self.select(ui.ctx(), selection);

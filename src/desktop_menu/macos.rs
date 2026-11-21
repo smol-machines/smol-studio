@@ -319,7 +319,7 @@ impl DesktopMenu {
         add(&status_menu, "Open Smol Studio", "", Command::Show);
         let environments = submenu(mtm, &status_menu, "Environments");
         let containers = submenu(mtm, &status_menu, "Containers");
-        let contexts = submenu(mtm, &status_menu, "Kubernetes context");
+        let contexts = submenu(mtm, &status_menu, "Kubernetes terminal connection");
         navigation.push(add(
             &status_menu,
             "System resources",
@@ -548,7 +548,12 @@ impl DesktopMenu {
             self.contexts.addItem(&entry);
         }
         if snapshot.contexts.choices.len() > 200 {
-            let notice = item(mtm, "More contexts are available in Kubernetes", "", None);
+            let notice = item(
+                mtm,
+                "More connections in Kubernetes → Command-line tools",
+                "",
+                None,
+            );
             notice.setEnabled(false);
             self.contexts.addItem(&notice);
         }
