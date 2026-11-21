@@ -16,13 +16,6 @@ use std::time::Instant;
 
 use crate::design::{self, Icon, theme};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Filter {
-    All,
-    Running,
-    Stopped,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Hash)]
 enum Tab {
     Overview,
@@ -67,7 +60,7 @@ pub struct Studio {
     selected_row_position: Option<usize>,
     location: Location,
     account_settings: bool,
-    filter: Filter,
+    state_filter: Option<String>,
     query: String,
     tab: Tab,
     logs: crate::live_logs_ui::LiveLogs,
@@ -182,7 +175,7 @@ impl Studio {
             selected_row_position: None,
             location: Location::All,
             account_settings: false,
-            filter: Filter::All,
+            state_filter: None,
             query: String::new(),
             tab: Tab::Overview,
             logs: crate::live_logs_ui::LiveLogs::default(),
@@ -396,7 +389,7 @@ impl Studio {
                         self.tab = Tab::Overview;
                         self.logs.reset();
                         self.query.clear();
-                        self.filter = Filter::All;
+                        self.state_filter = None;
                     }
                 }
                 Err(e) => {
@@ -1553,7 +1546,7 @@ impl eframe::App for Studio {
                                 ui.add_space(16.0);
                                 if ui.button("Clear filters").clicked() {
                                     self.query.clear();
-                                    self.filter = Filter::All;
+                                    self.state_filter = None;
                                     self.location = Location::All;
                                 }
                             });

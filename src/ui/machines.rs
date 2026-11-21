@@ -24,9 +24,9 @@ fn rows(
     local: &[Machine],
     cloud: &[smol_cloud::types::Machine],
     location: Location,
-    filter: Filter,
+    filter: Option<&str>,
     query: &str,
-) -> Vec<Row> {
+) -> (Vec<Row>, std::collections::BTreeSet<String>) {
     let mut rows = Vec::new();
     if location != Location::Cloud {
         rows.extend(local.iter().map(|m| Row {
@@ -54,11 +54,16 @@ fn rows(
             },
         }));
     }
+    // Collect before filtering so search and the current choice cannot hide other states.
+    let states = rows
+        .iter()
+        .map(|r| &r.state)
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .collect();
     let query = query.trim().to_lowercase();
     rows.retain(|m| {
-        (filter == Filter::All
-            || (filter == Filter::Running && m.state == "running")
-            || (filter == Filter::Stopped && matches!(m.state.as_str(), "created" | "stopped")))
+        filter.is_none_or(|state| state == m.state)
             && (m.name.to_lowercase().contains(&query)
                 || m.source.to_lowercase().contains(&query)
                 || matches!(&m.target, Target::Cloud(id) if id.to_lowercase().contains(&query)))
@@ -74,7 +79,7 @@ fn rows(
                 _ => std::cmp::Ordering::Equal,
             })
     });
-    rows
+    (rows, states)
 }
 
 fn reconcile_selection(
@@ -171,14 +176,14 @@ impl Studio {
         if self.cloud.take_created_selection() {
             self.selected_cloud = true;
             self.location = Location::All;
-            self.filter = Filter::All;
+            self.state_filter = None;
             self.query.clear();
         }
-        let rows = rows(
+        let (rows, mut states) = rows(
             &self.machines,
             self.cloud.inventory(),
             self.location,
-            self.filter,
+            self.state_filter.as_deref(),
             &self.query,
         );
         let current = if self.selected_cloud {
@@ -207,15 +212,40 @@ impl Studio {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 egui::ComboBox::from_id_salt("machine-state-filter")
                     .width(90.0)
-                    .selected_text(match self.filter {
-                        Filter::All => "Any state",
-                        Filter::Running => "Running",
-                        Filter::Stopped => "Stopped",
-                    })
+                    .selected_text(
+                        self.state_filter
+                            .as_deref()
+                            .map_or_else(|| "Any".into(), design::state_label),
+                    )
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.filter, Filter::All, "Any state");
-                        ui.selectable_value(&mut self.filter, Filter::Running, "Running");
-                        ui.selectable_value(&mut self.filter, Filter::Stopped, "Stopped");
+                        ui.selectable_value(&mut self.state_filter, None, "Any");
+                        if let Some(current) = &self.state_filter {
+                            states.insert(current.clone());
+                        }
+                        for state in [
+                            "running",
+                            "paused",
+                            "stopped",
+                            "created",
+                            "starting",
+                            "stopping",
+                            "pausing",
+                            "frozen",
+                            "failed",
+                            "error",
+                            "unreachable",
+                        ] {
+                            states.remove(state);
+                            ui.selectable_value(
+                                &mut self.state_filter,
+                                Some(state.to_owned()),
+                                design::state_label(state),
+                            );
+                        }
+                        for state in states {
+                            let label = design::state_label(&state);
+                            ui.selectable_value(&mut self.state_filter, Some(state), label);
+                        }
                     });
             });
         });
@@ -304,6 +334,32 @@ mod tests {
         );
     }
     #[test]
+    fn state_filter_matches_displayed_states_and_keeps_other_choices_during_search() {
+        let local = smol_studio::model::parse_machines(
+            br#"[
+            {"name":"dev","state":"paused","cpus":1,"memory_mib":512},
+            {"name":"new","state":"created","cpus":1,"memory_mib":512},
+            {"name":"off","state":"stopped","cpus":1,"memory_mib":512}
+        ]"#,
+        )
+        .unwrap();
+        let cloud =
+            serde_json::from_str(r#"{"id":"a","name":"remote","state":"restoring"}"#).unwrap();
+        let cloud = [cloud];
+        for (filter, name) in [
+            ("paused", "dev"),
+            ("created", "new"),
+            ("stopped", "off"),
+            ("restoring", "remote"),
+        ] {
+            let (visible, choices) = rows(&local, &cloud, Location::All, Some(filter), name);
+            assert_eq!(visible.len(), 1);
+            assert_eq!(visible[0].name, name);
+            assert!(choices.contains("paused") && choices.contains("restoring"));
+        }
+    }
+
+    #[test]
     fn same_names_keep_distinct_targets_and_share_search_and_filters() {
         let local: Machine =
             serde_json::from_str(r#"{"name":"api","state":"running","cpus":1,"memory_mib":512}"#)
@@ -312,11 +368,11 @@ mod tests {
             r#"{"id":"remote-123","name":"api","state":"started","ready":true}"#,
         )
         .unwrap();
-        let all = rows(
+        let (all, _) = rows(
             std::slice::from_ref(&local),
             std::slice::from_ref(&cloud),
             Location::All,
-            Filter::Running,
+            Some("running"),
             "API",
         );
         assert_eq!(all.len(), 2);
@@ -330,9 +386,10 @@ mod tests {
                 std::slice::from_ref(&local),
                 std::slice::from_ref(&cloud),
                 Location::Cloud,
-                Filter::All,
+                None,
                 "REMOTE-123"
             )
+            .0
             .len(),
             1
         );
@@ -341,12 +398,17 @@ mod tests {
                 std::slice::from_ref(&local),
                 std::slice::from_ref(&cloud),
                 Location::Local,
-                Filter::All,
+                None,
                 ""
             )
+            .0
             .len(),
             1
         );
-        assert!(rows(&[local], &[cloud], Location::All, Filter::Stopped, "").is_empty());
+        assert!(
+            rows(&[local], &[cloud], Location::All, Some("stopped"), "")
+                .0
+                .is_empty()
+        );
     }
 }

@@ -13,7 +13,7 @@ impl Studio {
         self.workspace = Workspace::Machines;
         self.location = Location::All;
         self.query.clear();
-        self.filter = Filter::All;
+        self.state_filter = None;
         match request {
             smol_studio::app_routes::Request::Local { name, .. } => {
                 self.selected_cloud = false;
@@ -140,7 +140,7 @@ impl Studio {
                 self.workspace = Workspace::Machines;
                 self.location = Location::All;
                 self.query.clear();
-                self.filter = Filter::All;
+                self.state_filter = None;
                 self.selected_cloud = false;
                 self.selected = Some(name.clone());
                 self.logs.reset();
@@ -161,7 +161,7 @@ impl Studio {
                 self.workspace = Workspace::Machines;
                 self.location = Location::All;
                 self.query.clear();
-                self.filter = Filter::All;
+                self.state_filter = None;
                 self.selected_cloud = true;
                 self.cloud.workload_menu_action(ctx, &action);
             }

@@ -462,6 +462,14 @@ fn row_feedback(ui: &egui::Ui, response: &egui::Response, selected: bool) {
     }
 }
 
+pub fn state_label(state: &str) -> String {
+    let mut chars = state.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
+        .unwrap_or_default()
+}
+
 pub fn state_color(ui: &egui::Ui, state: &str) -> Color32 {
     match state {
         "running" | "started" | "ready" | "healthy" => palette(ui).green,
@@ -482,11 +490,7 @@ pub fn badge(ui: &mut egui::Ui, state: &str) {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(6.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 3.0, color);
-                let mut chars = state.chars();
-                let label = chars
-                    .next()
-                    .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
-                    .unwrap_or_default();
+                let label = state_label(state);
                 ui.label(RichText::new(label).size(12.0).color(color));
             });
         });
@@ -651,11 +655,7 @@ pub fn resource_row(
     let subtitle = if state.is_empty() {
         subtitle.to_owned()
     } else {
-        let mut chars = state.chars();
-        let label = chars
-            .next()
-            .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
-            .unwrap_or_default();
+        let label = state_label(state);
         if subtitle.is_empty() {
             label
         } else {
