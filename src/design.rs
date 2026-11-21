@@ -331,8 +331,7 @@ pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::
                 Stroke::new(1.0, palette(ui).line)
             } else {
                 Stroke::NONE
-            })
-            .corner_radius(6),
+            }),
     );
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, label)
@@ -439,7 +438,7 @@ pub fn tab(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
     if response.has_focus() {
         ui.painter().rect_stroke(
             response.rect,
-            4,
+            0,
             Stroke::new(1.0, palette(ui).ink),
             egui::StrokeKind::Inside,
         );
@@ -450,12 +449,12 @@ pub fn tab(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
 fn row_feedback(ui: &egui::Ui, response: &egui::Response, selected: bool) {
     if response.hovered() && !selected {
         ui.painter()
-            .rect_filled(response.rect, 6, palette(ui).surface);
+            .rect_filled(response.rect, 0, palette(ui).surface);
     }
     if response.has_focus() {
         ui.painter().rect_stroke(
             response.rect,
-            6,
+            0,
             Stroke::new(1.0, palette(ui).ink),
             egui::StrokeKind::Inside,
         );
@@ -483,7 +482,6 @@ pub fn badge(ui: &mut egui::Ui, state: &str) {
     let color = state_color(ui, state);
     egui::Frame::new()
         .fill(color.gamma_multiply(0.09))
-        .corner_radius(12)
         .inner_margin(egui::Margin::symmetric(9, 4))
         .show(ui, |ui| {
             ui.spacing_mut().interact_size.y = 16.0;
@@ -510,7 +508,6 @@ pub fn card(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
         .fill(colors.base)
         .stroke(Stroke::new(1.0, colors.line))
-        .corner_radius(8)
         .inner_margin(16)
 }
 
@@ -529,7 +526,6 @@ pub fn metric(ui: &mut egui::Ui, label: &str, value: &str, unit: &str) {
 pub fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, options: &[(T, &str)]) {
     egui::Frame::new()
         .fill(palette(ui).selected.gamma_multiply(0.5))
-        .corner_radius(7)
         .inner_margin(3)
         .show(ui, |ui| {
             let width =
@@ -554,8 +550,7 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, options:
                             } else {
                                 Color32::TRANSPARENT
                             })
-                            .stroke(Stroke::NONE)
-                            .corner_radius(5),
+                            .stroke(Stroke::NONE),
                         )
                         .clicked()
                     {
@@ -613,8 +608,7 @@ pub fn resource_row(
             } else {
                 Color32::TRANSPARENT
             })
-            .stroke(Stroke::NONE)
-            .corner_radius(6),
+            .stroke(Stroke::NONE),
     );
     response.widget_info(|| {
         egui::WidgetInfo::selected(
@@ -628,7 +622,7 @@ pub fn resource_row(
     if selected && response.has_focus() {
         ui.painter().rect_stroke(
             response.rect.shrink(2.0),
-            4,
+            0,
             Stroke::new(1.0, palette(ui).ink),
             egui::StrokeKind::Inside,
         );
@@ -636,7 +630,7 @@ pub fn resource_row(
     let r = response.rect;
     let icon_rect =
         egui::Rect::from_center_size(egui::pos2(r.left() + 25.0, r.center().y), Vec2::splat(30.0));
-    ui.painter().rect_filled(icon_rect, 8, palette(ui).base);
+    ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
     icon(
         ui.painter(),
         icon_rect.shrink(6.0),
@@ -702,10 +696,10 @@ pub fn workload_heading(
 ) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, 9, palette(ui).surface);
+        ui.painter().rect_filled(rect, 0, palette(ui).surface);
         ui.painter().rect_stroke(
             rect,
-            9,
+            0,
             Stroke::new(1.0, palette(ui).line),
             egui::StrokeKind::Inside,
         );
@@ -736,10 +730,10 @@ pub fn workload_heading(
 pub fn resource_heading(ui: &mut egui::Ui, kind: Icon, title: &str, subtitle: &str) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(44.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, 10, palette(ui).surface);
+        ui.painter().rect_filled(rect, 0, palette(ui).surface);
         ui.painter().rect_stroke(
             rect,
-            10,
+            0,
             Stroke::new(1.0, palette(ui).line),
             egui::StrokeKind::Inside,
         );
@@ -797,10 +791,10 @@ fn search_field(
 
 pub fn empty_state(ui: &mut egui::Ui, kind: Icon, title: &str, message: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 14, palette(ui).surface);
+    ui.painter().rect_filled(rect, 0, palette(ui).surface);
     ui.painter().rect_stroke(
         rect,
-        14,
+        0,
         Stroke::new(1.0, palette(ui).line),
         egui::StrokeKind::Inside,
     );
@@ -830,7 +824,6 @@ pub fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
 pub fn notice(ui: &mut egui::Ui, message: &str) {
     egui::Frame::new()
         .fill(palette(ui).error_background)
-        .corner_radius(8)
         .inner_margin(12)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -841,7 +834,6 @@ pub fn notice(ui: &mut egui::Ui, message: &str) {
 pub fn error_notice(ui: &mut egui::Ui, title: &str, detail: &str) {
     egui::Frame::new()
         .fill(palette(ui).error_background)
-        .corner_radius(8)
         .inner_margin(12)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -930,20 +922,22 @@ pub fn theme(ctx: &egui::Context) {
             style.visuals.panel_fill = colors.base;
             style.visuals.window_fill = colors.base;
             style.visuals.widgets.open.weak_bg_fill = colors.surface;
-            style.visuals.window_corner_radius = 12.into();
+            style.visuals.window_corner_radius = egui::CornerRadius::ZERO;
+            style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+            style.visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
             style.visuals.window_stroke = Stroke::new(1.0, colors.line);
             style.visuals.selection.bg_fill = colors.selected;
             style.visuals.selection.stroke = Stroke::new(1.0, colors.accent);
-            style.visuals.widgets.noninteractive.corner_radius = 6.into();
+            style.visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
             style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, colors.line);
             style.visuals.widgets.inactive.weak_bg_fill = colors.base;
             style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, colors.line);
-            style.visuals.widgets.inactive.corner_radius = 5.into();
+            style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
             style.visuals.widgets.hovered.weak_bg_fill = colors.hover;
             style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, colors.hover_line);
-            style.visuals.widgets.hovered.corner_radius = 5.into();
+            style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
             style.visuals.widgets.active.weak_bg_fill = colors.selected;
-            style.visuals.widgets.active.corner_radius = 5.into();
+            style.visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
             style.visuals.extreme_bg_color = colors.surface;
         });
     }
@@ -972,6 +966,19 @@ mod appearance_tests {
                     egui::CentralPanel::default().show(root, |ui| {
                         let dark = system_theme == Some(egui::Theme::Dark);
                         assert_eq!(ui.visuals().dark_mode, dark);
+                        let visuals = ui.visuals();
+                        let widgets = &visuals.widgets;
+                        for radius in [
+                            visuals.window_corner_radius,
+                            visuals.menu_corner_radius,
+                            widgets.noninteractive.corner_radius,
+                            widgets.inactive.corner_radius,
+                            widgets.hovered.corner_radius,
+                            widgets.active.corner_radius,
+                            widgets.open.corner_radius,
+                        ] {
+                            assert_eq!(radius, egui::CornerRadius::ZERO);
+                        }
                         assert_eq!(ui.visuals().panel_fill, palette(ui).base);
                         assert_eq!(ui.visuals().override_text_color, Some(palette(ui).ink));
                     });

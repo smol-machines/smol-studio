@@ -407,7 +407,7 @@ impl TerminalWindow {
             )
         });
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 3, Color32::from_rgb(24, 27, 34));
+        painter.rect_filled(rect, 0, Color32::from_rgb(24, 27, 34));
         let screen = state.parser.screen();
         response.widget_info(|| {
             let mut info = egui::WidgetInfo::labeled(

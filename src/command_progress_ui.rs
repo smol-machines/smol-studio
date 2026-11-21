@@ -140,7 +140,6 @@ impl ProgressView {
                 ui.add_space(4.0);
                 egui::Frame::new()
                     .fill(design::palette(ui).surface)
-                    .corner_radius(6)
                     .inner_margin(8)
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());

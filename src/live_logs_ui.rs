@@ -223,7 +223,6 @@ impl LiveLogs {
         egui::Frame::new()
             .fill(design::palette(ui).base)
             .stroke(egui::Stroke::new(1.0, design::palette(ui).line))
-            .corner_radius(8)
             .inner_margin(12)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
