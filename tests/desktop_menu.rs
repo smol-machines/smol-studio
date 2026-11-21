@@ -392,6 +392,7 @@ fn main() {
     let mut entry = Entry::new("same-name", "Local", "stopped");
     entry.add("Start", &target, Verb::Start, true);
     entry.add("Stop", &target, Verb::Stop, false);
+    entry.add("Force stop…", &target, Verb::ForceStop, false);
     let snapshot = Snapshot {
         linux_machines: vec![entry],
         containers: vec![Entry::notice("Updating containers…")],
@@ -420,6 +421,7 @@ fn main() {
     assert!(!menu.input(&mut raw));
     assert_eq!(menu.take_workload_actions(), vec![action.clone()]);
     workload.performActionForItemAtIndex(1);
+    workload.performActionForItemAtIndex(2);
     assert!(!menu.input(&mut raw));
     assert!(
         menu.take_workload_actions().is_empty(),
