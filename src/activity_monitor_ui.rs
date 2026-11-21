@@ -1,10 +1,11 @@
 use crate::design;
 use eframe::egui::{self, RichText};
-use smol_studio::resource_monitor::{Attribution, Monitor, Sample, WINDOW};
+use smol_studio::resource_monitor::{Attribution, Monitor, Sample, Scope, WINDOW};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct View {
+    scope: Scope,
     sort: Column,
     ascending: bool,
     query: String,
@@ -173,7 +174,7 @@ fn metric_color(ui: &egui::Ui, index: usize) -> egui::Color32 {
     }
 }
 
-fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect {
+fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize, scope: Scope) -> egui::Rect {
     let last = monitor.history.back();
     design::card(ui.ctx())
         .show(ui, |ui| {
@@ -181,19 +182,21 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
             let (title, value, detail) = match index {
                 0 => (
                     "CPU",
-                    number(last.and_then(|s| s.cpu), |v| format!("{v:.1}%")),
-                    last.map(|s| format!("{} logical cores", s.cores))
-                        .unwrap_or_default(),
+                    number(last.and_then(|s| s.usage(scope).cpu), |v| {
+                        format!("{v:.1}%")
+                    }),
+                    "100% is one logical core".into(),
                 ),
                 1 => (
                     "Memory",
-                    last.map(|s| bytes(s.memory_used as f64))
-                        .unwrap_or_else(|| "—".into()),
-                    last.map(|s| format!("{} total", bytes(s.memory_total as f64)))
-                        .unwrap_or_default(),
+                    number(
+                        last.and_then(|s| s.usage(scope).memory).map(|v| v as f64),
+                        bytes,
+                    ),
+                    "Resident memory of listed processes".into(),
                 ),
                 2 => (
-                    "Disk used",
+                    "Host disk",
                     number(last.and_then(disk_percent_used), |v| format!("{v:.1}%")),
                     last.and_then(|s| {
                         let (used, total) = s.disk?;
@@ -208,7 +211,9 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                 ),
                 _ => (
                     "I/O",
-                    number(last.and_then(Sample::io), |v| format!("{}/s", bytes(v))),
+                    number(last.and_then(|s| s.usage(scope).io), |v| {
+                        format!("{}/s", bytes(v))
+                    }),
                     "Disk reads and writes by listed processes".into(),
                 ),
             };
@@ -222,13 +227,28 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
             ui.add_space(10.0);
             let color = metric_color(ui, index);
             match index {
-                0 => plot(ui, monitor, 100.0, color, |s| s.cpu),
+                0 => plot(
+                    ui,
+                    monitor,
+                    monitor
+                        .history
+                        .iter()
+                        .filter_map(|s| s.usage(scope).cpu)
+                        .fold(100.0, f64::max),
+                    color,
+                    |s| s.usage(scope).cpu,
+                ),
                 1 => plot(
                     ui,
                     monitor,
-                    last.map(|s| s.memory_total as f64).unwrap_or(1.0),
+                    monitor
+                        .history
+                        .iter()
+                        .filter_map(|s| s.usage(scope).memory)
+                        .max()
+                        .unwrap_or(1) as f64,
                     color,
-                    |s| Some(s.memory_used as f64),
+                    |s| s.usage(scope).memory.map(|v| v as f64),
                 ),
                 2 => plot(ui, monitor, 100.0, color, disk_percent_used),
                 _ => plot(
@@ -237,10 +257,10 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
                     monitor
                         .history
                         .iter()
-                        .filter_map(Sample::io)
+                        .filter_map(|s| s.usage(scope).io)
                         .fold(1024.0, f64::max),
                     color,
-                    Sample::io,
+                    |s| s.usage(scope).io,
                 ),
             }
         })
@@ -276,9 +296,10 @@ impl View {
                 .changed()
                 || changed;
         let query = self.query.trim().to_lowercase();
+        let scope = self.scope;
         let eligible = processes
             .iter()
-            .filter(|row| !self.allocations || row.vcpus.is_some());
+            .filter(|row| scope.includes(row) && (!self.allocations || row.vcpus.is_some()));
         let total = eligible.clone().count();
         let mut rows: Vec<_> = eligible
             .filter(|row| {
@@ -390,7 +411,7 @@ impl View {
                 });
                 rows.sort_unstable_by(|a, b| self.sort.compare(a, b, self.ascending));
                 let mut scroll = egui::ScrollArea::vertical()
-                    .id_salt("process-rows")
+                    .id_salt(("process-rows", self.scope))
                     .max_height(height);
                 if reset_scroll {
                     scroll = scroll.vertical_scroll_offset(0.0);
@@ -501,7 +522,22 @@ impl View {
                     "Measuring…"
                 };
                 ui.label(RichText::new(status).color(design::palette(ui).muted));
-                ui.add_space(18.0);
+                ui.add_space(8.0);
+                let previous = self.scope;
+                design::segmented(
+                    ui,
+                    &mut self.scope,
+                    &[
+                        (Scope::All, "All"),
+                        (Scope::Linux, "Linux"),
+                        (Scope::Containers, "Containers"),
+                        (Scope::Studio, "Studio"),
+                    ],
+                );
+                if previous != self.scope {
+                    self.selected = None;
+                }
+                ui.add_space(12.0);
                 egui::ScrollArea::vertical()
                     .id_salt("resources-page")
                     .show(ui, |ui| {
@@ -510,10 +546,15 @@ impl View {
                             w if w >= 440.0 => 2,
                             _ => 1,
                         };
-                        for group in (0..4).collect::<Vec<_>>().chunks(columns) {
+                        let cards: &[usize] = if self.scope == Scope::All {
+                            &[0, 1, 2, 3]
+                        } else {
+                            &[0, 1, 3]
+                        };
+                        for group in cards.chunks(columns) {
                             ui.columns(group.len(), |cols| {
                                 for (&index, col) in group.iter().zip(cols) {
-                                    metric_card(col, monitor, index);
+                                    metric_card(col, monitor, index, self.scope);
                                 }
                             });
                             ui.add_space(12.0);
@@ -541,6 +582,7 @@ mod tests {
     fn large_process_list_filters_and_renders_only_the_visible_rows() {
         let processes: Vec<_> = (1..=1000)
             .map(|pid| Attribution {
+                scope: Scope::Linux,
                 pid,
                 name: format!("worker-{pid}"),
                 kind: "Machine".into(),
@@ -596,6 +638,7 @@ mod tests {
     #[test]
     fn secondary_click_opens_actions_for_the_process_under_the_pointer() {
         let rows = vec![Attribution {
+            scope: Scope::Linux,
             name: "dev".into(),
             kind: "Machine".into(),
             pid: 42,
@@ -667,10 +710,7 @@ mod tests {
             if sampled {
                 monitor.history.push_back(Sample {
                     at: Instant::now(),
-                    cpu: Some(12.5),
-                    cores: 16,
-                    memory_used: 1024,
-                    memory_total: 4096,
+                    usage: Default::default(),
                     disk: Some((1024, 4096)),
                     disk_name: "A long volume name ".repeat(20),
                     rows: vec![],
@@ -685,7 +725,7 @@ mod tests {
                     for row in [0, 1, 2, 3].chunks(count) {
                         ui.columns(count, |cols| {
                             for (&metric, col) in row.iter().zip(cols) {
-                                sizes.push(metric_card(col, &monitor, metric).size());
+                                sizes.push(metric_card(col, &monitor, metric, Scope::All).size());
                             }
                         });
                     }

@@ -14,13 +14,51 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use sysinfo::{DiskRefreshKind, Disks, System};
+use sysinfo::{DiskRefreshKind, Disks};
 
 pub const INTERVAL: Duration = Duration::from_secs(5);
 pub const WINDOW: Duration = Duration::from_secs(300);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Scope {
+    #[default]
+    All,
+    Linux,
+    Containers,
+    Studio,
+}
+
+impl Scope {
+    pub fn includes(self, row: &Attribution) -> bool {
+        self == Self::All || self == row.scope
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Usage {
+    pub cpu: Option<f64>,
+    pub memory: Option<u64>,
+    pub io: Option<f64>,
+}
+
+impl Usage {
+    pub fn by_scope(rows: &[Attribution], inventory_complete: bool) -> [Self; 4] {
+        [Scope::All, Scope::Linux, Scope::Containers, Scope::Studio].map(|scope| {
+            if !inventory_complete && scope != Scope::Studio {
+                return Self::default();
+            }
+            let rows = rows.iter().filter(|r| scope.includes(r));
+            Self {
+                cpu: rows.clone().map(|r| r.cpu).sum(),
+                memory: rows.clone().map(|r| r.memory).sum(),
+                io: rows.map(|r| Some(r.read? + r.write?)).sum(),
+            }
+        })
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Attribution {
+    pub scope: Scope,
     pub name: String,
     pub kind: String,
     pub pid: u32,
@@ -33,23 +71,15 @@ pub struct Attribution {
 }
 pub struct Sample {
     pub at: Instant,
-    pub cpu: Option<f64>,
-    pub cores: usize,
-    pub memory_used: u64,
-    pub memory_total: u64,
+    pub usage: [Usage; 4],
     pub disk: Option<(u64, u64)>,
     pub disk_name: String,
     pub rows: Vec<Attribution>,
     pub inventory_error: Option<String>,
 }
 impl Sample {
-    pub fn io(&self) -> Option<f64> {
-        if self.inventory_error.is_some() {
-            return None;
-        }
-        self.rows
-            .iter()
-            .try_fold(0.0, |total, r| Some(total + r.read? + r.write?))
+    pub fn usage(&self, scope: Scope) -> Usage {
+        self.usage[scope as usize]
     }
 }
 
@@ -72,7 +102,7 @@ fn inventory(runtime: &Runtime, cancel: &AtomicBool) -> Result<Vec<Machine>, Str
 }
 
 fn targets(machines: &[Machine]) -> Vec<Attribution> {
-    let mut seen = BTreeSet::new();
+    let mut seen = BTreeSet::from([std::process::id()]);
     let mut rows = vec![];
     for m in machines {
         let Some(pid) = m.pid.filter(|pid| *pid > 0) else {
@@ -87,20 +117,30 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         }
         let labels = m.labels.as_ref();
         let label = |key| labels.and_then(|l| l.get(key));
-        let (name, kind) = if let Some(id) = label("smolvm.engine/container")
+        let (name, kind, scope) = if let Some(id) = label("smolvm.engine/container")
             .filter(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
         {
-            (format!("Container {}", &id[..12]), "Container VM")
+            (
+                format!("Container {}", &id[..12]),
+                "Container VM",
+                Scope::Containers,
+            )
         } else if let Some(name) = label("smol.kubernetes.name") {
-            (name.clone(), "Kubernetes VM")
-        } else if label("smolvm.engine/builder").is_some() {
-            (m.name.clone(), "Build VM")
-        } else if label("smolvm.engine/base").is_some() {
-            (m.name.clone(), "Shared base VM")
+            (name.clone(), "Kubernetes VM", Scope::Linux)
+        } else if label("smolvm.engine.builder")
+            .or_else(|| label("smolvm.engine/builder"))
+            .is_some_and(|v| !v.is_empty())
+        {
+            (m.name.clone(), "Build VM", Scope::Containers)
+        } else if label("smolvm.engine/base").is_some()
+            && label("smolvm.engine/base-engine").is_some()
+        {
+            (m.name.clone(), "Shared base VM", Scope::Containers)
         } else {
-            (m.name.clone(), "Machine")
+            (m.name.clone(), "Machine", Scope::Linux)
         };
         rows.push(Attribution {
+            scope,
             name,
             kind: kind.into(),
             pid,
@@ -113,6 +153,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         });
     }
     rows.push(Attribution {
+        scope: Scope::Studio,
         name: "Smol Studio".into(),
         kind: "Desktop app".into(),
         pid: std::process::id(),
@@ -127,7 +168,6 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
 }
 
 struct Collector {
-    system: System,
     disks: Disks,
     processes: processes::Reader,
     previous: BTreeMap<u32, processes::Counters>,
@@ -138,7 +178,6 @@ struct Collector {
 impl Collector {
     fn new() -> Self {
         Self {
-            system: System::new(),
             disks: Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing()),
             processes: processes::Reader::default(),
             previous: BTreeMap::new(),
@@ -190,8 +229,6 @@ impl Collector {
                     .collect();
             }
         }
-        self.system.refresh_cpu_usage();
-        self.system.refresh_memory();
         let path = runtime
             .state_dir
             .clone()
@@ -251,10 +288,7 @@ impl Collector {
         }
         let sample = Sample {
             at,
-            cpu: self.last.map(|_| f64::from(self.system.global_cpu_usage())),
-            cores: self.system.cpus().len(),
-            memory_used: self.system.used_memory(),
-            memory_total: self.system.total_memory(),
+            usage: Usage::by_scope(&rows, inventory.is_ok()),
             disk: disk.as_ref().map(|d| {
                 (
                     d.total_space().saturating_sub(d.available_space()),
@@ -456,18 +490,18 @@ cat "$SMOLVM_DATA_DIR/machines"
         }
     }
     #[test]
-    fn first_sample_unknown_rates_then_measured_host_and_process_usage() {
+    fn first_sample_has_unknown_rates_then_reports_attributed_process_usage() {
         let (dir, runtime) = fixture();
         let mut collector = Collector::new();
         let cancel = AtomicBool::new(false);
         let first = collector.sample(&runtime, &cancel);
-        assert!(first.cpu.is_none());
+        assert!(first.usage(Scope::All).cpu.is_none());
         assert!(first.rows[0].cpu.is_none() && first.rows[0].read.is_none());
-        assert!(first.memory_total > 0 && first.memory_used <= first.memory_total);
+        assert!(first.usage(Scope::All).memory.is_some_and(|v| v > 0));
         assert!(first.disk.is_some());
         thread::sleep(Duration::from_millis(300));
         let second = collector.sample(&runtime, &cancel);
-        assert!(second.cpu.is_some_and(|v| (0.0..=100.0).contains(&v)));
+        assert_eq!(second.usage(Scope::All).cpu, second.rows[0].cpu);
         assert!(second.rows[0].cpu.is_some_and(|v| v >= 0.0));
         assert!(second.rows[0].memory.is_some_and(|v| v > 0));
         assert_eq!(
@@ -476,10 +510,10 @@ cat "$SMOLVM_DATA_DIR/machines"
         );
         std::fs::write(dir.path().join("machines"), "invalid").unwrap();
         let failed = collector.sample(&runtime, &cancel);
-        assert!(failed.inventory_error.is_some() && failed.io().is_none());
+        assert!(failed.inventory_error.is_some() && failed.usage(Scope::All).io.is_none());
         assert!(
-            failed.memory_total > 0,
-            "host collection survives an unavailable engine"
+            failed.usage(Scope::All).memory.is_none(),
+            "an incomplete inventory cannot report a process total"
         );
     }
     #[test]
@@ -502,6 +536,35 @@ cat "$SMOLVM_DATA_DIR/machines"
         assert_eq!(rows[1].kind, "Container VM");
         assert_eq!(rows[2].name, "dev");
         assert!(rows.iter().all(|r| r.cpu.is_none() && r.memory.is_none()));
+    }
+    #[test]
+    fn scoped_totals_match_the_process_rows_and_preserve_unknown_counters() {
+        let machines = serde_json::from_value::<Vec<Machine>>(serde_json::json!([
+            {"name":"dev","state":"running","pid":42,"cpus":4,"memory_mib":1024},
+            {"name":"db","state":"running","pid":43,"cpus":2,"memory_mib":512,"labels":{"smolvm.engine/container":"b".repeat(64)}},
+            {"name":"builder","state":"running","pid":44,"cpus":2,"memory_mib":512,"labels":{"smolvm.engine.builder":"1"}}
+        ])).unwrap();
+        let mut rows = targets(&machines);
+        for (r, cpu) in rows.iter_mut().zip([125.0, 25.0, 12.0, 3.0]) {
+            r.cpu = Some(cpu);
+            r.memory = Some(256);
+            r.read = Some(2.0);
+            r.write = Some(1.0);
+        }
+        let totals = Usage::by_scope(&rows, true);
+        assert_eq!(totals[Scope::All as usize].cpu, Some(165.0));
+        assert_eq!(totals[Scope::Linux as usize].cpu, Some(125.0));
+        assert_eq!(totals[Scope::Containers as usize].cpu, Some(37.0));
+        assert_eq!(totals[Scope::Containers as usize].io, Some(6.0));
+        assert_eq!(totals[Scope::Studio as usize].memory, Some(256));
+        rows[0].cpu = None;
+        let partial = Usage::by_scope(&rows, true);
+        assert!(partial[Scope::All as usize].cpu.is_none());
+        assert_eq!(partial[Scope::Containers as usize].cpu, Some(37.0));
+        assert_eq!(
+            Usage::by_scope(&[], true)[Scope::Linux as usize].cpu,
+            Some(0.0)
+        );
     }
     #[test]
     fn hiding_cancels_reader_and_stops_scheduling_without_touching_workloads() {
