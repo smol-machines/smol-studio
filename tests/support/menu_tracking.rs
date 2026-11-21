@@ -96,7 +96,6 @@ impl eframe::App for Probe {
             self.menu.workloads(Snapshot {
                 environments: vec![entry],
                 containers: vec![],
-                contexts: Default::default(),
             });
             let environments = d.menu.itemAtIndex(1).unwrap().submenu().unwrap();
             assert!(
