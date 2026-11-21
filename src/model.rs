@@ -85,6 +85,10 @@ impl Machine {
         matches!(self.state.as_str(), "created" | "stopped" | "failed")
     }
 
+    pub fn can_offer_cloud_move(&self) -> bool {
+        self.state == "running" && self.owner_label().is_none()
+    }
+
     pub fn can_stop(&self) -> bool {
         matches!(self.state.as_str(), "running" | "unreachable")
     }
@@ -337,6 +341,24 @@ mod tests {
         assert_eq!(managed.owner_label(), Some("Exo"));
         assert_eq!(managed.workspace_label(), "Exo sandbox");
         assert_eq!(managed.image_label(), "local-dir:/cache/layers");
+    }
+
+    #[test]
+    fn cloud_move_requires_a_running_unmanaged_machine() {
+        let mut m = parse_machines(
+            br#"[{"name":"exo-example","state":"running","cpus":1,"memory_mib":512}]"#,
+        )
+        .unwrap()
+        .remove(0);
+        assert!(m.can_offer_cloud_move());
+        m.labels = Some(BTreeMap::from([(
+            "exo.sandbox.key".into(),
+            "fixture".into(),
+        )]));
+        assert!(!m.can_offer_cloud_move());
+        m.labels = None;
+        m.state = "stopped".into();
+        assert!(!m.can_offer_cloud_move());
     }
 
     #[test]

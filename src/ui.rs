@@ -736,7 +736,7 @@ impl Studio {
             {
                 self.open_machine_console(ui.ctx(), &m.name);
             }
-            if m.state == "running"
+            if m.can_offer_cloud_move()
                 && ui
                     .add_enabled(
                         enabled && self.cloud.can_prepare_move(),

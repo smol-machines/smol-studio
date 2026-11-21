@@ -251,14 +251,11 @@ pub fn source(runtime: &Runtime, name: &str) -> Result<Source> {
 fn parse_source(bytes: &[u8], name: &str) -> Result<Source> {
     let value: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|_| "Cannot read the local machine profile.")?;
-    if value["labels"]["exo.sandbox.key"]
-        .as_str()
-        .is_some_and(|s| !s.is_empty())
-    {
-        return Err("This sandbox is managed by Exo. Its credentials and host workspace need an Exo-aware transfer.".into());
-    }
     let machine: crate::model::Machine = serde_json::from_value(value.clone())
         .map_err(|_| "Cannot verify the local machine's ownership.")?;
+    if machine.owner_label().is_some() {
+        return Err("Studio cannot move Exo-managed sandboxes to the cloud.".into());
+    }
     if !machine.visible_machine() {
         return Err("Container, builder and Kubernetes infrastructure cannot be moved as standalone machines.".into());
     }

@@ -42,7 +42,7 @@ impl Source {
             .as_str()
             .is_some_and(|s| !s.is_empty())
         {
-            return Err("This machine is managed by Exo and needs an Exo-aware transfer.".into());
+            return Err("Studio cannot move Exo-managed sandboxes to this computer.".into());
         }
         if !value["cacheDisk"].is_null() {
             return Err("Detach the cloud cache disk before returning this machine.".into());
