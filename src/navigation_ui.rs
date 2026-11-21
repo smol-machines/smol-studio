@@ -19,8 +19,8 @@ impl Destination {
         Self::Machines,
         Self::Docker(Kind::Containers),
         Self::Docker(Kind::Images),
-        Self::Docker(Kind::Volumes),
         Self::Docker(Kind::Networks),
+        Self::Docker(Kind::Volumes),
         Self::Account,
         Self::Settings,
     ];
@@ -137,7 +137,11 @@ impl Switcher {
                 let query = self.query.trim().to_lowercase();
                 let rows: Vec<_> = Destination::ALL
                     .into_iter()
-                    .filter(|d| d.details().0.to_lowercase().contains(&query))
+                    .filter(|d| {
+                        d.details().0.to_lowercase().contains(&query)
+                            || (*d == Destination::Docker(Kind::Volumes)
+                                && "storage".contains(&query))
+                    })
                     .collect();
                 if search.changed() {
                     self.selected = 0;

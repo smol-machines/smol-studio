@@ -285,11 +285,11 @@ impl DesktopMenu {
             ("Machines", "1", Key::Num1),
             ("Containers", "2", Key::Num2),
             ("Images", "4", Key::Num4),
-            ("Volumes", "5", Key::Num5),
             ("Networks", "6", Key::Num6),
+            ("Volumes", "5", Key::Num5),
             ("Account", "7", Key::Num7),
         ] {
-            if matches!(code, Key::Num2 | Key::Num1 | Key::Num7) {
+            if matches!(code, Key::Num2 | Key::Num1 | Key::Num5 | Key::Num7) {
                 view.addItem(&NSMenuItem::separatorItem(mtm));
             }
             let entry = add(&view, title, key, Command::Key(code, false));

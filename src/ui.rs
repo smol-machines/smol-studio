@@ -662,47 +662,53 @@ impl Studio {
                         {
                             self.workspace = Workspace::Machines;
                         }
-                        ui.add_space(12.0);
-                        design::nav_group(ui, "Containers");
-                        ui.add_enabled_ui(!self.docker.navigating(), |ui| {
-                            for (kind, icon, label, description) in [
-                                (
-                                    Kind::Containers,
-                                    Icon::Containers,
-                                    "Containers",
-                                    "Containers and Compose services run on local Smol machines",
-                                ),
-                                (
-                                    Kind::Images,
-                                    Icon::Image,
-                                    "Images",
-                                    "Images available to run on this computer",
-                                ),
-                                (
-                                    Kind::Volumes,
-                                    Icon::Volume,
-                                    "Volumes",
-                                    "Persistent data used by your containers",
-                                ),
-                                (
-                                    Kind::Networks,
-                                    Icon::Network,
-                                    "Networks",
-                                    "Connections between your containers",
-                                ),
-                            ] {
-                                let selected = self.workspace == Workspace::Containers
-                                    && self.docker.destination() == kind;
-                                if design::nav(ui, selected, icon, label)
-                                    .on_hover_text(description)
-                                    .clicked()
-                                    && !selected
-                                {
-                                    self.workspace = Workspace::Containers;
-                                    self.docker.navigate(&self.runtime, kind);
+                        let container_pages = [
+                            (
+                                Kind::Containers,
+                                Icon::Containers,
+                                "Containers",
+                                "Containers and Compose services run on local Smol machines",
+                            ),
+                            (
+                                Kind::Images,
+                                Icon::Image,
+                                "Images",
+                                "Images available to run on this computer",
+                            ),
+                            (
+                                Kind::Networks,
+                                Icon::Network,
+                                "Networks",
+                                "Connections between your containers",
+                            ),
+                        ];
+                        let storage_pages = [(
+                            Kind::Volumes,
+                            Icon::Volume,
+                            "Volumes",
+                            "Persistent data on this computer",
+                        )];
+                        for (section, pages) in [
+                            ("Containers", container_pages.as_slice()),
+                            ("Storage", storage_pages.as_slice()),
+                        ] {
+                            ui.add_space(12.0);
+                            design::nav_group(ui, section);
+                            ui.add_enabled_ui(!self.docker.navigating(), |ui| {
+                                for &(kind, icon, label, description) in pages {
+                                    let selected = self.workspace == Workspace::Containers
+                                        && self.docker.destination() == kind;
+                                    if design::nav(ui, selected, icon, label)
+                                        .on_hover_text(description)
+                                        .clicked()
+                                        && !selected
+                                    {
+                                        self.workspace = Workspace::Containers;
+                                        self.docker.navigate(&self.runtime, kind);
+                                    }
                                 }
-                            }
-                        });
+                            });
+                        }
                     });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.add_space(4.0);

@@ -311,8 +311,8 @@ impl DockerView {
                             "Images provide the filesystem and tools for your containers.",
                         ),
                         Kind::Volumes => (
-                            "Keep your data in a volume",
-                            "Volumes keep container data across stops and removals.",
+                            "No volumes yet",
+                            "Create a volume to store files on this computer.",
                         ),
                         _ => (
                             "No networks yet",
