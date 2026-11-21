@@ -18,21 +18,23 @@ enum Column {
     Pid,
     #[default]
     Cpu,
+    Battery,
     Memory,
     Read,
     Write,
     Network,
 }
 
-const COLUMNS: [(Column, &str); 8] = [
-    (Column::Process, "Process"),
-    (Column::Group, "Group"),
-    (Column::Pid, "PID"),
-    (Column::Cpu, "CPU"),
-    (Column::Memory, "Memory"),
-    (Column::Read, "Read/s"),
-    (Column::Write, "Write/s"),
-    (Column::Network, "Network/s"),
+const COLUMNS: &[(Column, &str, f32)] = &[
+    (Column::Process, "Process", 0.0),
+    (Column::Group, "Group", 110.0),
+    (Column::Pid, "PID", 60.0),
+    (Column::Cpu, "CPU", 76.0),
+    (Column::Battery, "Est. battery", 100.0),
+    (Column::Memory, "Memory", 88.0),
+    (Column::Read, "Read/s", 84.0),
+    (Column::Write, "Write/s", 84.0),
+    (Column::Network, "Network/s", 96.0),
 ];
 
 impl Column {
@@ -41,6 +43,13 @@ impl Column {
             Self::Process => row.name.clone(),
             Self::Group => row.group.label().to_owned(),
             Self::Pid => row.pid.to_string(),
+            Self::Battery => number(row.battery_percent, |v| {
+                if v > 0.0 && v < 0.001 {
+                    "<0.001%".into()
+                } else {
+                    format!("{v:.3}%")
+                }
+            }),
             Self::Cpu => number(row.cpu, |v| format!("{v:.1}%")),
             Self::Memory => number(row.memory.map(|v| v as f64), bytes),
             Self::Read => number(row.read, bytes),
@@ -53,6 +62,7 @@ impl Column {
         use std::cmp::Ordering;
         let (first, second) = if ascending { (a, b) } else { (b, a) };
         let metric = |row: &Attribution| match self {
+            Self::Battery => row.battery_percent,
             Self::Cpu => row.cpu,
             Self::Memory => row.memory.map(|v| v as f64),
             Self::Read => row.read,
@@ -277,14 +287,25 @@ impl View {
             return;
         }
         let gap = 12.0;
-        let columns = &COLUMNS[..];
-        let mut widths = [0.0, 110.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
-        widths[0] = (ui.available_width()
-            - widths.iter().sum::<f32>()
-            - gap * (columns.len() - 1) as f32
-            - 20.0)
-            .max(140.0);
-        let table_width = widths.iter().sum::<f32>() + gap * (columns.len() - 1) as f32 + 20.0;
+        let columns = COLUMNS.iter().copied().filter(|(column, _, _)| {
+            *column != Column::Battery || cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        });
+        let fixed_width = columns.clone().map(|(_, _, width)| width).sum::<f32>()
+            + gap * (columns.clone().count() - 1) as f32
+            + 20.0;
+        let name_width = (ui.available_width() - fixed_width).max(140.0);
+        let table_width = name_width + fixed_width;
+        let columns = columns.map(|(column, name, width)| {
+            (
+                column,
+                name,
+                if column == Column::Process {
+                    name_width
+                } else {
+                    width
+                },
+            )
+        });
         let height = (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 520.0);
         egui::ScrollArea::horizontal()
             .id_salt("process-columns")
@@ -294,16 +315,14 @@ impl View {
                 design::table_row(ui, table_width, colors.surface, 6, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().button_padding.x = 0.0;
-                        for ((column, name), width) in
-                            columns.iter().copied().zip(widths.iter().copied())
-                        {
+                        for (column, name, width) in columns.clone() {
                             let selected = self.sort == column;
                             let label = if selected {
                                 format!("{name} {}", if self.ascending { "↑" } else { "↓" })
                             } else {
                                 name.to_owned()
                             };
-                            if ui
+                            let header = ui
                                 .add_sized(
                                     [width, 24.0],
                                     egui::Button::new((
@@ -315,9 +334,11 @@ impl View {
                                         egui::Atom::grow(),
                                     ))
                                     .frame(false),
-                                )
-                                .clicked()
-                            {
+                                );
+                            if column == Column::Battery {
+                                header.clone().on_hover_text("Estimated percentage of a full battery used by this process’s CPU while Activity Monitor is focused and the Mac is unplugged. Resets when monitoring resumes.");
+                            }
+                            if header.clicked() {
                                 self.ascending = if selected {
                                     !self.ascending
                                 } else {
@@ -351,9 +372,7 @@ impl View {
                         };
                         let cells = design::table_row(ui, table_width, fill, 5, |ui| {
                             ui.horizontal(|ui| {
-                                for ((column, _), width) in
-                                    columns.iter().copied().zip(widths.iter().copied())
-                                {
+                                for (column, _, width) in columns.clone() {
                                     let text = RichText::new(column.value(row));
                                     table_label(
                                         ui,
@@ -503,6 +522,7 @@ mod tests {
                 name: format!("worker-{pid}"),
                 kind: "Machine".into(),
                 network: None,
+                battery_percent: None,
                 cpu: (pid != 1).then_some(pid as f64),
                 memory: None,
                 read: None,
@@ -565,6 +585,7 @@ mod tests {
             read: None,
             write: None,
             network: None,
+            battery_percent: Some(5.12),
         };
         let mut output = ctx.run_ui(
             egui::RawInput {
@@ -598,6 +619,8 @@ mod tests {
             ("Process", "left-edge-test"),
             ("PID", "4321"),
             ("CPU ↓", "22.5%"),
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            ("Est. battery", "5.120%"),
         ] {
             assert!(
                 (left(header) - left(value)).abs() <= 2.0,
@@ -624,6 +647,7 @@ mod tests {
             cpu: Some(11.0),
             memory: Some(512),
             network: None,
+            battery_percent: None,
             read: None,
             write: None,
         }];

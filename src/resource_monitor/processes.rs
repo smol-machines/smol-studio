@@ -10,6 +10,7 @@ pub(super) struct Counters {
     pub identity: u64,
     pub network: Option<u64>,
     pub cpu: u64,
+    pub energy_nj: Option<u64>,
     pub memory: u64,
     pub read: Option<u64>,
     pub write: Option<u64>,
@@ -52,6 +53,7 @@ impl Reader {
                     pid,
                     Counters {
                         network: None,
+                        energy_nj: None,
                         identity: p.start_time(),
                         cpu: p.accumulated_cpu_time().saturating_mul(1_000_000),
                         memory: p.memory(),
@@ -126,6 +128,16 @@ fn read(pid: u32) -> Option<Counters> {
             libc::RUSAGE_INFO_V2,
             (&mut io as *mut libc::rusage_info_v2).cast(),
         ) == 0;
+        #[cfg(target_arch = "aarch64")]
+        let energy_nj = {
+            unsafe extern "C" {
+                fn studio_cpu_energy_nj(pid: libc::c_int) -> u64;
+            }
+            let energy = studio_cpu_energy_nj(pid_i32);
+            (energy != u64::MAX).then_some(energy)
+        };
+        #[cfg(not(target_arch = "aarch64"))]
+        let energy_nj = None;
         // Check the identity again so PID reuse between calls cannot combine
         // the old name with another process's measurements.
         let mut after: libc::proc_bsdinfo = std::mem::zeroed();
@@ -153,6 +165,7 @@ fn read(pid: u32) -> Option<Counters> {
             u64::try_from(ticks * u128::from(timebase.numer) / u128::from(timebase.denom)).ok()?;
         Some(Counters {
             network: None,
+            energy_nj,
             identity: bsd
                 .pbi_start_tvsec
                 .saturating_mul(1_000_000)

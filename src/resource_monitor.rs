@@ -70,6 +70,7 @@ pub struct ProcessTotals {
 #[derive(Clone, Debug)]
 pub struct Attribution {
     pub totals: Option<ProcessTotals>,
+    pub battery_percent: Option<f64>,
     pub group: ProcessGroup,
     pub name: String,
     pub kind: String,
@@ -144,6 +145,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
         };
         rows.push(Attribution {
             totals: None,
+            battery_percent: None,
             group,
             name,
             kind: kind.into(),
@@ -157,6 +159,7 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
     }
     rows.push(Attribution {
         totals: None,
+        battery_percent: None,
         group: ProcessGroup::Studio,
         name: "Smol Studio".into(),
         kind: "Desktop app".into(),
@@ -170,7 +173,34 @@ fn targets(machines: &[Machine]) -> Vec<Attribution> {
     rows
 }
 
+fn discharging_capacity_wh() -> Option<f64> {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        unsafe extern "C" {
+            fn studio_discharging_capacity_wh() -> f64;
+        }
+        // Reads battery properties without transferring pointers across the FFI.
+        let wh = unsafe { studio_discharging_capacity_wh() };
+        (wh.is_finite() && wh > 0.0).then_some(wh)
+    }
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    None
+}
+
+fn battery_percent_used(
+    previous_nj: Option<u64>,
+    current_nj: Option<u64>,
+    previous_wh: Option<f64>,
+    current_wh: Option<f64>,
+) -> Option<f64> {
+    let delta_nj = current_nj?.checked_sub(previous_nj?)?;
+    let full_wh = (previous_wh? + current_wh?) / 2.0;
+    Some(delta_nj as f64 / 3.6e12 / full_wh * 100.0)
+}
+
 struct Collector {
+    previous_capacity_wh: Option<f64>,
+    battery_used: BTreeMap<(u32, u64), f64>,
     processes: processes::Reader,
     previous: BTreeMap<u32, processes::Counters>,
     last: Option<Instant>,
@@ -180,6 +210,8 @@ struct Collector {
 impl Collector {
     fn new() -> Self {
         Self {
+            previous_capacity_wh: None,
+            battery_used: BTreeMap::new(),
             processes: processes::Reader::default(),
             previous: BTreeMap::new(),
             last: None,
@@ -247,6 +279,9 @@ impl Collector {
         #[cfg(target_os = "macos")]
         let current = processes::with_network(current, cancel);
         let at = Instant::now();
+        let capacity_wh = discharging_capacity_wh();
+        self.battery_used
+            .retain(|(pid, start), _| current.get(pid).is_some_and(|c| c.identity == *start));
         let elapsed = self.last.map(|last| at.duration_since(last).as_secs_f64());
         for row in &mut rows {
             if let Some(c) = current.get(&row.pid) {
@@ -267,6 +302,18 @@ impl Collector {
                         .cpu
                         .checked_sub(old.cpu)
                         .map(|v| v as f64 / 1e9 / seconds * 100.0);
+                    let key = (row.pid, c.identity);
+                    if seconds <= (INTERVAL * 3).as_secs_f64()
+                        && let Some(percent) = battery_percent_used(
+                            old.energy_nj,
+                            c.energy_nj,
+                            self.previous_capacity_wh,
+                            capacity_wh,
+                        )
+                    {
+                        *self.battery_used.entry(key).or_default() += percent;
+                    }
+                    row.battery_percent = self.battery_used.get(&key).copied();
                     row.network = c
                         .network
                         .zip(old.network)
@@ -291,6 +338,7 @@ impl Collector {
             rows,
             inventory_error: inventory.err(),
         };
+        self.previous_capacity_wh = capacity_wh;
         self.previous = current;
         self.last = Some(at);
         sample
@@ -504,6 +552,19 @@ cat "$SMOLVM_DATA_DIR/machines"
             failed.usage.memory.is_none(),
             "an incomplete inventory cannot report a process total"
         );
+    }
+    #[test]
+    fn battery_estimate_uses_full_charge_capacity_and_only_unplugged_intervals() {
+        let estimate =
+            |old, new, before, after| battery_percent_used(Some(old), Some(new), before, after);
+        assert_eq!(
+            estimate(10, 3_600_000_000_010, Some(80.0), Some(80.0)),
+            Some(1.25)
+        );
+        assert_eq!(estimate(10, 10, Some(80.0), Some(80.0)), Some(0.0));
+        assert_eq!(estimate(10, 20, None, Some(80.0)), None);
+        assert_eq!(estimate(10, 20, Some(80.0), None), None);
+        assert_eq!(estimate(10, 9, Some(80.0), Some(80.0)), None);
     }
     #[test]
     fn attribution_uses_ownership_labels_and_counts_each_host_pid_once() {
