@@ -8,6 +8,7 @@ fn runtime_process(name: &[u8]) -> bool {
 
 pub(super) struct Counters {
     pub identity: u64,
+    pub network: Option<u64>,
     pub cpu: u64,
     pub memory: u64,
     pub read: Option<u64>,
@@ -50,6 +51,7 @@ impl Reader {
                 Some((
                     pid,
                     Counters {
+                        network: None,
                         identity: p.start_time(),
                         cpu: p.accumulated_cpu_time().saturating_mul(1_000_000),
                         memory: p.memory(),
@@ -150,6 +152,7 @@ fn read(pid: u32) -> Option<Counters> {
         let cpu =
             u64::try_from(ticks * u128::from(timebase.numer) / u128::from(timebase.denom)).ok()?;
         Some(Counters {
+            network: None,
             identity: bsd
                 .pbi_start_tvsec
                 .saturating_mul(1_000_000)
@@ -162,9 +165,70 @@ fn read(pid: u32) -> Option<Counters> {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(super) fn with_network(
+    mut counters: BTreeMap<u32, Counters>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> BTreeMap<u32, Counters> {
+    if counters.is_empty() {
+        return counters;
+    }
+    let mut command = std::process::Command::new("/usr/bin/nettop");
+    command.args(["-P", "-L", "1", "-n", "-x", "-J", "bytes_in,bytes_out"]);
+    for pid in counters.keys() {
+        command.arg("-p").arg(pid.to_string());
+    }
+    if let Ok(bytes) = crate::runtime::capture(
+        &mut command,
+        std::time::Duration::from_secs(2),
+        1024 * 1024,
+        cancel,
+    ) {
+        let output = String::from_utf8_lossy(&bytes);
+        for line in output.lines().skip(1) {
+            let mut fields = line.trim_end_matches(',').rsplitn(3, ',');
+            let sent = fields.next().and_then(|s| s.parse::<u64>().ok());
+            let received = fields.next().and_then(|s| s.parse::<u64>().ok());
+            let pid = fields
+                .next()
+                .and_then(|name| name.rsplit_once('.'))
+                .and_then(|(_, pid)| pid.parse::<u32>().ok());
+            if let Some(row) = pid.and_then(|id| counters.get_mut(&id)) {
+                row.network = sent.zip(received).and_then(|(s, r)| s.checked_add(r));
+            }
+        }
+    }
+    counters
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn measured_network_bytes_increase_for_an_owned_socket() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        let pid = std::process::id();
+        let mut reader = Reader::default();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut snapshot = || with_network(reader.read(&[pid]), &cancel)[&pid].network;
+        let before = snapshot().unwrap_or(0);
+        let buffer = [0u8; 8192];
+        client.write_all(&buffer).unwrap();
+        server.read_exact(&mut [0u8; 8192]).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+        while snapshot().is_none_or(|n| n < before + 8192) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "nettop did not report the test socket"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+    }
     #[cfg(unix)]
     #[test]
     fn cpu_counter_units_match_the_operating_system_under_load() {
