@@ -77,6 +77,7 @@ pub fn disable_dialog_background(ui: &mut egui::Ui) {
 #[derive(Clone, Copy)]
 pub enum Icon {
     Activity,
+    Help,
     Machine,
     Cloud,
     Containers,
@@ -230,6 +231,16 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
             for x in [0.25, 0.5, 0.75] {
                 painter.line_segment([point(x, 0.32), point(x, 0.68)], stroke);
             }
+        }
+        Icon::Help => {
+            painter.circle_stroke(r.center(), r.width() * 0.5, stroke);
+            painter.text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                "?",
+                FontId::proportional(r.height() * 0.9),
+                color,
+            );
         }
         Icon::Settings => {
             for (y, x) in [(0.18, 0.3), (0.5, 0.7), (0.82, 0.4)] {

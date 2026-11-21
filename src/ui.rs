@@ -641,7 +641,7 @@ impl Studio {
                 ui.add_space(12.0);
                 egui::ScrollArea::vertical()
                     .id_salt("navigation-sections")
-                    .max_height((ui.available_height() - 68.0).max(0.0))
+                    .max_height((ui.available_height() - 106.0).max(0.0))
                     .show(ui, |ui| {
                         design::nav_group(ui, "General");
                         if design::nav(ui, self.workspace == Workspace::Home, Icon::Project, "Home")
@@ -723,6 +723,14 @@ impl Studio {
                     if design::nav(ui, self.settings, Icon::Settings, "Settings").clicked() {
                         self.open_settings();
                     }
+                    let help = design::nav(ui, false, Icon::Help, "Help");
+                    egui::Popup::menu(&help).show(|ui| {
+                        ui.hyperlink_to("Smol documentation", "https://www.smolmachines.com/docs/");
+                        ui.hyperlink_to(
+                            "smolvm on GitHub",
+                            "https://github.com/smol-machines/smolvm",
+                        );
+                    });
                     ui.add_space(8.0);
                     ui.separator();
                 });
