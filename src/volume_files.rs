@@ -30,7 +30,7 @@ pub fn is_local(connection: &docker_connection::Connection) -> bool {
     connection.state == State::Ready && connection.endpoint.as_deref().is_some_and(local_endpoint)
 }
 
-fn mountpoint(name: &str, created: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+pub(crate) fn mountpoint(name: &str, created: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     let value: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|_| "The engine returned invalid volume details.")?;
     if value["Name"].as_str() != Some(name)

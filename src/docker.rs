@@ -72,6 +72,8 @@ pub enum Action {
         id: String,
         created: String,
     },
+    AttachVolume(crate::machine_volumes::Attachment),
+    DetachVolume(crate::machine_volumes::Attachment),
     OpenVolumeFolder {
         name: String,
         created: String,
@@ -415,6 +417,15 @@ fn execute_with_progress(
             .ok_or("This project no longer exists. Refresh the project list.")?;
         return Ok(Output::DiscoveredSource(project.discover_source()?));
     }
+    if let Action::AttachVolume(request) | Action::DetachVolume(request) = action {
+        crate::machine_volumes::set_attachment(
+            runtime,
+            request,
+            matches!(action, Action::AttachVolume(_)),
+            shutdown,
+        )?;
+        return Ok(Output::Completed);
+    }
     if let Action::StorageRemove { kind, id, created } = action {
         let Output::Storage(details) = execute(
             runtime,
@@ -427,6 +438,17 @@ fn execute_with_progress(
         else {
             unreachable!();
         };
+        if let Some(machines) = &details.machines {
+            let machines = machines
+                .as_ref()
+                .map_err(|e| format!("Cannot verify machine attachments: {e}"))?;
+            if let Some(machine) = machines.iter().find(|m| !m.mounts.is_empty()) {
+                return Err(format!(
+                    "Detach this volume from {} before removing it.",
+                    machine.name
+                ));
+            }
+        }
         if !details.users.is_empty() {
             return Err("This resource is still used by a container, including stopped containers. Remove those containers first.".into());
         }
@@ -549,6 +571,14 @@ fn execute_with_progress(
                     name: row["Names"].as_str().unwrap_or(id).into(),
                     state: row["State"].as_str().unwrap_or("unknown").into(),
                 });
+            }
+            if *kind == Kind::Volumes
+                && crate::volume_files::is_local(&crate::docker_connection::check(shutdown))
+            {
+                details.machines = Some(
+                    crate::volume_files::mountpoint(id, &details.created, &bytes)
+                        .and_then(|path| crate::machine_volumes::inspect(runtime, &path, shutdown)),
+                );
             }
             Ok(Output::Storage(details))
         }
@@ -1077,6 +1107,69 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    #[ignore = "requires an owned local volume and stopped machine in SMOL_STUDIO_VOLUME_FIXTURE"]
+    fn live_machine_volume_actions() {
+        let name = std::env::var("SMOL_STUDIO_VOLUME_FIXTURE").expect("owned fixture");
+        assert!(name.starts_with("studio-attach-check-"));
+        let runtime = Runtime::discover();
+        let shutdown = AtomicBool::new(false);
+        let inspect = || {
+            let Output::Storage(details) = execute(
+                &runtime,
+                &Action::StorageInspect {
+                    kind: Kind::Volumes,
+                    id: name.clone(),
+                },
+                &shutdown,
+            )
+            .unwrap() else {
+                panic!("expected volume details")
+            };
+            let machine = details
+                .machines
+                .as_ref()
+                .expect("local endpoint")
+                .as_ref()
+                .unwrap()
+                .iter()
+                .find(|m| m.name == name)
+                .unwrap()
+                .clone();
+            (details, machine)
+        };
+        let (details, m) = inspect();
+        assert!(m.mounts.is_empty());
+        let mut request = crate::machine_volumes::Attachment {
+            volume: name.clone(),
+            volume_created: details.created.clone(),
+            machine: name.clone(),
+            machine_created: m.created_at + 1,
+            guest: "/volume-test".into(),
+            read_only: true,
+        };
+        assert!(execute(&runtime, &Action::AttachVolume(request.clone()), &shutdown).is_err());
+        request.machine_created = m.created_at;
+        execute(&runtime, &Action::AttachVolume(request.clone()), &shutdown).unwrap();
+        let (_, attached) = inspect();
+        assert_eq!(attached.mounts.len(), 1);
+        assert_eq!(attached.mounts[0].guest, "/volume-test");
+        assert_eq!(attached.mounts[0].mode, "ro");
+        let removal = Action::StorageRemove {
+            kind: Kind::Volumes,
+            id: name.clone(),
+            created: details.created,
+        };
+        assert!(
+            execute(&runtime, &removal, &shutdown)
+                .err()
+                .unwrap()
+                .contains(&name)
+        );
+        execute(&runtime, &Action::DetachVolume(request), &shutdown).unwrap();
+        assert!(inspect().1.mounts.is_empty());
     }
 
     #[test]

@@ -42,6 +42,7 @@ pub struct Details {
     pub created: String,
     pub fields: Vec<(String, String)>,
     pub users: Vec<User>,
+    pub machines: Option<Result<Vec<crate::machine_volumes::Target>, String>>,
 }
 pub fn validate_image_id(id: &str) -> Result<(), String> {
     match id.strip_prefix("sha256:") {
@@ -145,6 +146,7 @@ impl Details {
             created,
             fields,
             users: vec![],
+            machines: None,
         })
     }
 }

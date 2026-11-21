@@ -469,7 +469,7 @@ impl Runtime {
         Ok(command)
     }
 
-    fn execute(&self, op: &Operation, shutdown: &AtomicBool) -> Result<Payload, String> {
+    pub(crate) fn execute(&self, op: &Operation, shutdown: &AtomicBool) -> Result<Payload, String> {
         self.execute_reporting(op, shutdown, None)
     }
 

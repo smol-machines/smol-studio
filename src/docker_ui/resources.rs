@@ -252,6 +252,7 @@ impl DockerView {
         if self.storage_selected == id {
             return;
         }
+        self.attach_volume = None;
         self.storage_selected = id.clone();
         self.volume_folder_error = None;
         self.storage = None;
@@ -388,10 +389,20 @@ impl DockerView {
                 "Persistent volume"
             },
         );
-        self.resource_tabs(ui, details.users.len());
+        let machines = details.machines.as_ref().and_then(|r| r.as_ref().ok());
+        let references = machines.map_or(0, |rows| {
+            rows.iter().filter(|m| !m.mounts.is_empty()).count()
+        });
+        let removable = details.users.is_empty()
+            && references == 0
+            && !matches!(details.machines, Some(Err(_)));
+        self.resource_tabs(ui, details.users.len() + references);
         egui::ScrollArea::vertical().id_salt(("resource-details", self.kind.label(), &details.id, self.resource_tab)).auto_shrink([false, false]).show(ui, |ui| {
             match self.resource_tab {
                 Tab::Overview => {
+            if details.kind == Kind::Volumes && local_volume {
+                self.volume_machine_controls(ui, runtime, &details, enabled);
+            }
             ui.horizontal_wrapped(|ui| {
                 if details.kind == Kind::Volumes && ui.add_enabled(enabled && local_volume, design::primary(ui, smol_studio::volume_files::open_label())).on_disabled_hover_text("Opening a folder requires a local Smol connection.").clicked() {
                     self.volume_folder_error = None;
@@ -409,7 +420,7 @@ impl DockerView {
                 if ui.button(if details.kind == Kind::Images { "Copy image ID" } else { "Copy volume name" }).clicked() { ui.ctx().copy_text(details.id.clone()); }
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.menu_button("More", |ui| {
-                        if ui.add_enabled(details.users.is_empty(), egui::Button::new(RichText::new("Remove…").color(design::palette(ui).red))).on_disabled_hover_text("Remove the containers that reference this resource first.").clicked() {
+                        if ui.add_enabled(removable, egui::Button::new(RichText::new("Remove…").color(design::palette(ui).red))).on_disabled_hover_text("Detach this resource from all machines and containers first.").clicked() {
                             self.confirm = Some(Action::StorageRemove { kind: details.kind, id: details.id.clone(), created: details.created.clone() });
                             ui.close();
                         }
@@ -440,7 +451,7 @@ impl DockerView {
                             design::property(ui, label, if value.is_empty() { "Not reported" } else { &value });
                         }
                         ui.separator();
-                        if ui.link(format!("{} →", count(details.users.len(), "container"))).clicked() { self.resource_tab = Tab::Containers; }
+                        if ui.link(format!("{} →", if details.kind == Kind::Volumes {count(details.users.len() + references, "attachment")} else { count(details.users.len(),"container") })).clicked() { self.resource_tab = Tab::Containers; }
                     });
                     ui.add_space(20.0);
                     if details.kind == Kind::Images {
@@ -457,9 +468,25 @@ impl DockerView {
                     }
                 }
                 Tab::Containers => {
-                    ui.label(RichText::new("Containers that reference this resource, including stopped containers.").size(12.0).color(design::palette(ui).muted));
+                    if details.kind == Kind::Volumes {
+                        if let Some(machines) = machines {
+                            for machine in machines.iter().filter(|m| !m.mounts.is_empty()) {
+                                ui.strong(&machine.name);
+                                for mount in &machine.mounts {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(format!("Linux · {} · {}", mount.guest, mount.mode));
+                                        if mount.exact && ui.add_enabled(enabled && matches!(machine.state.as_str(), "created" | "stopped"), egui::Button::new("Detach")).on_disabled_hover_text("Stop the machine to detach this volume.").clicked() {
+                                            self.submit(runtime, Action::DetachVolume(smol_studio::machine_volumes::Attachment {volume: details.id.clone(), volume_created:details.created.clone(), machine: machine.name.clone(), machine_created:machine.created_at, guest:mount.guest.clone(), read_only:mount.mode=="ro"}));
+                                        }
+                                    });
+                                }
+                            }
+                        }
+                    } else {
+                        ui.weak("Containers that reference this resource, including stopped containers.");
+                    }
                     ui.add_space(12.0);
-                    if details.users.is_empty() { Self::empty_connections(ui); }
+                    if details.users.is_empty() && references == 0 { if details.kind == Kind::Volumes { ui.weak("No attachments"); } else { Self::empty_connections(ui); } }
                     for user in &details.users {
                         ui.add_enabled_ui(enabled, |ui| {
                             if design::resource_row(ui, false, &user.name, &user.state, &user.state, design::Icon::Containers).clicked() { self.open_resource_container(runtime, &user.id); }
@@ -469,6 +496,88 @@ impl DockerView {
             }
         });
     }
+    fn volume_machine_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        runtime: &Runtime,
+        details: &smol_studio::storage::Details,
+        enabled: bool,
+    ) {
+        let Some(result) = &details.machines else {
+            return;
+        };
+        let rows = match result {
+            Ok(rows) => rows,
+            Err(reason) => {
+                ui.weak(format!("Machine attachments unavailable: {reason}"));
+                return;
+            }
+        };
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.menu_button("Attach to Linux machine…", |ui| {
+                if rows.is_empty() {
+                    ui.label("No local Linux machines");
+                }
+                for row in rows {
+                    let ready = matches!(row.state.as_str(), "created" | "stopped");
+                    if ui
+                        .add_enabled(ready, egui::Button::new(&row.name))
+                        .on_disabled_hover_text("Stop this machine to attach a persistent volume.")
+                        .clicked()
+                    {
+                        self.attach_to_machine = Some(row.name.clone());
+                        self.attach_volume = None;
+                        ui.close();
+                    }
+                }
+            });
+        });
+        if self.attach_volume.is_none()
+            && let Some(row) = rows.iter().find(|r| {
+                Some(&r.name) == self.attach_to_machine.as_ref()
+                    && matches!(r.state.as_str(), "created" | "stopped")
+            })
+        {
+            self.attach_volume = Some(smol_studio::machine_volumes::Attachment {
+                volume: details.id.clone(),
+                volume_created: details.created.clone(),
+                machine: row.name.clone(),
+                machine_created: row.created_at,
+                guest: format!("/mnt/{}", details.id),
+                read_only: false,
+            });
+        }
+        let mut submit = None;
+        let mut close = false;
+        if let Some(form) = &mut self.attach_volume
+            && form.volume == details.id
+            && form.volume_created == details.created
+        {
+            ui.label(format!("Mount in {}", form.machine));
+            let label = ui.label("Guest path");
+            ui.text_edit_singleline(&mut form.guest)
+                .labelled_by(label.id);
+            ui.checkbox(&mut form.read_only, "Read only");
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(enabled, design::primary(ui, "Attach"))
+                    .clicked()
+                {
+                    submit = Some(form.clone());
+                }
+                close = ui.button("Cancel").clicked();
+            });
+        }
+        if let Some(request) = submit {
+            self.submit(runtime, Action::AttachVolume(request));
+        }
+        if close {
+            self.attach_to_machine = None;
+            self.attach_volume = None;
+        }
+        ui.add_space(8.0);
+    }
+
     fn resource_tabs(&mut self, ui: &mut egui::Ui, containers: usize) {
         ui.add_space(if self.kind == Kind::Networks {
             6.0
@@ -478,7 +587,14 @@ impl DockerView {
         ui.horizontal(|ui| {
             for (tab, label) in [
                 (Tab::Overview, "Overview".to_owned()),
-                (Tab::Containers, format!("Containers ({containers})")),
+                (
+                    Tab::Containers,
+                    if self.kind == Kind::Volumes {
+                        format!("Used by ({containers})")
+                    } else {
+                        format!("Containers ({containers})")
+                    },
+                ),
             ] {
                 if design::tab(ui, self.resource_tab == tab, &label).clicked() {
                     self.resource_tab = tab;

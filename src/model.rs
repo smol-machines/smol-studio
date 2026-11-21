@@ -16,6 +16,11 @@ pub struct Machine {
     #[serde(default)]
     pub network: Option<bool>,
     #[serde(default)]
+    pub allowed_hosts: Vec<String>,
+    #[serde(default)]
+    pub allowed_cidrs: Vec<String>,
+    pub block_private: Option<Vec<String>>,
+    #[serde(default)]
     pub shared_folders: Option<Vec<MachineFolder>>,
     #[serde(default)]
     pub port_mappings: Option<Vec<MachinePort>>,

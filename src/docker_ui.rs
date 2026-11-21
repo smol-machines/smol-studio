@@ -64,6 +64,8 @@ pub struct DockerView {
     menu_valid: bool,
     storage_selected: Option<String>,
     storage: Option<smol_studio::storage::Details>,
+    attach_to_machine: Option<String>,
+    attach_volume: Option<smol_studio::machine_volumes::Attachment>,
     volume_folder_error: Option<String>,
     network: Option<smol_studio::network::Details>,
     resource_tab: resources::Tab,
@@ -247,6 +249,8 @@ impl DockerView {
             menu_valid: false,
             storage_selected: None,
             storage: None,
+            attach_to_machine: None,
+            attach_volume: None,
             volume_folder_error: None,
             network: None,
             resource_tab: resources::Tab::Overview,
@@ -333,6 +337,11 @@ impl DockerView {
         }
     }
 
+    pub fn choose_machine_volume(&mut self, runtime: &Runtime, name: &str) {
+        self.navigate(runtime, Kind::Volumes);
+        self.attach_to_machine = Some(name.to_owned());
+    }
+
     pub fn navigate(&mut self, runtime: &Runtime, destination: Kind) {
         if self.pending.is_some() {
             return;
@@ -340,6 +349,8 @@ impl DockerView {
         self.migration_after_prepare = false;
         self.compose = false;
         self.compose_import = false;
+        self.attach_volume = None;
+        self.attach_to_machine = None;
         self.kind = destination;
         self.query.clear();
         self.project_logs_open = false;
@@ -809,6 +820,10 @@ impl DockerView {
                         self.storage_selected = Some(name.clone());
                         self.query.clear();
                     }
+                    if matches!(done.action, Action::AttachVolume(_)) {
+                        self.attach_to_machine = None;
+                        self.attach_volume = None;
+                    }
                     self.activity = match done.action {
                         Action::TagImage(_) => "Image tag updated.",
                         Action::PullImage { .. } => "Image pulled.",
@@ -832,6 +847,8 @@ impl DockerView {
                         }
                         | Action::Stop(_) => "Containers stopped.",
                         Action::Delete(_) => "Container removed.",
+                        Action::AttachVolume(_) => "Volume attached to machine.",
+                        Action::DetachVolume(_) => "Volume detached from machine.",
                         Action::Kill(_) => "Container force stopped.",
                         Action::Restart(_) => "Container restarted.",
                         Action::Resume(_) => "Container resumed.",
@@ -2050,7 +2067,7 @@ impl DockerView {
                     Action::StorageRemove { kind, id, .. } => {
                         ui.label(if *kind == Kind::Volumes { format!("Permanently delete volume “{id}” and all of its data?") } else { format!("Remove image {id} and its local tags from Smol?") });
                         ui.add_space(8.0);
-                        ui.label(if *kind == Kind::Volumes { "This cannot be undone. Containers that reference the volume must be removed first." } else { "Downloaded layers may remain cached. This does not delete the image from its registry." });
+                        ui.label(if *kind == Kind::Volumes { "Files in this volume will be permanently removed." } else { "Downloaded layers may remain cached. This does not delete the image from its registry." });
                     }
                     Action::Compose { source, up } => {
                         ui.label(format!("{} {}?", if *up { "Apply" } else { "Remove containers for" }, source.name.as_deref().unwrap_or("this project")));

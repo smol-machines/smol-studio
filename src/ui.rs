@@ -1092,6 +1092,18 @@ impl Studio {
                     None => "Not reported",
                 },
             );
+            if !m.allowed_hosts.is_empty() {
+                design::property(ui, "Allowed hosts", &m.allowed_hosts.join(", "));
+            }
+            if !m.allowed_cidrs.is_empty() {
+                design::property(ui, "Allowed IP ranges", &m.allowed_cidrs.join(", "));
+            }
+            if let Some(exceptions) = &m.block_private {
+                design::property(ui, "Private networks", "Blocked");
+                if !exceptions.is_empty() {
+                    design::property(ui, "Private network exceptions", &exceptions.join(", "));
+                }
+            }
             ui.add_space(8.0);
             ui.separator();
             ui.label(
@@ -1099,6 +1111,20 @@ impl Studio {
                     .size(12.0)
                     .color(design::palette(ui).muted),
             );
+            if !cfg!(windows)
+                && ui
+                    .add_enabled(
+                        enabled
+                            && !self.docker.navigating()
+                            && matches!(m.state.as_str(), "created" | "stopped"),
+                        egui::Button::new("Attach volume…"),
+                    )
+                    .on_disabled_hover_text("Stop this machine to attach a persistent volume.")
+                    .clicked()
+            {
+                self.docker.choose_machine_volume(&self.runtime, &m.name);
+                self.workspace = Workspace::Containers;
+            }
             match &m.shared_folders {
                 Some(folders) if !folders.is_empty() => {
                     for folder in folders {
