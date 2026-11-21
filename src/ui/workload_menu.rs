@@ -27,7 +27,7 @@ impl Studio {
 
     pub(super) fn workload_menu(&self) -> Snapshot {
         let enabled = !self.modal_open() && !self.switcher.open && !self.docker.modal_open();
-        let mut environments: Vec<_> = self
+        let mut linux_machines: Vec<_> = self
             .machines
             .iter()
             .map(|machine| {
@@ -69,13 +69,13 @@ impl Studio {
                 entry
             })
             .collect();
-        environments.extend(self.cloud.workload_menu(enabled));
-        environments.sort_by_key(|e| e.title.to_lowercase());
+        linux_machines.extend(self.cloud.workload_menu(enabled));
+        linux_machines.sort_by_key(|e| e.title.to_lowercase());
         if self.inventory.busy() {
-            environments.insert(0, Entry::notice("Updating environments…"));
+            linux_machines.insert(0, Entry::notice("Updating Linux machines…"));
         }
         Snapshot {
-            environments,
+            linux_machines,
             containers: self.docker.workload_menu(&self.runtime, enabled),
         }
     }

@@ -17,7 +17,7 @@ impl Studio {
 
                     design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(design::heading("Work in an environment", 17.0));
+                        ui.label(design::heading("Work in Linux", 17.0));
                         ui.label("Create a machine for your tools, terminal and files, or open an existing local or cloud machine.");
                         ui.add_space(10.0);
                         ui.horizontal_wrapped(|ui| {

@@ -1,5 +1,7 @@
 use smol_studio::runtime::Runtime;
 
+pub const LINUX_SECTION: &str = "Linux";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
     Local(Runtime, String),
@@ -97,12 +99,12 @@ impl Entry {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
-    pub environments: Vec<Entry>,
+    pub linux_machines: Vec<Entry>,
     pub containers: Vec<Entry>,
 }
 impl Snapshot {
     pub fn permits(&self, action: &Action) -> bool {
-        self.environments
+        self.linux_machines
             .iter()
             .chain(&self.containers)
             .any(|e| e.permits(action))

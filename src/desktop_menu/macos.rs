@@ -195,7 +195,7 @@ pub struct DesktopMenu {
     docker: Vec<Retained<NSMenuItem>>,
     close: Vec<Retained<NSMenuItem>>,
     enabled: Cell<Option<(bool, bool, bool)>>,
-    environments: Retained<NSMenu>,
+    linux_machines: Retained<NSMenu>,
     containers: Retained<NSMenu>,
     workload_target: RefCell<Option<Retained<StudioMenuTarget>>>,
     workload_snapshot: RefCell<Snapshot>,
@@ -312,7 +312,7 @@ impl DesktopMenu {
         status_menu.setTitle(&NSString::from_str("Smol Studio"));
         status_menu.setAutoenablesItems(false);
         add(&status_menu, "Open Smol Studio", "", Command::Show);
-        let environments = submenu(mtm, &status_menu, "Environments");
+        let linux_machines = submenu(mtm, &status_menu, super::model::LINUX_SECTION);
         let containers = submenu(mtm, &status_menu, "Containers");
         navigation.push(add(
             &status_menu,
@@ -372,7 +372,7 @@ impl DesktopMenu {
             docker,
             close,
             enabled: Cell::new(None),
-            environments,
+            linux_machines,
             containers,
             workload_target: RefCell::new(None),
             workload_snapshot: RefCell::new(Snapshot::default()),
@@ -487,9 +487,9 @@ impl DesktopMenu {
         }
         for (menu, entries, title, key) in [
             (
-                &self.environments,
-                &snapshot.environments,
-                "Open environments…",
+                &self.linux_machines,
+                &snapshot.linux_machines,
+                "Open Linux machines…",
                 Key::Num1,
             ),
             (

@@ -613,14 +613,14 @@ impl Studio {
                             self.workspace = Workspace::Resources;
                         }
                         ui.add_space(12.0);
-                        design::nav_group(ui, "Environments");
+                        design::nav_group(ui, crate::desktop_menu::model::LINUX_SECTION);
                         if design::nav(
                             ui,
                             self.workspace == Workspace::Machines,
                             Icon::Machine,
                             "Machines",
                         )
-                        .on_hover_text("Linux environments on this computer and in the cloud")
+                        .on_hover_text("Linux machines on this computer and in the cloud")
                         .clicked()
                         {
                             self.workspace = Workspace::Machines;

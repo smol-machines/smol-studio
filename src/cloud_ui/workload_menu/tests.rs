@@ -52,11 +52,11 @@ fn cloud_app_menu_requires_current_account_permissions_and_ready_machine() {
     view.valid = true;
     view.snapshot.machines = vec![serde_json::from_value(serde_json::json!({"id":"machine-a","state":"started","ready":true,"ports":[{"port":3000}]})).unwrap()];
     let menu = |view: &CloudView| MenuSnapshot {
-        environments: view.workload_menu(true),
+        linux_machines: view.workload_menu(true),
         containers: vec![],
     };
     let snapshot = menu(&view);
-    let action = snapshot.environments[0].children[0].choices[0]
+    let action = snapshot.linux_machines[0].children[0].choices[0]
         .action
         .clone();
     assert!(snapshot.permits(&action));

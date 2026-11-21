@@ -204,7 +204,7 @@ fn app_actions_bind_the_current_generation_and_choose_the_container_address_firs
         add_app_links(&mut entry, &runtime, &id, "web", links, enabled);
         Snapshot {
             containers: vec![entry],
-            environments: vec![],
+            linux_machines: vec![],
         }
     };
     let first = snapshot(&links, true);

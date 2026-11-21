@@ -94,12 +94,12 @@ impl eframe::App for Probe {
                 true,
             );
             self.menu.workloads(Snapshot {
-                environments: vec![entry],
+                linux_machines: vec![entry],
                 containers: vec![],
             });
-            let environments = d.menu.itemAtIndex(1).unwrap().submenu().unwrap();
+            let linux_machines = d.menu.itemAtIndex(1).unwrap().submenu().unwrap();
             assert!(
-                environments
+                linux_machines
                     .itemAtIndex(2)
                     .unwrap()
                     .title()

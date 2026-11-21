@@ -180,7 +180,7 @@ esac
     assert!(app.workload_menu().permits(&app_action));
     assert_eq!(
         app.workload_menu()
-            .environments
+            .linux_machines
             .iter()
             .find(|e| e.title.starts_with("menu-a"))
             .unwrap()
