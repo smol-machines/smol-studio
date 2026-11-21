@@ -622,17 +622,18 @@ impl Studio {
             .show(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     ui.add(egui::Image::new((self.brand.id(), Vec2::splat(32.0))));
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
                         ui.horizontal(|ui| {
                             ui.spacing_mut().interact_size.y = 16.0;
                             ui.spacing_mut().item_spacing.x = 4.0;
-                            ui.label(design::heading("smol studio", 15.0));
+                            ui.label(design::heading("smol studio", 14.0));
                             let colors = design::palette(ui);
                             egui::Frame::new()
                                 .fill(colors.selected)
-                                .inner_margin(egui::Margin::symmetric(4, 1))
+                                .inner_margin(egui::Margin::symmetric(3, 1))
                                 .show(ui, |ui| {
                                     ui.label(RichText::new("Preview").size(10.0).color(colors.ink));
                                 });
