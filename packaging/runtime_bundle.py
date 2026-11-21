@@ -32,6 +32,10 @@ def validate_studio_capabilities(cli: Path, engine: Path):
                 'studio-capability-probe', '--help'], 'checkpoint reader requirements'),
               (engine / ('smolvm' + suffix), ['machine', 'power-off', '--help'],
                'verified machine power-off')]
+    if os.name == 'posix':
+        for executable in (cli / 'smol', engine / 'smolvm'):
+            probes.append((executable, ['machine', 'create', '--gpu', '--gpu-vram', '512', '--help'],
+                           'local Vulkan machines'))
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith(('SMOL', 'DOCKER_', 'BUILDX_', 'DYLD_'))}
     # --help checks command availability without reading accounts or booting VMs.
@@ -174,6 +178,42 @@ def validate_disk_templates(root: Path):
         candidates = (root / name, root / (name + '.zst'))
         if not any(path.is_file() and path.stat().st_size > 0 for path in candidates):
             raise ValueError(f'Runtime bundle {root.name} is missing a nonempty {name} or {name}.zst')
+
+
+def validate_gpu_assets(engine: Path, system: str):
+    """Check the guest loader and Venus driver in the exact rootfs Studio will install."""
+    if system == 'darwin':
+        for name in ('libvirglrenderer.1.dylib', 'libMoltenVK.dylib', 'libepoxy.0.dylib'):
+            library = engine / 'lib' / name
+            if not library.is_file() or not library.stat().st_size:
+                raise ValueError(f'Missing macOS GPU library: {name}')
+    prefix = PurePosixPath('usr/local/lib/smolvm-vulkan')
+    required = ('libvulkan_virtio.so', 'virtio_icd.json', 'loader/libvulkan.so.1')
+    def check(stream):
+        files = {}
+        with tarfile.open(fileobj=stream, mode='r|*') as guest:
+            for member in guest:
+                path = PurePosixPath(member.name)
+                if path.is_relative_to(prefix):
+                    files[path] = member
+        for name in required:
+            path = prefix / name
+            member = files.get(path)
+            if member and member.issym():
+                member = files.get(path.parent / member.linkname)
+            if not member or not member.isfile() or not member.size:
+                raise ValueError(f'Missing guest Vulkan asset: {name}')
+    compressed = engine / 'agent-rootfs.tar.zst'
+    if compressed.is_file():
+        with subprocess.Popen(['zstd', '-dc', str(compressed)], stdout=subprocess.PIPE) as decoder:
+            check(decoder.stdout)
+            decoder.stdout.read()
+            if decoder.wait():
+                raise ValueError('Could not read the compressed Vulkan guest rootfs.')
+    else:
+        archive = engine / 'agent-rootfs.tar.gz'
+        with (archive if archive.is_file() else engine / 'agent-rootfs.tar').open('rb') as stream:
+            check(stream)
 
 
 def archive_guest_rootfs(root: Path):

@@ -3,6 +3,9 @@ use smol_cloud::types::{CreateMachine, Network, Resources, Source};
 
 pub fn validate(draft: &NewMachine) -> Result<(), String> {
     draft.validate()?;
+    if draft.gpu || draft.gpu_vram_mib.is_some() {
+        return Err("Studio supports Vulkan configuration on local machines only.".into());
+    }
     if draft.image.trim().is_empty() || draft.image.trim().starts_with(['/', '.']) {
         return Err("Use a registry image reference for cloud machines.".into());
     }

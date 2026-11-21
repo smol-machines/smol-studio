@@ -394,6 +394,12 @@ impl Runtime {
                     "--mem".into(),
                     m.memory_mib.to_string().into(),
                 ]);
+                if m.gpu {
+                    args.push("--gpu".into());
+                    if let Some(memory) = m.gpu_vram_mib {
+                        args.extend(["--gpu-vram".into(), memory.to_string().into()]);
+                    }
+                }
                 if !m.image.trim().is_empty() {
                     args.extend(["--image".into(), m.image.trim().into()]);
                 }
@@ -1729,6 +1735,37 @@ esac
             panic!("inventory")
         };
         assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn vulkan_create_arguments_follow_local_settings() {
+        let runtime = Runtime {
+            executable: "smol".into(),
+            state_dir: None,
+        };
+        let mut draft = NewMachine {
+            name: "gpu-test".into(),
+            ..Default::default()
+        };
+        let args = |m: &NewMachine| runtime.args(&Operation::Create(m.clone()));
+        assert!(!args(&draft).unwrap().iter().any(|arg| arg == "--gpu"));
+        draft.gpu_vram_mib = Some(512);
+        assert!(args(&draft).is_err());
+        draft.gpu = true;
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            let enabled = args(&draft).unwrap();
+            assert!(
+                enabled
+                    .windows(3)
+                    .any(|a| a == ["--gpu", "--gpu-vram", "512"])
+            );
+            draft.gpu_vram_mib = None;
+            let default_memory = args(&draft).unwrap();
+            assert!(default_memory.iter().any(|a| a == "--gpu"));
+            assert!(!default_memory.iter().any(|a| a == "--gpu-vram"));
+            draft.gpu_vram_mib = Some(0);
+        }
+        assert!(args(&draft).is_err());
     }
 
     #[test]

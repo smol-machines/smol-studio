@@ -3,6 +3,9 @@ use eframe::egui::{self, RichText};
 use smol_studio::machine_settings::Protocol;
 use smol_studio::model::{Machine, NewMachine, Operation, PublishedPort, SharedFolder};
 
+#[cfg(target_os = "linux")]
+mod linux_gpu;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum ContainerImage {
     #[default]
@@ -28,6 +31,8 @@ pub struct Editor {
     draft: NewMachine,
     memory_input: Option<String>,
     image_choice: ContainerImage,
+    #[cfg(target_os = "linux")]
+    gpu_setup: linux_gpu::Setup,
     custom_image: String,
     pub error: Option<String>,
     last_error: Option<String>,
@@ -97,6 +102,49 @@ impl Editor {
         };
         if self.draft.image != reference {
             self.draft.image = reference.to_owned();
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn gpu(&mut self, ui: &mut egui::Ui) {
+        if ui.checkbox(&mut self.draft.gpu, "Vulkan GPU").changed() {
+            if self.draft.gpu && self.image_choice == ContainerImage::Bare {
+                self.image_choice = ContainerImage::Ubuntu;
+                self.draft.image = "ubuntu:24.04".into();
+            } else if !self.draft.gpu {
+                self.draft.gpu_vram_mib = None;
+            }
+        }
+        if self.draft.gpu {
+            ui.horizontal(|ui| {
+                let label = ui.label("GPU memory");
+                let text = |size: Option<u32>| {
+                    size.map_or_else(|| "Default (4 GiB)".to_owned(), |m| format!("{m} MiB"))
+                };
+                egui::ComboBox::from_id_salt("gpu-vram")
+                    .selected_text(text(self.draft.gpu_vram_mib))
+                    .show_ui(ui, |ui| {
+                        for size in [
+                            None,
+                            Some(512),
+                            Some(1024),
+                            Some(2048),
+                            Some(4096),
+                            Some(8192),
+                        ] {
+                            ui.selectable_value(&mut self.draft.gpu_vram_mib, size, text(size));
+                        }
+                    })
+                    .response
+                    .labelled_by(label.id);
+            });
+            if self.image_choice == ContainerImage::Alpine {
+                ui.small("Install mesa-vulkan-virtio and vulkan-loader inside Alpine.");
+            } else if self.image_choice != ContainerImage::Ubuntu {
+                ui.small("Choose Ubuntu for automatic Vulkan driver setup.");
+            }
+            #[cfg(target_os = "linux")]
+            self.gpu_setup.show(ui);
         }
     }
 
@@ -194,6 +242,8 @@ impl Editor {
                                     .response.labelled_by(label.id);
                                 resource_input(&mut cols[1], "Memory limit (MiB)", "256–262144", &mut self.memory_input, &mut self.draft.memory_mib);
                             });
+                            #[cfg(any(target_os = "macos", target_os = "linux"))]
+                            self.gpu(ui);
                         });
                         ui.add_space(16.0);
                         ui.label(design::heading("Connectivity", 14.0));
@@ -544,6 +594,29 @@ mod tests {
             panic!("Create button did not submit");
         };
         assert_eq!(draft.image, "./images/base.tar");
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn vulkan_toggle_submits_an_image_with_bundled_drivers() {
+        let ctx = egui::Context::default();
+        design::theme(&ctx);
+        let mut editor = Editor::default();
+        editor.draft.name = "gpu-test".into();
+        draw(&ctx, &mut editor, vec![]);
+        let (out, _) = draw(&ctx, &mut editor, vec![]);
+        draw(&ctx, &mut editor, click(label(&out, "Vulkan GPU").center()));
+        let (out, _) = draw(&ctx, &mut editor, vec![]);
+        let (_, Some(Operation::Create(draft))) = draw(
+            &ctx,
+            &mut editor,
+            click(label(&out, "Create machine").center()),
+        ) else {
+            panic!("GPU machine should submit")
+        };
+        assert!(draft.gpu);
+        assert_eq!(draft.image, "ubuntu:24.04");
+        assert_eq!(draft.gpu_vram_mib, None);
     }
 
     #[test]

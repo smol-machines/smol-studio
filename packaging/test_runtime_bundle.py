@@ -13,10 +13,26 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from runtime_bundle import archive_guest_rootfs, pair_cli_engine, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
+from runtime_bundle import validate_gpu_assets, archive_guest_rootfs, pair_cli_engine, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
 
 
 class CapabilitiesTests(unittest.TestCase):
+    def test_gpu_install_checks_guest_driver_and_macos_libraries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            drivers = root / 'agent-rootfs/usr/local/lib/smolvm-vulkan'
+            (drivers / 'loader').mkdir(parents=True)
+            for name in ('loader/libvulkan.so.1', 'libvulkan_virtio.so', 'virtio_icd.json'):
+                (drivers / name).write_bytes(b'guest')
+            archive_guest_rootfs(root)
+            validate_gpu_assets(root, 'linux')
+            with self.assertRaisesRegex(ValueError, 'macOS GPU library'):
+                validate_gpu_assets(root, 'darwin')
+            (root / 'agent-rootfs').mkdir()
+            archive_guest_rootfs(root)
+            with self.assertRaisesRegex(ValueError, 'guest Vulkan asset'):
+                validate_gpu_assets(root, 'linux')
+
     def test_matching_bundle_probes_commands_without_booting_a_machine(self):
         with patch('runtime_bundle.subprocess.run', return_value=subprocess.CompletedProcess([], 0)) as run:
             validate_studio_capabilities(Path('/bundle/runtime'), Path('/bundle/engine'))
@@ -28,10 +44,12 @@ class CapabilitiesTests(unittest.TestCase):
                               ['machine', 'checkpoint-requirements', '--local', '--name',
                                'studio-capability-probe', '--help'],
                               ['machine', 'checkpoint-requirements', '--name',
-                               'studio-capability-probe', '--help'], ['machine', 'power-off', '--help']])
+                               'studio-capability-probe', '--help'], ['machine', 'power-off', '--help']] +
+                             ([['machine', 'create', '--gpu', '--gpu-vram', '512', '--help']] * 2
+                              if os.name == 'posix' else []))
 
     def test_missing_cli_or_engine_capability_rejects_the_bundle(self):
-        for codes in [[0] * index + [2] for index in range(8)]:
+        for codes in [[0] * index + [2] for index in range(10 if os.name == 'posix' else 8)]:
             results = [subprocess.CompletedProcess([], code) for code in codes]
             with patch('runtime_bundle.subprocess.run', side_effect=results):
                 with self.assertRaisesRegex(ValueError, 'bundled runtime lacks'):

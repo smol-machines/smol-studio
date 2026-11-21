@@ -153,6 +153,8 @@ pub struct NewMachine {
     pub image: String,
     pub cpus: u16,
     pub memory_mib: u32,
+    pub gpu: bool,
+    pub gpu_vram_mib: Option<u32>,
     pub network: bool,
     pub credentials: Vec<crate::machine_access::Credential>,
     pub ssh_agent: bool,
@@ -168,6 +170,8 @@ impl Default for NewMachine {
             image: String::new(),
             cpus: Self::local_cpu_limit().min(4),
             memory_mib: 8192,
+            gpu: false,
+            gpu_vram_mib: None,
             network: true,
             credentials: vec![],
             ssh_agent: false,
@@ -187,6 +191,12 @@ impl NewMachine {
 
     pub fn validate_local(&self) -> Result<(), String> {
         self.validate_with_cpu_limit(Self::local_cpu_limit())?;
+        if self.gpu && !cfg!(any(target_os = "macos", target_os = "linux")) {
+            return Err("Vulkan machines require a macOS or Linux host.".into());
+        }
+        if self.gpu_vram_mib.is_some() && (!self.gpu || self.gpu_vram_mib == Some(0)) {
+            return Err("GPU memory requires an enabled GPU and a positive MiB value.".into());
+        }
         if self.init_script.contains('\0') || self.init_script.len() > 16 * 1024 {
             return Err(
                 "The first-start script must be at most 16 KiB and contain no null characters."
