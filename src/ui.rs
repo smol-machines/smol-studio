@@ -634,7 +634,7 @@ impl Studio {
                                     Kind::Containers,
                                     Icon::Containers,
                                     "Containers",
-                                    "Compose projects and individual containers",
+                                    "Containers and Compose services run on local Smol machines",
                                 ),
                                 (
                                     Kind::Images,

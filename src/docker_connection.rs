@@ -66,7 +66,9 @@ impl Connection {
     }
     pub fn description(&self) -> &'static str {
         match self.state {
-            State::Ready => "Your containers run on the Smol engine.",
+            State::Ready => {
+                "Studio runs containers on local Smol machines using the smol Docker context."
+            }
             State::MissingCli => "Reinstall Studio to restore its included container tools.",
             State::MissingContext => "Retry to let Studio prepare its local engine automatically.",
             State::MissingTools => {

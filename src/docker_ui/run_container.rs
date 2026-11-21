@@ -77,7 +77,7 @@ impl DockerView {
             window = window.open(&mut open);
         }
         window.show(ctx, |ui| {
-            ui.label(RichText::new("Start a container from an image stored in Smol.").size(12.0).color(design::palette(ui).muted));
+            ui.label(RichText::new("Run this image on a local Smol machine.").size(12.0).color(design::palette(ui).muted));
             ui.add_space(12.0);
             let mut scroll = egui::ScrollArea::vertical().id_salt("run-container-form").max_height((ctx.content_rect().height()-265.0).clamp(160.0,420.0));
             if std::mem::take(&mut form.reset_scroll) { scroll = scroll.vertical_scroll_offset(0.0); }

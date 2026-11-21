@@ -1763,7 +1763,7 @@ impl DockerView {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if self.compose_import {
-                        design::section_title(ui, "Project", "Run on this computer");
+                        design::section_title(ui, "Project", "Runs on local Smol machines");
                         return;
                     }
                     ui.vertical(|ui| {
@@ -1773,21 +1773,21 @@ impl DockerView {
                             &if self.valid {
                                 match self.kind {
                                     Kind::Containers => format!(
-                                        "{} · {} running",
-                                        count(self.rows.len(), "container"),
+                                        "Local Smol machines · {} of {} running",
                                         self.rows
                                             .iter()
                                             .filter(|row| text(row, "State") == "running")
-                                            .count()
+                                            .count(),
+                                        self.rows.len()
                                     ),
                                     Kind::Images => count(self.rows.len(), "image"),
                                     Kind::Volumes => count(self.rows.len(), "volume"),
                                     Kind::Networks => count(self.rows.len(), "network"),
                                 }
                             } else if self.pending.is_some() {
-                                "Preparing your workspace…".into()
+                                "Connecting to the Smol engine…".into()
                             } else {
-                                "Local workloads need attention".into()
+                                "Check the Smol engine connection".into()
                             },
                         );
                     });
