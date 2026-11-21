@@ -228,91 +228,107 @@ fn table_label(ui: &mut egui::Ui, width: f32, text: RichText) {
 impl View {
     fn process_list(&mut self, ui: &mut egui::Ui, processes: &[Attribution]) {
         ui.label(design::heading("Utilization", 16.0));
-        let mut reset_scroll = design::workspace_search(
-            ui,
-            &mut self.query,
-            "Filter by process, group, type, or PID…",
-        )
-        .changed();
-        let query = self.query.trim().to_lowercase();
-        let total = processes.len();
-        let mut rows: Vec<_> = processes
-            .iter()
-            .filter(|row| {
-                query.is_empty()
-                    || row.name.to_lowercase().contains(&query)
-                    || row.group.label().to_lowercase().contains(&query)
-                    || row.kind.to_lowercase().contains(&query)
-                    || row.pid.to_string().contains(&query)
+        ui.add_space(6.0);
+        let (mut reset_scroll, mut rows) = ui
+            .horizontal(|ui| {
+                let width = (ui.available_width() - 110.0).clamp(120.0, 380.0);
+                let changed = ui
+                    .allocate_ui(egui::vec2(width, 34.0), |ui| {
+                        design::workspace_search(
+                            ui,
+                            &mut self.query,
+                            "Filter by process, group, type, or PID…",
+                        )
+                        .changed()
+                    })
+                    .inner;
+                let query = self.query.trim().to_lowercase();
+                let total = processes.len();
+                let rows: Vec<_> = processes
+                    .iter()
+                    .filter(|row| {
+                        query.is_empty()
+                            || row.name.to_lowercase().contains(&query)
+                            || row.group.label().to_lowercase().contains(&query)
+                            || row.kind.to_lowercase().contains(&query)
+                            || row.pid.to_string().contains(&query)
+                    })
+                    .collect();
+                let count = if query.is_empty() {
+                    total.to_string()
+                } else {
+                    format!("{} of {total}", rows.len())
+                };
+                let noun = if total == 1 { "process" } else { "processes" };
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(format!("{count} {noun}"));
+                });
+                (changed, rows)
             })
-            .collect();
+            .inner;
+        ui.add_space(12.0);
         if rows.is_empty() {
             self.selected = None;
-            ui.label(if query.is_empty() {
+            ui.label(if self.query.trim().is_empty() {
                 "No processes"
             } else {
                 "No matching processes"
             });
             return;
         }
-        let count = if query.is_empty() {
-            rows.len().to_string()
-        } else {
-            format!("{} of {}", rows.len(), total)
-        };
-        let noun = if total == 1 { "process" } else { "processes" };
-        ui.label(
-            RichText::new(format!("{count} {noun}"))
-                .small()
-                .color(design::palette(ui).muted),
-        );
         let gap = 12.0;
         let columns = &COLUMNS[..];
         let mut widths = [0.0, 110.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
         widths[0] = (ui.available_width()
             - widths.iter().sum::<f32>()
             - gap * (columns.len() - 1) as f32
-            - 16.0)
+            - 20.0)
             .max(140.0);
+        let table_width = widths.iter().sum::<f32>() + gap * (columns.len() - 1) as f32 + 20.0;
         let height = (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 520.0);
         egui::ScrollArea::horizontal()
             .id_salt("process-columns")
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                let header = ui.horizontal(|ui| {
-                    ui.spacing_mut().button_padding.x = 0.0;
-                    for ((column, name), width) in
-                        columns.iter().copied().zip(widths.iter().copied())
-                    {
-                        let selected = self.sort == column;
-                        let label = if selected {
-                            format!("{name} {}", if self.ascending { "↑" } else { "↓" })
-                        } else {
-                            name.to_owned()
-                        };
-                        if ui
-                            .add_sized(
-                                [width, 24.0],
-                                egui::Button::selectable(selected, (label, egui::Atom::grow())),
-                            )
-                            .clicked()
+                let colors = design::palette(ui);
+                design::table_row(ui, table_width, colors.surface, 6, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().button_padding.x = 0.0;
+                        for ((column, name), width) in
+                            columns.iter().copied().zip(widths.iter().copied())
                         {
-                            self.ascending = if selected {
-                                !self.ascending
+                            let selected = self.sort == column;
+                            let label = if selected {
+                                format!("{name} {}", if self.ascending { "↑" } else { "↓" })
                             } else {
-                                matches!(column, Column::Pid | Column::Process | Column::Group)
+                                name.to_owned()
                             };
-                            self.sort = column;
-                            reset_scroll = true;
+                            if ui
+                                .add_sized(
+                                    [width, 24.0],
+                                    egui::Button::new((
+                                        RichText::new(label).size(12.0).color(if selected {
+                                            colors.ink
+                                        } else {
+                                            colors.muted
+                                        }),
+                                        egui::Atom::grow(),
+                                    ))
+                                    .frame(false),
+                                )
+                                .clicked()
+                            {
+                                self.ascending = if selected {
+                                    !self.ascending
+                                } else {
+                                    matches!(column, Column::Pid | Column::Process | Column::Group)
+                                };
+                                self.sort = column;
+                                reset_scroll = true;
+                            }
                         }
-                    }
+                    })
                 });
-                let header = header.response.rect;
-                ui.painter().hline(
-                    header.x_range(),
-                    header.bottom(),
-                    egui::Stroke::new(1.0, design::palette(ui).line),
-                );
                 rows.sort_unstable_by(|a, b| self.sort.compare(a, b, self.ascending));
                 let mut scroll = egui::ScrollArea::vertical()
                     .id_salt("process-rows")
@@ -321,53 +337,35 @@ impl View {
                     scroll = scroll.vertical_scroll_offset(0.0);
                 }
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let colors = design::palette(ui);
-                let stripe = if ui.visuals().dark_mode {
-                    egui::Color32::from_rgb(41, 46, 53)
-                } else {
-                    egui::Color32::from_rgb(229, 235, 241)
-                };
-                scroll.show_rows(ui, 24.0, rows.len(), |ui, range| {
+                scroll.show_rows(ui, 34.0, rows.len(), |ui, range| {
                     for i in range {
                         let row = rows[i];
                         let key = row.totals.map(|totals| (row.pid, totals.identity));
                         let selected = key.is_some() && self.selected == key;
-                        if selected || i % 2 == 1 {
-                            let rect = egui::Rect::from_min_size(
-                                ui.next_widget_position(),
-                                egui::vec2(
-                                    widths.iter().sum::<f32>() + (columns.len() - 1) as f32 * gap,
-                                    24.0,
-                                ),
-                            );
-                            ui.painter().rect_filled(
-                                rect,
-                                0.0,
-                                if selected { colors.selected } else { stripe },
-                            );
-                            if selected {
-                                ui.painter().rect_stroke(
-                                    rect,
-                                    0.0,
-                                    egui::Stroke::new(1.0, colors.green),
-                                    egui::StrokeKind::Inside,
-                                );
-                            }
-                        }
-                        let cells = ui.horizontal(|ui| {
-                            for ((column, _), width) in
-                                columns.iter().copied().zip(widths.iter().copied())
-                            {
-                                let text = RichText::new(column.value(row));
-                                table_label(
-                                    ui,
-                                    width,
-                                    match column {
-                                        Column::Process | Column::Group => text,
-                                        _ => text.monospace(),
-                                    },
-                                );
-                            }
+                        let fill = if selected {
+                            colors.selected
+                        } else if i % 2 == 1 {
+                            colors.surface
+                        } else {
+                            colors.base
+                        };
+                        let cells = design::table_row(ui, table_width, fill, 5, |ui| {
+                            ui.horizontal(|ui| {
+                                for ((column, _), width) in
+                                    columns.iter().copied().zip(widths.iter().copied())
+                                {
+                                    let text = RichText::new(column.value(row));
+                                    table_label(
+                                        ui,
+                                        width,
+                                        match column {
+                                            Column::Process => text.strong(),
+                                            Column::Group => text.size(12.0).color(colors.muted),
+                                            _ => text.monospace().size(12.5),
+                                        },
+                                    );
+                                }
+                            })
                         });
                         let response = ui.interact(
                             cells.response.rect,

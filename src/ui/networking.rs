@@ -165,8 +165,10 @@ impl View {
                 return None;
             }
         };
-        let mut open = None;
+        let colors = design::palette(ui);
+        let width = ui.available_width();
         let mut found = false;
+        let mut selected_name = None;
         for row in rows {
             let (Some(id), Some(name), Some(driver)) = (
                 row["ID"].as_str(),
@@ -178,65 +180,39 @@ impl View {
             if !name.to_lowercase().contains(query) && !driver.to_lowercase().contains(query) {
                 continue;
             }
-            found = true;
-            let expanded = self.selected_network.as_deref() == Some(id);
-            ui.push_id(id, |ui| {
-                ui.horizontal(|ui| {
-                    let (rect, toggle) =
-                        ui.allocate_exact_size(egui::vec2(16.0, 24.0), egui::Sense::click());
-                    let chevron = toggle.clone().with_new_rect(egui::Rect::from_center_size(
-                        rect.center(),
-                        egui::Vec2::splat(14.0),
-                    ));
-                    egui::collapsing_header::paint_default_icon(
+            if !found {
+                network_summary_row(ui, width, colors.surface, None);
+                found = true;
+            }
+            let selected = self.selected_network.as_deref() == Some(id);
+            let scope = row["Scope"].as_str().unwrap_or("—");
+            let response = ui
+                .push_id(id, |ui| {
+                    network_summary_row(
                         ui,
-                        if expanded { 1.0 } else { 0.0 },
-                        &chevron,
-                    );
-                    let width = (ui.available_width() * 0.30).clamp(60.0, 190.0);
-                    let name_button = ui
-                        .allocate_ui_with_layout(
-                            egui::vec2(width, 24.0),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.add(egui::Button::new(name).frame(false).truncate())
-                                    .on_hover_text(name)
-                            },
-                        )
-                        .inner;
-                    if toggle.clicked() || name_button.clicked() {
-                        self.selected_network = if expanded { None } else { Some(id.to_owned()) };
-                        self.details = None;
-                        self.selection_changed = true;
-                        ui.ctx().request_repaint();
-                    }
-                    ui.weak(match driver {
-                        "bridge" => "Private container network",
-                        "host" => "Shares the engine host’s network",
-                        "null" => "No external networking",
-                        other => other,
-                    });
-                });
-                if expanded {
-                    ui.indent("network-detail", |ui| match &self.details {
-                        Some(Ok(d)) if d.id == id => {
-                            if let Some((id, name)) =
-                                crate::docker_ui::network_members(ui, d, enabled)
-                            {
-                                open = Some(Owner::Container { id, name });
-                            }
-                            crate::docker_ui::network_overview(ui, d);
-                        }
-                        Some(Err(e)) => {
-                            ui.weak("Network details unavailable.").on_hover_text(e);
-                        }
-                        _ => {
-                            ui.spinner();
-                        }
-                    });
-                }
-                ui.separator();
+                        width,
+                        if selected {
+                            colors.selected
+                        } else {
+                            colors.base
+                        },
+                        Some((name, driver, scope)),
+                    )
+                    .interact(egui::Sense::click())
+                })
+                .inner;
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::Button, true, selected, name)
             });
+            if response.clicked() && !selected {
+                self.selected_network = Some(id.to_owned());
+                self.details = None;
+                self.selection_changed = true;
+                ui.ctx().request_repaint();
+            }
+            if self.selected_network.as_deref() == Some(id) {
+                selected_name = Some(name);
+            }
         }
         if !found {
             ui.weak(if query.is_empty() {
@@ -245,6 +221,40 @@ impl View {
                 "No matching networks"
             });
         }
+        let mut open = None;
+        if let Some(name) = selected_name {
+            ui.add_space(12.0);
+            let close = ui
+                .horizontal(|ui| {
+                    ui.label(design::heading(name, 16.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.small_button("Close details").clicked()
+                    })
+                    .inner
+                })
+                .inner;
+            if close {
+                self.selected_network = None;
+                self.details = None;
+            } else {
+                match &self.details {
+                    Some(Ok(d)) if Some(&d.id) == self.selected_network.as_ref() => {
+                        if let Some((id, name)) = crate::docker_ui::network_members(ui, d, enabled)
+                        {
+                            open = Some(Owner::Container { id, name });
+                        }
+                        crate::docker_ui::network_overview(ui, d);
+                    }
+                    Some(Err(e)) => {
+                        ui.weak("Network details unavailable.").on_hover_text(e);
+                    }
+                    _ => {
+                        ui.spinner();
+                    }
+                }
+            }
+        }
+
         open
     }
 }
@@ -472,6 +482,56 @@ fn workload_identity(ui: &mut egui::Ui, owner: &Owner, enabled: bool) -> bool {
     .inner
 }
 
+fn network_summary_row(
+    ui: &mut egui::Ui,
+    width: f32,
+    fill: egui::Color32,
+    data: Option<(&str, &str, &str)>,
+) -> egui::Response {
+    let colors = design::palette(ui);
+    design::table_row(ui, width, fill, if data.is_some() { 9 } else { 6 }, |ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let usable = ui.available_width() - 24.0;
+        let (name, driver, scope) = data.unwrap_or(("Network", "Driver", "Scope"));
+        ui.horizontal_top(|ui| {
+            for (index, (label, fraction)) in [(name, 0.52), (driver, 0.27), (scope, 0.21)]
+                .into_iter()
+                .enumerate()
+            {
+                column(ui, usable * fraction, |ui| {
+                    let text = if data.is_none() {
+                        RichText::new(label).size(12.0).color(colors.muted)
+                    } else if index == 0 {
+                        RichText::new(label).strong()
+                    } else {
+                        RichText::new(label)
+                    };
+                    ui.add(egui::Label::new(text).truncate())
+                        .on_hover_text(label);
+                    if index == 0
+                        && data.is_some()
+                        && let Some(description) = match driver {
+                            "bridge" => Some("Private container network"),
+                            "host" => Some("Shares the engine host’s network"),
+                            "null" => Some("No external networking"),
+                            _ => None,
+                        }
+                    {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(description).size(11.5).color(colors.muted),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(description);
+                    }
+                });
+            }
+        });
+    })
+    .response
+}
+
 fn network_row(
     ui: &mut egui::Ui,
     workload: Option<&Workload>,
@@ -480,19 +540,16 @@ fn network_row(
 ) -> bool {
     let colors = design::palette(ui);
     let mut open = false;
-    let frame = egui::Frame::new()
-        .fill(if workload.is_some() {
+    design::table_row(
+        ui,
+        ui.available_width(),
+        if workload.is_some() {
             colors.base
         } else {
             colors.surface
-        })
-        .inner_margin(egui::Margin::symmetric(
-            10,
-            if workload.is_some() { 9 } else { 6 },
-        ));
-    let row = frame
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+        },
+        if workload.is_some() { 9 } else { 6 },
+        |ui| {
             let gap = 12.0;
             ui.spacing_mut().item_spacing.x = gap;
             let available = ui.available_width();
@@ -579,12 +636,7 @@ fn network_row(
                     });
                 });
             }
-        })
-        .response
-        .rect;
-    ui.painter().line_segment(
-        [row.left_bottom(), row.right_bottom()],
-        egui::Stroke::new(1.0, colors.line),
+        },
     );
     open
 }
@@ -593,12 +645,13 @@ fn network_row(
 mod tests {
     use super::*;
     #[test]
-    fn unused_host_network_can_be_expanded_inline() {
+    fn unused_host_network_opens_details_below_the_table() {
         let ctx = egui::Context::default();
         let id = "ab".repeat(32);
         let mut view = View {
             networks: Some(Ok(vec![
                 serde_json::json!({"ID":id,"Name":"host","Driver":"host"}),
+                serde_json::json!({"ID":"ef".repeat(32),"Name":"none","Driver":"null"}),
             ])),
             ..Default::default()
         };
@@ -652,8 +705,9 @@ mod tests {
             )
             .unwrap(),
         ));
-        let expanded = render(&mut view, "host", vec![]);
-        assert!(expanded.iter().any(|(s, _)| s == "Network ID"));
+        let expanded = render(&mut view, "", vec![]);
+        let row_y = |label: &str| expanded.iter().find(|(s, _)| s == label).unwrap().1.y;
+        assert!(row_y("Network ID") > row_y("none"));
         assert!(expanded.iter().any(|(s, _)| s == "No containers attached"));
         assert!(
             render(&mut view, "bridge", vec![])

@@ -592,6 +592,28 @@ pub fn machine_row(
     resource_row(ui, selected, name, subtitle, state, Icon::Machine)
 }
 
+pub fn table_row<R>(
+    ui: &mut egui::Ui,
+    width: f32,
+    fill: Color32,
+    vertical_padding: i8,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let row = egui::Frame::new()
+        .fill(fill)
+        .inner_margin(egui::Margin::symmetric(10, vertical_padding))
+        .show(ui, |ui| {
+            ui.set_width((width - 20.0).max(1.0));
+            body(ui)
+        });
+    let rect = row.response.rect;
+    ui.painter().line_segment(
+        [rect.left_bottom(), rect.right_bottom()],
+        Stroke::new(1.0, palette(ui).line),
+    );
+    row
+}
+
 pub fn resource_row(
     ui: &mut egui::Ui,
     selected: bool,
