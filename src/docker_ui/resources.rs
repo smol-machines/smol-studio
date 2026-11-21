@@ -272,7 +272,7 @@ impl DockerView {
             );
         }
     }
-    pub(super) fn open_resource_container(&mut self, runtime: &Runtime, id: &str) {
+    pub(crate) fn open_resource_container(&mut self, runtime: &Runtime, id: &str) {
         self.kind = Kind::Containers;
         self.compose = false;
         self.compose_import = false;

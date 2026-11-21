@@ -19,7 +19,7 @@ pub fn open_label() -> &'static str {
     }
 }
 
-fn local_endpoint(endpoint: &str) -> bool {
+pub(crate) fn local_endpoint(endpoint: &str) -> bool {
     if let Some(path) = endpoint.strip_prefix("unix://") {
         return Path::new(path).is_absolute() && !path.contains('\0');
     }

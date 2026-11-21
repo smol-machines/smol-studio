@@ -47,6 +47,7 @@ pub enum Action {
     RemoveTerminalTools,
     RunImages,
     RunVolumes,
+    PublishedPorts,
     RunContainer(crate::container_run::Draft),
     List(Kind),
     Start(String),
@@ -142,6 +143,7 @@ impl Action {
             Self::Status
                 | Self::ScanDesktop
                 | Self::ReviewRegistrySignins
+                | Self::PublishedPorts
                 | Self::RunVolumes
                 | Self::RunImages
                 | Self::List(_)
@@ -290,6 +292,16 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
                 "label=com.docker.compose.project",
                 "--format",
                 crate::compose::LIST_FORMAT,
+            ]
+            .map(str::to_owned),
+        ),
+        Action::PublishedPorts => args.extend(
+            [
+                "container",
+                "ls",
+                "--no-trunc",
+                "--format",
+                r#"{"ID":{{json .ID}},"Names":{{json .Names}},"Ports":{{json .Ports}}}"#,
             ]
             .map(str::to_owned),
         ),
@@ -472,6 +484,23 @@ fn execute_with_progress(
         crate::compose::save_source(&crate::compose::source_store(runtime)?, name, None)?;
         return Ok(Output::Completed);
     }
+    if matches!(action, Action::PublishedPorts) {
+        let endpoint = capture(
+            docker_command().args([
+                "context",
+                "inspect",
+                "smol",
+                "--format",
+                "{{.Endpoints.docker.Host}}",
+            ]),
+            Duration::from_secs(10),
+            8192,
+            shutdown,
+        )?;
+        if !crate::volume_files::local_endpoint(String::from_utf8_lossy(&endpoint).trim()) {
+            return Err("The smol context points to a remote engine.".into());
+        }
+    }
     if matches!(action, Action::Status) {
         return Ok(Output::Connection(crate::docker_connection::check(
             shutdown,
@@ -625,14 +654,19 @@ fn execute_with_progress(
             names.sort();
             Ok(Output::RunVolumes(names))
         }
-        Action::List(kind) => {
+        Action::List(_) | Action::PublishedPorts => {
             let rows = bytes
                 .split(|b| *b == b'\n')
                 .filter(|line| !line.is_empty())
                 .map(serde_json::from_slice)
                 .collect::<Result<Vec<Value>, _>>()
                 .map_err(|_| "Docker returned an invalid inventory.".to_string())?;
-            Ok(Output::Rows(*kind, rows))
+            let kind = if let Action::List(kind) = action {
+                *kind
+            } else {
+                Kind::Containers
+            };
+            Ok(Output::Rows(kind, rows))
         }
         Action::Inspect(id) => {
             let details = crate::container_details::ContainerDetails::parse(&bytes)?;

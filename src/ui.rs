@@ -1,5 +1,6 @@
 mod agents;
 mod machines;
+mod networking;
 mod settings;
 mod start;
 mod workload_menu;
@@ -28,6 +29,7 @@ enum Tab {
 #[derive(Clone, Copy, PartialEq)]
 enum Workspace {
     Home,
+    PublishedPorts,
     ActivityMonitor,
     Machines,
     Containers,
@@ -51,6 +53,7 @@ pub struct Studio {
     runtime: Runtime,
     worker: Worker,
     inventory: Inventory,
+    published_ports: networking::View,
     usage: smol_studio::usage::Usage,
     activity_monitor: smol_studio::resource_monitor::Monitor,
     activity_monitor_view: crate::activity_monitor_ui::View,
@@ -169,6 +172,7 @@ impl Studio {
             runtime,
             worker,
             inventory,
+            published_ports: Default::default(),
             usage,
             activity_monitor,
             activity_monitor_view: crate::activity_monitor_ui::View::default(),
@@ -564,6 +568,7 @@ impl Studio {
         match destination {
             Destination::ActivityMonitor => self.workspace = Workspace::ActivityMonitor,
             Destination::Home => self.workspace = Workspace::Home,
+            Destination::PublishedPorts => self.workspace = Workspace::PublishedPorts,
             Destination::Machines => self.workspace = Workspace::Machines,
             Destination::Account => {
                 self.open_settings();
@@ -675,12 +680,6 @@ impl Studio {
                                 "Images",
                                 "Images available to run on this computer",
                             ),
-                            (
-                                Kind::Networks,
-                                Icon::Network,
-                                "Networks",
-                                "Connections between your containers",
-                            ),
                         ];
                         let storage_pages = [(
                             Kind::Volumes,
@@ -709,6 +708,33 @@ impl Studio {
                                 }
                             });
                         }
+                        ui.add_space(12.0);
+                        design::nav_group(ui, "Networking");
+                        if design::nav(
+                            ui,
+                            self.workspace == Workspace::PublishedPorts,
+                            Icon::Network,
+                            "Published ports",
+                        )
+                        .clicked()
+                        {
+                            self.navigate(crate::navigation_ui::Destination::PublishedPorts);
+                        }
+                        ui.add_enabled_ui(!self.docker.navigating(), |ui| {
+                            if design::nav(
+                                ui,
+                                self.workspace == Workspace::Containers
+                                    && self.docker.destination() == Kind::Networks,
+                                Icon::Network,
+                                "Container networks",
+                            )
+                            .clicked()
+                            {
+                                self.navigate(crate::navigation_ui::Destination::Docker(
+                                    Kind::Networks,
+                                ));
+                            }
+                        });
                     });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.add_space(4.0);
@@ -1487,7 +1513,14 @@ impl eframe::App for Studio {
         }
         // A visible machine list must notice exits initiated outside Studio,
         // even when the user is working in another window.
-        let inventory_visible = visible && self.workspace == Workspace::Machines;
+        let ports_visible = visible && self.workspace == Workspace::PublishedPorts;
+        self.published_ports
+            .update(ctx, &self.runtime, ports_visible);
+        let inventory_visible = visible
+            && matches!(
+                self.workspace,
+                Workspace::Machines | Workspace::PublishedPorts
+            );
         if self.schedule.due(
             Instant::now(),
             inventory_visible,
@@ -1581,6 +1614,7 @@ impl eframe::App for Studio {
                         )
                     } else {
                         match self.workspace {
+                            Workspace::PublishedPorts => "Networking".to_owned(),
                             Workspace::Home => "Your workspace".to_owned(),
                             Workspace::ActivityMonitor => {
                                 crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE.to_owned()
@@ -1642,6 +1676,15 @@ impl eframe::App for Studio {
         match self.workspace {
             Workspace::ActivityMonitor => {
                 self.activity_monitor_view.show(ui, &self.activity_monitor)
+            }
+            Workspace::PublishedPorts => {
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(design::palette(ui).base)
+                            .inner_margin(20),
+                    )
+                    .show(ui, |ui| self.published_ports_ui(ui));
             }
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),

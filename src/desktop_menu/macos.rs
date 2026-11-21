@@ -285,15 +285,22 @@ impl DesktopMenu {
             ("Machines", "1", Key::Num1),
             ("Containers", "2", Key::Num2),
             ("Images", "4", Key::Num4),
-            ("Networks", "6", Key::Num6),
             ("Volumes", "5", Key::Num5),
+            ("Published ports", "3", Key::Num3),
+            ("Container networks", "6", Key::Num6),
             ("Account", "7", Key::Num7),
         ] {
-            if matches!(code, Key::Num2 | Key::Num1 | Key::Num5 | Key::Num7) {
+            if matches!(
+                code,
+                Key::Num2 | Key::Num1 | Key::Num3 | Key::Num5 | Key::Num7
+            ) {
                 view.addItem(&NSMenuItem::separatorItem(mtm));
             }
             let entry = add(&view, title, key, Command::Key(code, false));
-            if matches!(code, Key::Num0 | Key::Num1 | Key::Num7 | Key::Num9) {
+            if matches!(
+                code,
+                Key::Num0 | Key::Num1 | Key::Num3 | Key::Num7 | Key::Num9
+            ) {
                 navigation.push(entry);
             } else {
                 docker.push(entry);
