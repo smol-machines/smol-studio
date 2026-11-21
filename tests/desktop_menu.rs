@@ -457,7 +457,7 @@ fn main() {
     let contexts = status_menu.itemAtIndex(3).unwrap().submenu().unwrap();
     assert_eq!(
         status_menu.itemAtIndex(3).unwrap().title().to_string(),
-        "Kubernetes context"
+        "Kubernetes terminal connection"
     );
     assert_eq!(contexts.itemAtIndex(2).unwrap().state(), 1);
     contexts.performActionForItemAtIndex(2);
