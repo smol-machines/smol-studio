@@ -109,7 +109,19 @@ impl View {
 
 impl Studio {
     pub(super) fn published_ports_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(design::heading("Published ports", 24.0));
+        ui.label(design::heading("Networking", 24.0));
+        if ui
+            .add_enabled(
+                !self.docker.navigating(),
+                egui::Link::new("View connections between containers →"),
+            )
+            .clicked()
+        {
+            self.navigate(crate::navigation_ui::Destination::Docker(Kind::Networks));
+        }
+        ui.add_space(16.0);
+        ui.label(design::heading("Ports on this computer", 16.0));
+        ui.weak("Host ports forwarded to a virtual machine or container.");
         ui.add_space(8.0);
         ui.add(
             egui::TextEdit::singleline(&mut self.published_ports.filter)

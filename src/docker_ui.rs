@@ -1816,7 +1816,11 @@ impl DockerView {
                     ui.vertical(|ui| {
                         design::section_title(
                             ui,
-                            self.kind.label(),
+                            if self.kind == Kind::Networks {
+                                "Container networks"
+                            } else {
+                                self.kind.label()
+                            },
                             &if self.valid {
                                 match self.kind {
                                     Kind::Containers => format!(

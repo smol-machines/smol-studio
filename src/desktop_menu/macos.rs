@@ -286,7 +286,7 @@ impl DesktopMenu {
             ("Containers", "2", Key::Num2),
             ("Images", "4", Key::Num4),
             ("Volumes", "5", Key::Num5),
-            ("Published ports", "3", Key::Num3),
+            ("Networking", "3", Key::Num3),
             ("Container networks", "6", Key::Num6),
             ("Account", "7", Key::Num7),
         ] {
