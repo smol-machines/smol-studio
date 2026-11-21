@@ -990,7 +990,7 @@ mod appearance_tests {
         let ctx = egui::Context::default();
         theme(&ctx);
         for system_theme in [egui::Theme::Light, egui::Theme::Dark] {
-            let _ = ctx.run_ui(
+            let mut output = ctx.run_ui(
                 egui::RawInput {
                     system_theme: Some(system_theme),
                     ..Default::default()
@@ -1005,6 +1005,7 @@ mod appearance_tests {
                     });
                 },
             );
+            output.textures_delta.clear();
         }
     }
 
