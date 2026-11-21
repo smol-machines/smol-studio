@@ -89,7 +89,7 @@ case "$*" in
   'machine stop --local --name agent-vm') echo stopped > "$d/state" ;;
   'machine rm --local --name agent-vm --yes') rm "$d/state"; touch "$d/fail-refresh" ;;
   '_engine machine logs --name agent-vm --tail 200') printf 'machine-log-marker\n' ;;
-  'machine exec --local --name agent-vm '*) printf 'command-output-marker\n'; exit 7 ;;
+  '_engine machine exec --name agent-vm '*) printf 'command-output-marker\n'; exit 7 ;;
   *) printf 'unexpected fixture operation\n' >&2; exit 3 ;;
 esac
 "#).unwrap();

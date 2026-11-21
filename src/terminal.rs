@@ -105,7 +105,7 @@ impl Terminal {
             }
         }
         command.args([
-            "machine", "exec", "--local", "--name", &name, "-it", "--", "/bin/sh", "-l",
+            "_engine", "machine", "exec", "--name", &name, "-it", "--", "/bin/sh", "-l",
         ]);
         command.env("TERM", "xterm-256color");
         command.env("RUST_LOG", "error");

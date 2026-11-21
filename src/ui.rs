@@ -1135,7 +1135,7 @@ impl Studio {
             if let Some(pid) = m.pid {
                 design::property(ui, "Process ID", &pid.to_string());
             }
-            let command = format!("smol machine exec --local --name {} -it -- /bin/sh", m.name);
+            let command = format!("smol _engine machine exec --name {} -it -- /bin/sh", m.name);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("Copy").clicked() {

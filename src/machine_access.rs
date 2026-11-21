@@ -5,7 +5,6 @@ use serde::Deserialize;
 pub struct Credential {
     pub variable: String,
     pub host: String,
-    pub file: String,
 }
 
 pub fn variable_name(name: &str) -> bool {
@@ -32,9 +31,6 @@ impl Credential {
             })
         {
             return Err("Enter the exact HTTPS hostname allowed to use this credential.".into());
-        }
-        if !self.file.is_empty() && !std::path::Path::new(&self.file).is_absolute() {
-            return Err("Enter an absolute path to the credential file.".into());
         }
         Ok(())
     }

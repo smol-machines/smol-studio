@@ -98,7 +98,7 @@ case "$*" in
     while test "$n" -lt 500; do
       n=$((n+1)); printf 'fixture log\n'; sleep 0.02
     done ;;
-  'machine exec '* )
+  '_engine machine exec '* )
     printf '%s\n' "$$" > "$SMOLVM_DATA_DIR/command.pid"
     n=0
     while test ! -e "$SMOLVM_DATA_DIR/finish"; do

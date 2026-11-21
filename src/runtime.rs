@@ -103,8 +103,10 @@ impl Runtime {
         ) {
             args.push("_engine".into());
         }
-        if matches!(op, Operation::Access { .. })
-            || matches!(op, Operation::Create(m) if !m.credentials.is_empty())
+        if matches!(
+            op,
+            Operation::Access { .. } | Operation::Exec { .. } | Operation::SecretExec { .. }
+        ) || matches!(op, Operation::Create(m) if !m.credentials.is_empty())
         {
             args.push("_engine".into());
         }
@@ -253,12 +255,11 @@ impl Runtime {
                 }
                 args.extend([
                     "exec".into(),
-                    "--local".into(),
                     "--name".into(),
                     name.into(),
                     "--stream".into(),
                     "--timeout".into(),
-                    "60".into(),
+                    "60s".into(),
                 ]);
                 if let Operation::SecretExec { variable, file, .. } = op {
                     if !crate::machine_access::variable_name(variable) {
@@ -363,12 +364,6 @@ impl Runtime {
                             "--credential".into(),
                             format!("{0}={0}@{1}", c.variable, c.host).into(),
                         ]);
-                        if !c.file.is_empty() {
-                            args.extend([
-                                "--secret-file".into(),
-                                format!("{}={}", c.variable, c.file).into(),
-                            ]);
-                        }
                     }
                 }
                 args.extend([
@@ -1222,7 +1217,7 @@ fi
 [ "$SSH_AUTH_SOCK" = "$SMOL_STUDIO_RUNTIME_ENV_TEST/chosen-agent" ] || exit 10
 case "$*" in
   'machine ls --local --json') printf '[]\n' ;;
-  'machine exec --local --name env-fixture -it -- /bin/sh -l') printf 'selected terminal\n' ;;
+  '_engine machine exec --name env-fixture -it -- /bin/sh -l') printf 'selected terminal\n' ;;
   *) exit 11 ;;
 esac
 "#).unwrap();
@@ -1760,7 +1755,7 @@ esac
             })
             .unwrap();
         assert_eq!(args.last().unwrap(), script);
-        assert!(args.windows(2).any(|w| w == ["--timeout", "60"]));
+        assert!(args.windows(2).any(|w| w == ["--timeout", "60s"]));
         assert!(args.iter().any(|arg| arg == "--stream"));
     }
     #[test]

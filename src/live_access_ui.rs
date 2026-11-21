@@ -7,13 +7,19 @@ use smol_studio::{
 };
 
 #[derive(Default)]
+struct CommandSecret {
+    variable: String,
+    file: String,
+}
+
+#[derive(Default)]
 pub struct Editor {
     target: Option<(Runtime, String, Option<u32>)>,
     picker: FilePicker,
     share: Option<SharedFolder>,
     folders: Option<Vec<LiveFolder>>,
     requested: bool,
-    secret: Option<Credential>,
+    secret: Option<CommandSecret>,
 }
 
 impl Editor {
@@ -50,6 +56,7 @@ impl Editor {
         ui.collapsing("Folders shared until stop", |ui| {
             ui.add_enabled_ui(enabled, |ui| {
                 if (!self.requested && enabled) || ui.small_button("Reload folders").clicked() {
+                    self.folders = None;
                     self.requested = true;
                     action = Some(Access::Folders);
                 }
@@ -136,7 +143,7 @@ impl Editor {
             .checkbox(&mut use_secret, "Use a secret for this command")
             .changed()
         {
-            self.secret = use_secret.then(Credential::default);
+            self.secret = use_secret.then(CommandSecret::default);
         }
         if let Some(secret) = &mut self.secret {
             secret_source(ui, secret);
@@ -165,7 +172,7 @@ impl Editor {
     }
 }
 
-fn secret_source(ui: &mut egui::Ui, c: &mut Credential) {
+fn secret_source(ui: &mut egui::Ui, c: &mut CommandSecret) {
     ui.label("Environment variable");
     ui.add(egui::TextEdit::singleline(&mut c.variable).hint_text("API_TOKEN"));
     ui.label("Host secret file (optional)");
@@ -180,7 +187,8 @@ pub fn bindings(ui: &mut egui::Ui, credentials: &mut Vec<Credential>) {
             let mut remove = None;
             for (i, c) in credentials.iter_mut().enumerate() {
                 ui.push_id(i, |ui| {
-                    secret_source(ui, c);
+                    ui.label("Host environment variable");
+                    ui.add(egui::TextEdit::singleline(&mut c.variable).hint_text("API_TOKEN"));
                     ui.label("Allowed HTTPS host");
                     ui.add(egui::TextEdit::singleline(&mut c.host).hint_text("api.example.com"));
                     if ui.small_button("Remove credential").clicked() {

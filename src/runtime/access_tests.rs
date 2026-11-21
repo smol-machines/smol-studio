@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    machine_access::{Access, Credential},
-    model::{NewMachine, SharedFolder},
-};
+use crate::{machine_access::Credential, model::NewMachine};
 
 #[test]
 fn credential_arguments_contain_only_references_and_an_exact_host() {
@@ -15,7 +12,6 @@ fn credential_arguments_contain_only_references_and_an_exact_host() {
         credentials: vec![Credential {
             variable: "API_TOKEN".into(),
             host: "api.example.com".into(),
-            file: String::new(),
         }],
         ..Default::default()
     };
@@ -44,6 +40,20 @@ fn credential_arguments_contain_only_references_and_an_exact_host() {
 #[test]
 #[ignore = "needs the bundled runtime, virtualization and SMOL_STUDIO_TEST_CLI"]
 fn live_machine_access() {
+    use crate::{machine_access::Access, model::SharedFolder};
+    if std::env::var("STUDIO_ACCESS_FIXTURE").as_deref() != Ok("rotated-fixture") {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "runtime::access_tests::live_machine_access",
+                "--ignored",
+            ])
+            .env("STUDIO_ACCESS_FIXTURE", "rotated-fixture")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let runtime = Runtime {
         executable: std::env::var_os("SMOL_STUDIO_TEST_CLI").unwrap().into(),
@@ -64,7 +74,6 @@ fn live_machine_access() {
         credentials: vec![Credential {
             variable: "STUDIO_ACCESS_FIXTURE".into(),
             host: "example.com".into(),
-            file: token.display().to_string(),
         }],
         ..Default::default()
     }))
@@ -91,7 +100,17 @@ fn live_machine_access() {
         {
             return Err("read-only share missing".into());
         }
-        let Payload::Output{text,..}=run(Operation::Exec{name:name.clone(),command:"test \"$(cat /mnt/shared/marker)\" = shared && ! touch /mnt/shared/forbidden 2>/dev/null && test -n \"$STUDIO_ACCESS_FIXTURE\" && test \"$STUDIO_ACCESS_FIXTURE\" != studio-secret-fixture".into()})? else {return Err("guest output missing".into())};
+        let command = r#"test "$(cat /mnt/shared/marker)" = shared &&
+            ! touch /mnt/shared/forbidden 2>/dev/null &&
+            test -n "$STUDIO_ACCESS_FIXTURE" &&
+            test "$STUDIO_ACCESS_FIXTURE" != rotated-fixture"#;
+        let Payload::Output { text, .. } = run(Operation::Exec {
+            name: name.clone(),
+            command: command.into(),
+        })?
+        else {
+            return Err("guest output missing".into());
+        };
         if !text.ends_with("Exit status: 0") {
             return Err(text);
         }
