@@ -77,6 +77,8 @@ pub struct Studio {
     create: Option<crate::new_machine_ui::Editor>,
     editing: Option<crate::machine_settings_ui::Editor>,
     settings_request: Option<String>,
+    force_stop: Option<(String, Option<u32>)>,
+    queued_force_stop: Option<Operation>,
     delete: Option<String>,
     settings: bool,
     #[cfg(target_os = "linux")]
@@ -193,6 +195,8 @@ impl Studio {
             create: None,
             editing: None,
             settings_request: None,
+            force_stop: None,
+            queued_force_stop: None,
             delete: None,
             settings: false,
             #[cfg(target_os = "linux")]
@@ -281,6 +285,7 @@ impl Studio {
         }
         let app_source = match &op {
             Operation::Start(name)
+            | Operation::ForceStop { name, .. }
             | Operation::Stop(name)
             | Operation::Delete(name)
             | Operation::Resume(name)
@@ -333,6 +338,12 @@ impl Studio {
         while let Ok(done) = self.worker.responses.try_recv() {
             self.pending = None;
             self.finish_machine_agent(&done.result);
+            if let Some(force) = self.queued_force_stop.take()
+                && done.result.is_err()
+            {
+                self.submit(force);
+                continue;
+            }
             if matches!(done.operation, Operation::Refresh)
                 && let Some(candidate) = self.settings_candidate.take()
             {
@@ -468,6 +479,22 @@ impl Studio {
         }
     }
 
+    fn confirm_force_stop(&mut self, name: String, pid: Option<u32>) {
+        self.force_stop = None;
+        let stopping = self.stopping(&name);
+        let op = Operation::ForceStop { name, pid };
+        if stopping {
+            self.queued_force_stop = Some(op);
+            self.worker.interrupt_graceful_stop();
+        } else {
+            self.submit(op);
+        }
+    }
+
+    fn stopping(&self, name: &str) -> bool {
+        matches!(&self.pending, Some(Operation::Stop(n)) if n == name)
+    }
+
     fn local_ready(&self) -> bool {
         self.inventory_valid && self.inventory.current() && self.pending.is_none()
     }
@@ -561,6 +588,7 @@ impl Studio {
         self.files.modal_open()
             || self.create.is_some()
             || self.editing.is_some()
+            || self.force_stop.is_some()
             || self.delete.is_some()
             || self.settings
             // A background Docker operation can finish with a retry dialog.
@@ -723,6 +751,16 @@ impl Studio {
                 .clicked()
             {
                 self.submit(Operation::Stop(m.name.clone()));
+            }
+            if m.can_stop()
+                && ui
+                    .add_enabled(
+                        enabled || self.stopping(&m.name),
+                        egui::Button::new("Force stop…"),
+                    )
+                    .clicked()
+            {
+                self.force_stop = Some((m.name.clone(), m.pid));
             }
             if m.state == "running"
                 && ui
@@ -1178,6 +1216,7 @@ impl Studio {
             self.editing = None;
             self.settings_request = None;
             self.create = None;
+            self.force_stop = None;
             self.delete = None;
             self.settings = false;
             return;
@@ -1207,6 +1246,43 @@ impl Studio {
             }
             if let Some(action) = action {
                 self.submit(action);
+            }
+        }
+        if let Some((name, pid)) = self.force_stop.clone() {
+            let mut open = true;
+            egui::Window::new("Force stop machine?")
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .collapsible(false)
+                .resizable(false)
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    ui.label(format!(
+                        "Stop {name} immediately? Unsaved work may be lost."
+                    ));
+                    let stopping = self.stopping(&name);
+                    let allowed = stopping
+                        || (self.local_ready()
+                            && self
+                                .machines
+                                .iter()
+                                .any(|m| m.name == name && m.pid == pid && m.can_stop()));
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                allowed,
+                                egui::Button::new("Force stop").fill(design::palette(ui).red),
+                            )
+                            .clicked()
+                        {
+                            self.confirm_force_stop(name, pid);
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.force_stop = None;
+                        }
+                    });
+                });
+            if !open {
+                self.force_stop = None;
             }
         }
         if let Some(name) = self.delete.clone() {
@@ -1382,6 +1458,7 @@ impl eframe::App for Studio {
                 || self.switcher.open
                 || self.create.is_some()
                 || self.editing.is_some()
+                || self.force_stop.is_some()
                 || self.delete.is_some(),
         ) {
             self.refresh_inventory();

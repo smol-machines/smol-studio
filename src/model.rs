@@ -293,6 +293,10 @@ pub enum Operation {
     Logs(String),
     Start(String),
     Stop(String),
+    ForceStop {
+        name: String,
+        pid: Option<u32>,
+    },
     Delete(String),
     Create(NewMachine),
     ImportCheckpoint {
@@ -355,6 +359,7 @@ impl Operation {
             Self::UpdateSettings { original, .. } => format!("Updating {}", original.name),
             Self::Logs(n) => format!("Reading logs for {n}"),
             Self::Start(n) => format!("Starting {n}"),
+            Self::ForceStop { name, .. } => format!("Force stopping {name}"),
             Self::Stop(n) => format!("Stopping {n}"),
             Self::Delete(n) => format!("Deleting {n}"),
             Self::Resume(n) => format!("Resuming {n}"),

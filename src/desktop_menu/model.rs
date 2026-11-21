@@ -30,6 +30,7 @@ pub enum Verb {
     Open,
     Start,
     Stop,
+    ForceStop,
     Resume,
     Terminal,
     Files,

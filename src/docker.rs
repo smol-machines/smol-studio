@@ -50,6 +50,7 @@ pub enum Action {
     List(Kind),
     Start(String),
     Stop(String),
+    Kill(String),
     Restart(String),
     Resume(String),
     Rename {
@@ -310,6 +311,7 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
         Action::Start(id)
         | Action::Restart(id)
         | Action::Resume(id)
+        | Action::Kill(id)
         | Action::Stop(id)
         | Action::Delete(id)
         | Action::Logs(id)
@@ -320,6 +322,7 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
                 Action::Start(_) => "start",
                 Action::Restart(_) => "restart",
                 Action::Resume(_) => "unpause",
+                Action::Kill(_) => "kill",
                 Action::Stop(_) => "stop",
                 Action::Delete(_) => "rm",
                 Action::Logs(_) => "logs",
@@ -749,6 +752,7 @@ struct Work {
 struct Cancellation {
     interrupted: Arc<AtomicBool>,
     transfer: bool,
+    graceful_stop: bool,
 }
 impl DockerWorker {
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
@@ -816,6 +820,7 @@ impl DockerWorker {
             return Err("Container worker is busy.".into());
         }
         let interrupted = Arc::new(AtomicBool::new(false));
+        let graceful_stop = matches!(&action, Action::Stop(_));
         let transfer = matches!(&action, Action::Files(request) if request.mutates())
             || matches!(
                 &action,
@@ -834,9 +839,22 @@ impl DockerWorker {
             .map_err(|_| "Container worker is busy.".to_string())?;
         *active = Some(Cancellation {
             interrupted,
+            graceful_stop,
             transfer,
         });
         Ok(())
+    }
+
+    pub fn interrupt_graceful_stop(&self) {
+        if let Some(active) = self
+            .active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|a| a.graceful_stop)
+        {
+            active.interrupted.store(true, Ordering::Release);
+        }
     }
 
     /// This signal belongs only to the submitted transfer, even if retained
@@ -1244,6 +1262,12 @@ mod tests {
             assert!(!args.iter().any(|a| a == "--force" || a == "-f"));
         }
         assert!(docker_args(&Action::Delete("--force".into())).is_err());
+        let id = "a".repeat(64);
+        assert_eq!(
+            docker_args(&Action::Kill(id.clone())).unwrap(),
+            ["--context", "smol", "container", "kill", id.as_str()]
+        );
+        assert!(docker_args(&Action::Kill("--all".into())).is_err());
     }
 
     #[test]

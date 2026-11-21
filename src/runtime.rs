@@ -95,6 +95,7 @@ impl Runtime {
         if matches!(
             op,
             Operation::Logs(_)
+                | Operation::ForceStop { .. }
                 | Operation::Stats(_)
                 | Operation::ListFiles { .. }
                 | Operation::TransferFile { .. }
@@ -297,6 +298,13 @@ impl Runtime {
                 "--name".into(),
                 name.into(),
             ]),
+            Operation::ForceStop { name, .. } => args.extend([
+                "stop".into(),
+                "--name".into(),
+                name.into(),
+                "--timeout".into(),
+                "0".into(),
+            ]),
             Operation::Stop(name) => args.extend([
                 "stop".into(),
                 "--local".into(),
@@ -460,6 +468,21 @@ impl Runtime {
         shutdown: &AtomicBool,
         progress: Option<&crate::command_progress::Progress>,
     ) -> Result<Payload, String> {
+        if let Operation::ForceStop { name, pid } = op {
+            let Payload::Machines(machines) = self.execute(&Operation::Refresh, shutdown)? else {
+                return Err("Could not verify the machine state.".into());
+            };
+            let machine = machines
+                .iter()
+                .find(|m| &m.name == name)
+                .ok_or("This machine is no longer available.")?;
+            if machine.state == "stopped" {
+                return Ok(Payload::Completed);
+            }
+            if machine.pid != *pid || !machine.can_stop() {
+                return Err("The machine changed. Select it again before force stopping.".into());
+            }
+        }
         if let Operation::Start(name) | Operation::Resume(name) = op {
             crate::machine_transfer::retained::check_local_start(self, name, shutdown)?;
         }
@@ -861,6 +884,7 @@ struct Work {
 struct Cancellation {
     interrupted: Arc<AtomicBool>,
     transfer: bool,
+    graceful_stop: bool,
 }
 
 impl Worker {
@@ -934,6 +958,7 @@ impl Worker {
             return Err("The runtime is busy. Wait for the current operation.".into());
         }
         let interrupted = Arc::new(AtomicBool::new(false));
+        let graceful_stop = matches!(&operation, Operation::Stop(_));
         let transfer = matches!(
             operation,
             Operation::TransferFile { .. }
@@ -952,9 +977,22 @@ impl Worker {
             .map_err(|_| "The runtime is busy. Wait for the current operation.".to_string())?;
         *active = Some(Cancellation {
             interrupted,
+            graceful_stop,
             transfer,
         });
         Ok(())
+    }
+
+    pub fn interrupt_graceful_stop(&self) {
+        if let Some(active) = self
+            .active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|a| a.graceful_stop)
+        {
+            active.interrupted.store(true, Ordering::Release);
+        }
     }
 
     pub fn transfer_cancellation(&self) -> Option<Arc<AtomicBool>> {

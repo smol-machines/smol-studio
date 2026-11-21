@@ -77,6 +77,7 @@ pub struct DockerView {
     resource_platform: smol_studio::storage::ImagePlatform,
     resource_error: Option<String>,
     pending: Option<Action>,
+    queued_kill: Option<Action>,
     error: Option<String>,
     text: String,
     activity: String,
@@ -259,6 +260,7 @@ impl DockerView {
             resource_platform: smol_studio::storage::ImagePlatform::Default,
             resource_error: None,
             pending: None,
+            queued_kill: None,
             error: None,
             text: String::new(),
             activity: "Local workloads".into(),
@@ -406,6 +408,7 @@ impl DockerView {
                 }
                 | Action::Stop(_),
             ) => "Stopping containers…",
+            Some(Action::Kill(_)) => "Force stopping container…",
             Some(Action::Restart(_)) => "Restarting container…",
             Some(Action::Resume(_)) => "Resuming container…",
             Some(Action::Files(smol_studio::files::Request::List { .. })) => {
@@ -492,6 +495,15 @@ impl DockerView {
     pub fn logic(&mut self, runtime: &Runtime) {
         while let Ok(done) = self.worker.events.try_recv() {
             self.pending = None;
+            if let Some(kill) = self.queued_kill.take()
+                && done.result.is_err()
+            {
+                if self.agent.is_some() {
+                    self.finish_agent(runtime, done.result);
+                }
+                self.submit(runtime, kill);
+                continue;
+            }
             if self.agent.is_some() {
                 self.finish_agent(runtime, done.result);
                 continue;
@@ -820,6 +832,7 @@ impl DockerView {
                         }
                         | Action::Stop(_) => "Containers stopped.",
                         Action::Delete(_) => "Container removed.",
+                        Action::Kill(_) => "Container force stopped.",
                         Action::Restart(_) => "Container restarted.",
                         Action::Resume(_) => "Container resumed.",
                         Action::Rename { .. } => "Container renamed.",
@@ -1425,6 +1438,10 @@ impl DockerView {
         );
     }
 
+    fn stopping(&self, id: &str) -> bool {
+        matches!(&self.pending, Some(Action::Stop(pending)) if pending == id)
+    }
+
     fn container_actions(
         &mut self,
         ui: &mut egui::Ui,
@@ -1456,6 +1473,16 @@ impl DockerView {
             }
             if details.can_stop() && ui.add_enabled(enabled, egui::Button::new("Stop")).clicked() {
                 self.submit(runtime, Action::Stop(details.id.clone()));
+            }
+            if details.state == "running"
+                && ui
+                    .add_enabled(
+                        enabled || self.stopping(&details.id),
+                        egui::Button::new("Force stop…"),
+                    )
+                    .clicked()
+            {
+                self.confirm = Some(Action::Kill(details.id.clone()));
             }
             ui.add_enabled_ui(enabled, |ui| {
                 ui.menu_button("More", |ui| {
@@ -2009,6 +2036,7 @@ impl DockerView {
                 Action::RemoveTerminalTools => "Remove terminal tools?",
                 Action::InstallTerminalTools => "Install terminal tools?",
                 Action::Delete(_) => "Remove container?",
+                Action::Kill(_) => "Force stop container?",
                 Action::Restart(_) => "Restart container?",
                 Action::StorageRemove {
                     kind: Kind::Volumes,
@@ -2031,6 +2059,10 @@ impl DockerView {
                         ui.label("Install Studio’s Docker command and credential helper in your user account and add them to your shell’s PATH. Existing tools keep their precedence.");
                         ui.add_space(8.0);
                         ui.label("Restart your terminal afterward. Your Docker context stays the same.");
+                    }
+                    Action::Kill(id) => {
+                        let name = self.rows.iter().find(|r| text(r, "ID") == *id).map(|r| text(r, "Names")).unwrap_or_else(|| id.clone());
+                        ui.label(format!("Stop {name} immediately? Unsaved work may be lost."));
                     }
                     Action::Restart(id) => {
                         let name = self.rows.iter().find(|row| text(row, "ID") == *id).map(|row| text(row, "Names")).unwrap_or_else(|| id.clone());
@@ -2074,6 +2106,7 @@ impl DockerView {
                         Action::StorageRemove { kind: Kind::Images, .. } => ("Remove image", true),
                         Action::StorageRemove { .. } => ("Delete volume", true),
                         Action::Delete(_) => ("Remove container", true),
+                        Action::Kill(_) => ("Force stop", true),
                         Action::Restart(_) => ("Restart container", false),
                         Action::Compose { up: false, .. } => ("Remove containers", true),
                         Action::Compose { up: true, .. } => ("Apply project", false),
@@ -2081,7 +2114,12 @@ impl DockerView {
                         _ => ("Connect Docker", false),
                     };
                     let button = design::primary(ui, label).fill(if destructive { design::palette(ui).red } else { design::palette(ui).accent });
-                    if ui.add_enabled(self.pending.is_none(),button).clicked(){self.confirm=None;self.submit(runtime,action);}
+                    let stopping = matches!(&action, Action::Kill(id) if self.stopping(id));
+                    if ui.add_enabled(self.pending.is_none() || stopping, button).clicked(){
+                        self.confirm=None;
+                        if stopping { self.queued_kill=Some(action); self.worker.interrupt_graceful_stop(); }
+                        else { self.submit(runtime,action); }
+                    }
                     if ui.button("Cancel").clicked(){self.confirm=None;self.connection_open |= terminal_tools;}
                     });
                 });

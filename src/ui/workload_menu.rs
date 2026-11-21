@@ -40,6 +40,12 @@ impl Studio {
                 }
                 if machine.can_stop() {
                     entry.add("Stop", &target, Verb::Stop, ready);
+                    entry.add(
+                        "Force stop…",
+                        &target,
+                        Verb::ForceStop,
+                        ready || (enabled && self.stopping(&machine.name)),
+                    );
                 }
                 if machine.state == "paused" {
                     entry.add("Resume", &target, Verb::Resume, ready);
@@ -151,6 +157,13 @@ impl Studio {
                 };
                 match action.verb {
                     Verb::Start => self.submit(Operation::Start(name.clone())),
+                    Verb::ForceStop => {
+                        self.force_stop = self
+                            .machines
+                            .iter()
+                            .find(|m| &m.name == name)
+                            .map(|m| (m.name.clone(), m.pid))
+                    }
                     Verb::Stop => self.submit(Operation::Stop(name.clone())),
                     Verb::Resume => self.submit(Operation::Resume(name.clone())),
                     Verb::Terminal => self.open_machine_console(ctx, name),

@@ -78,6 +78,9 @@ impl DockerView {
             }
             if matches!(state, "running" | "paused" | "restarting") {
                 entry.add("Stop", &target, Verb::Stop, ready);
+                if state == "running" {
+                    entry.add("Force stop…", &target, Verb::ForceStop, ready);
+                }
             }
             if state == "paused" {
                 entry.add("Resume", &target, Verb::Resume, ready);
@@ -170,6 +173,9 @@ impl DockerView {
                 // Avoid a second worker submission: actions select their target, while
                 // navigation loads details through the same inspector request as the list.
                 match action.verb {
+                    Verb::ForceStop => {
+                        self.confirm = Some(Action::Kill(id.clone()));
+                    }
                     Verb::Start | Verb::Stop | Verb::Resume => {
                         self.compose = false;
                         self.compose_import = false;

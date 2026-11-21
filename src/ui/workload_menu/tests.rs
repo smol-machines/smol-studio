@@ -40,8 +40,9 @@ set -eu
 case "$*" in
 'machine ls --local --json') printf '[{"name":"menu-a","state":"%s","cpus":1,"memory_mib":512},{"name":"menu-b","state":"stopped","cpus":1,"memory_mib":512}]\n' "$(cat "$SMOLVM_DATA_DIR/state")" ;;
 'machine start --local --name menu-a') echo running > "$SMOLVM_DATA_DIR/state"; echo start >> "$SMOLVM_DATA_DIR/actions" ;;
-'machine stop --local --name menu-a') echo stopped > "$SMOLVM_DATA_DIR/state"; echo stop >> "$SMOLVM_DATA_DIR/actions" ;;
-*) echo 'unexpected operation' >&2; exit 3 ;;
+'machine stop --local --name menu-a') if test -f "$SMOLVM_DATA_DIR/block-stop"; then touch "$SMOLVM_DATA_DIR/stopping"; exec sleep 60; fi; echo stopped > "$SMOLVM_DATA_DIR/state"; echo stop >> "$SMOLVM_DATA_DIR/actions" ;;
+ '_engine machine stop --name menu-a --timeout 0') echo stopped > "$SMOLVM_DATA_DIR/state"; echo kill >> "$SMOLVM_DATA_DIR/actions" ;;
+*) echo 'unexpected operation'  >&2; exit 3 ;;
 esac
 "#).unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
@@ -229,4 +230,29 @@ esac
     assert!(app.workspace == Workspace::Machines);
     assert_eq!(app.selected.as_deref(), Some("menu-a"));
     assert_eq!(app.tab, Tab::Overview);
+    app.refresh_inventory();
+    settle(&mut app);
+    app.confirm_force_stop("menu-a".into(), Some(123));
+    settle(&mut app);
+    assert!(
+        app.error
+            .as_deref()
+            .is_some_and(|e| e.contains("machine changed"))
+    );
+    fs::write(root.join("block-stop"), "").unwrap();
+    assert!(app.workload_menu_action(&ctx, action(Verb::Stop)));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !root.join("stopping").exists() {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.workload_menu_action(&ctx, action(Verb::ForceStop)));
+    let (name, pid) = app.force_stop.clone().unwrap();
+    app.confirm_force_stop(name, pid);
+    settle(&mut app);
+    assert!(app.machines.iter().all(|m| m.state == "stopped"));
+    assert_eq!(
+        fs::read_to_string(root.join("actions")).unwrap(),
+        "start\nstop\nkill\n"
+    );
 }
