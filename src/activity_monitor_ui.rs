@@ -17,6 +17,7 @@ enum Column {
     Process,
     Group,
     Pid,
+    Uptime,
     #[default]
     Cpu,
     Battery,
@@ -31,6 +32,7 @@ const COLUMNS: &[(Column, &str, f32)] = &[
     (Column::Group, "Group", 110.0),
     (Column::Pid, "PID", 60.0),
     (Column::Cpu, "CPU", 76.0),
+    (Column::Uptime, "Uptime", 85.0),
     (Column::Battery, "Battery equiv.", 112.0),
     (Column::Memory, "Memory", 88.0),
     (Column::Read, "Read/s", 84.0),
@@ -44,6 +46,11 @@ impl Column {
             Self::Process => row.name.clone(),
             Self::Group => row.group.label().to_owned(),
             Self::Pid => row.pid.to_string(),
+            Self::Uptime => row
+                .totals
+                .and_then(|t| t.uptime)
+                .map(format_uptime)
+                .unwrap_or_else(|| "—".into()),
             Self::Battery => number(row.battery_percent, |v| {
                 if v > 0.0 && v < 0.001 {
                     "<0.001%".into()
@@ -65,6 +72,7 @@ impl Column {
         let metric = |row: &Attribution| match self {
             Self::Battery => row.battery_percent,
             Self::Cpu => row.cpu,
+            Self::Uptime => row.totals.and_then(|t| t.uptime).map(|d| d.as_secs_f64()),
             Self::Memory => row.memory.map(|v| v as f64),
             Self::Read => row.read,
             Self::Write => row.write,
@@ -85,6 +93,16 @@ impl Column {
         }
         .then_with(|| a.name.cmp(&b.name))
         .then_with(|| a.pid.cmp(&b.pid))
+    }
+}
+
+fn format_uptime(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    match seconds {
+        0..60 => format!("{seconds}s"),
+        60..3600 => format!("{}m {}s", seconds / 60, seconds % 60),
+        3600..86400 => format!("{}h {}m", seconds / 3600, seconds / 60 % 60),
+        _ => format!("{}d {}h", seconds / 86400, seconds / 3600 % 24),
     }
 }
 
@@ -143,7 +161,8 @@ fn plot(
             plot.bottom() - (v / max.max(1.0)).clamp(0.0, 1.0) as f32 * plot.height(),
         );
         if let Some((at, old)) = previous
-            && s.at.saturating_duration_since(at) < Duration::from_secs(15)
+            && s.at.saturating_duration_since(at)
+                < smol_studio::resource_monitor::BACKGROUND_INTERVAL + Duration::from_secs(15)
         {
             painter.line_segment([old, p], egui::Stroke::new(1.8, color));
         }
@@ -462,19 +481,20 @@ impl View {
                 ));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let status = if !monitor.active {
-                        "Paused".to_owned()
-                    } else if let Some(last) = monitor.history.back() {
-                        let time = last.sampled_at.time();
-                        format!(
-                            "Updated {:02}:{:02}:{:02}",
-                            time.hour(),
-                            time.minute(),
-                            time.second()
-                        )
-                    } else {
-                        "Measuring…".to_owned()
-                    };
+                    let status =
+                        if monitor.sampling == smol_studio::resource_monitor::Sampling::Paused {
+                            "Paused".to_owned()
+                        } else if let Some(last) = monitor.history.back() {
+                            let time = last.sampled_at.time();
+                            format!(
+                                "Updated {:02}:{:02}:{:02}",
+                                time.hour(),
+                                time.minute(),
+                                time.second()
+                            )
+                        } else {
+                            "Measuring…".to_owned()
+                        };
                     ui.label(RichText::new(status).color(design::palette(ui).muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut seconds = monitor.refresh_seconds();
@@ -618,7 +638,13 @@ mod tests {
         let ctx = egui::Context::default();
         let mut view = View::default();
         let row = Attribution {
-            totals: None,
+            totals: Some(smol_studio::resource_monitor::ProcessTotals {
+                identity: 1,
+                uptime: Some(Duration::from_secs(3661)),
+                cpu_time: Duration::ZERO,
+                bytes_read: None,
+                bytes_written: None,
+            }),
             group: ProcessGroup::VirtualMachines,
             name: "left-edge-test".into(),
             kind: "Machine".into(),
@@ -662,6 +688,7 @@ mod tests {
             ("Process", "left-edge-test"),
             ("PID", "4321"),
             ("CPU ↓", "22.5%"),
+            ("Uptime", "1h 1m"),
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             ("Battery equiv.", "5.120%"),
         ] {
@@ -680,6 +707,7 @@ mod tests {
             totals: Some(smol_studio::resource_monitor::ProcessTotals {
                 identity: 1,
                 cpu_time: Duration::from_secs(3),
+                uptime: Some(Duration::from_secs(3661)),
                 bytes_read: Some(1024),
                 bytes_written: Some(2048),
             }),

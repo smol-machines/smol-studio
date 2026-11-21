@@ -17,6 +17,7 @@ use std::{
 
 pub const INTERVAL: Duration = Duration::from_secs(5);
 pub const REFRESH_SECONDS: [u64; 4] = [1, 2, 5, 10];
+pub const BACKGROUND_INTERVAL: Duration = Duration::from_secs(30);
 pub const WINDOW: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,6 +65,7 @@ impl Usage {
 pub struct ProcessTotals {
     pub identity: u64,
     pub cpu_time: Duration,
+    pub uptime: Option<Duration>,
     pub bytes_read: Option<u64>,
     pub bytes_written: Option<u64>,
 }
@@ -281,6 +283,9 @@ impl Collector {
         #[cfg(target_os = "macos")]
         let current = processes::with_network(current, cancel);
         let at = Instant::now();
+        let since_epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok();
         let capacity_wh = battery_capacity_wh();
         self.battery_used
             .retain(|(pid, start), _| current.get(pid).is_some_and(|c| c.identity == *start));
@@ -290,6 +295,9 @@ impl Collector {
                 row.memory = Some(c.memory);
                 row.totals = Some(ProcessTotals {
                     identity: c.identity,
+                    uptime: since_epoch
+                        .filter(|_| c.identity != 0)
+                        .and_then(|now| now.checked_sub(Duration::from_micros(c.identity))),
                     cpu_time: Duration::from_nanos(c.cpu),
                     bytes_read: c.read,
                     bytes_written: c.write,
@@ -393,6 +401,13 @@ impl Drop for Worker {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sampling {
+    Paused,
+    Visible,
+    Background,
+}
+
 pub struct Monitor {
     pub update_unfocused: bool,
     interval: Duration,
@@ -401,7 +416,8 @@ pub struct Monitor {
     runtime: Option<Runtime>,
     next: Option<Instant>,
     pending: bool,
-    pub active: bool,
+    pub sampling: Sampling,
+    opened: bool,
     pub history: VecDeque<Sample>,
     pub error: Option<String>,
 }
@@ -415,7 +431,8 @@ impl Monitor {
             runtime: None,
             next: None,
             pending: false,
-            active: false,
+            sampling: Sampling::Paused,
+            opened: false,
             history: VecDeque::new(),
             error: None,
         }
@@ -426,11 +443,13 @@ impl Monitor {
     pub fn set_refresh_seconds(&mut self, seconds: u64) {
         if REFRESH_SECONDS.contains(&seconds) {
             let interval = Duration::from_secs(seconds);
-            self.next = self.next.map(|next| next - self.interval + interval);
+            if self.sampling == Sampling::Visible {
+                self.next = self.next.map(|next| next - self.interval + interval);
+            }
             self.interval = interval;
         }
     }
-    pub fn update(&mut self, runtime: &Runtime, active: bool, now: Instant) {
+    pub fn update(&mut self, runtime: &Runtime, sampling: Sampling, now: Instant) {
         if self.runtime.as_ref() != Some(runtime) {
             self.worker = None;
             self.pending = false;
@@ -438,8 +457,24 @@ impl Monitor {
             self.history.clear();
             self.error = None;
             self.runtime = Some(runtime.clone());
+            self.sampling = Sampling::Paused;
+            self.opened = false;
         }
-        self.active = active;
+        self.opened |= sampling == Sampling::Visible;
+        let sampling = if self.opened {
+            sampling
+        } else {
+            Sampling::Paused
+        };
+        let interval = if sampling == Sampling::Background {
+            BACKGROUND_INTERVAL
+        } else {
+            self.interval
+        };
+        if self.sampling != sampling {
+            self.next = (sampling == Sampling::Background).then_some(now + interval);
+            self.sampling = sampling;
+        }
         while self
             .history
             .front()
@@ -447,7 +482,7 @@ impl Monitor {
         {
             self.history.pop_front();
         }
-        if !active {
+        if sampling == Sampling::Paused {
             self.worker = None;
             self.pending = false;
             self.next = None;
@@ -458,7 +493,7 @@ impl Monitor {
                 Ok(worker) => self.worker = Some(worker),
                 Err(error) => {
                     self.error = Some(error);
-                    self.next = Some(now + self.interval);
+                    self.next = Some(now + interval);
                     return;
                 }
             }
@@ -470,7 +505,7 @@ impl Monitor {
             Ok(sample) => {
                 self.error = None;
                 self.pending = false;
-                self.next = Some(now + self.interval);
+                self.next = Some(now + interval);
                 // Only the latest sample needs a process table. Chart history uses totals.
                 if let Some(previous) = self.history.back_mut() {
                     previous.rows = Vec::new();
@@ -484,7 +519,7 @@ impl Monitor {
                 self.error = Some("Resource collection stopped; retrying.".into());
                 self.worker = None;
                 self.pending = false;
-                self.next = Some(now + self.interval);
+                self.next = Some(now + interval);
                 return;
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -499,12 +534,12 @@ impl Monitor {
             {
                 self.pending = true;
             } else {
-                self.next = Some(now + self.interval);
+                self.next = Some(now + interval);
             }
         }
     }
     pub fn repaint_after(&self, now: Instant) -> Option<Duration> {
-        (self.active && !self.pending).then(|| {
+        (self.sampling != Sampling::Paused && !self.pending).then(|| {
             self.next
                 .map(|n| n.saturating_duration_since(now))
                 .unwrap_or_default()
@@ -639,7 +674,7 @@ cat "$SMOLVM_DATA_DIR/machines"
         assert_eq!(monitor.refresh_seconds(), 5);
         monitor.set_refresh_seconds(1);
         assert!(monitor.repaint_after(now).is_none());
-        monitor.active = true;
+        monitor.sampling = Sampling::Visible;
         monitor.next = Some(now + Duration::from_secs(1));
         monitor.set_refresh_seconds(10);
         assert_eq!(monitor.repaint_after(now), Some(Duration::from_secs(10)));
@@ -648,29 +683,72 @@ cat "$SMOLVM_DATA_DIR/machines"
         assert_eq!(monitor.repaint_after(now), Some(Duration::from_secs(2)));
     }
     #[test]
-    fn hiding_cancels_reader_and_stops_scheduling_without_touching_workloads() {
+    fn background_sampling_waits_thirty_seconds_and_returning_refreshes_immediately() {
+        let (_dir, runtime) = fixture();
+        let mut monitor = Monitor::new(|| {});
+        let now = Instant::now();
+        monitor.update(&runtime, Sampling::Background, now);
+        assert!(monitor.repaint_after(now).is_none());
+        monitor.update(&runtime, Sampling::Visible, now);
+        until(|| {
+            monitor.update(&runtime, Sampling::Visible, now);
+            !monitor.history.is_empty()
+        });
+        monitor.update(&runtime, Sampling::Background, now);
+        monitor.set_refresh_seconds(1);
+        assert_eq!(monitor.repaint_after(now), Some(BACKGROUND_INTERVAL));
+        let due = now + BACKGROUND_INTERVAL;
+        monitor.update(&runtime, Sampling::Background, due);
+        until(|| {
+            monitor.update(&runtime, Sampling::Background, due);
+            monitor.history.len() == 2
+        });
+        assert_eq!(monitor.repaint_after(due), Some(BACKGROUND_INTERVAL));
+        monitor.update(&runtime, Sampling::Visible, due);
+        assert!(monitor.pending);
+        until(|| {
+            monitor.update(&runtime, Sampling::Visible, due);
+            monitor.history.len() == 3
+        });
+        assert_eq!(monitor.repaint_after(due), Some(Duration::from_secs(1)));
+        assert!(
+            monitor
+                .history
+                .back()
+                .unwrap()
+                .rows
+                .last()
+                .unwrap()
+                .totals
+                .unwrap()
+                .uptime
+                .is_some()
+        );
+    }
+    #[test]
+    fn pausing_cancels_reader_and_stops_scheduling_without_touching_workloads() {
         let (dir, runtime) = fixture();
         let mut monitor = Monitor::new(|| {});
         let now = Instant::now();
-        monitor.update(&runtime, false, now);
+        monitor.update(&runtime, Sampling::Paused, now);
         assert!(monitor.worker.is_none() && monitor.repaint_after(now).is_none());
-        monitor.update(&runtime, true, now);
+        monitor.update(&runtime, Sampling::Visible, now);
         until(|| {
-            monitor.update(&runtime, true, now);
+            monitor.update(&runtime, Sampling::Visible, now);
             !monitor.history.is_empty()
         });
         assert_eq!(monitor.repaint_after(now), Some(INTERVAL));
-        monitor.update(&runtime, true, now + Duration::from_secs(1));
+        monitor.update(&runtime, Sampling::Visible, now + Duration::from_secs(1));
         assert!(!monitor.pending);
         std::fs::write(dir.path().join("hold"), "").unwrap();
-        monitor.update(&runtime, true, now + INTERVAL);
+        monitor.update(&runtime, Sampling::Visible, now + INTERVAL);
         until(|| dir.path().join("started").exists());
         let pid: i32 = std::fs::read_to_string(dir.path().join("pid"))
             .unwrap()
             .trim()
             .parse()
             .unwrap();
-        monitor.update(&runtime, false, now + INTERVAL);
+        monitor.update(&runtime, Sampling::Paused, now + INTERVAL);
         assert!(monitor.worker.is_none() && monitor.repaint_after(now).is_none());
         assert_eq!(
             unsafe { libc::kill(pid, 0) },
@@ -683,7 +761,7 @@ cat "$SMOLVM_DATA_DIR/machines"
         );
         assert_eq!(monitor.history.len(), 1);
         let (_, other) = fixture();
-        monitor.update(&other, false, now + INTERVAL);
+        monitor.update(&other, Sampling::Paused, now + INTERVAL);
         assert!(monitor.history.is_empty());
     }
 }

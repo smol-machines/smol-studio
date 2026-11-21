@@ -54,7 +54,7 @@ impl Reader {
                     Counters {
                         network: None,
                         energy_nj: None,
-                        identity: p.start_time(),
+                        identity: p.start_time().saturating_mul(1_000_000),
                         cpu: p.accumulated_cpu_time().saturating_mul(1_000_000),
                         memory: p.memory(),
                         read: Some(io.total_read_bytes),

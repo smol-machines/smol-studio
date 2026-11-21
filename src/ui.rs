@@ -1471,14 +1471,15 @@ impl eframe::App for Studio {
             && self.local_ready()
             && !self.modal_open();
         let now = Instant::now();
-        self.activity_monitor.update(
-            &self.runtime,
-            visible
-                && (active || self.activity_monitor.update_unfocused)
-                && self.workspace == Workspace::ActivityMonitor
-                && !self.modal_open(),
-            now,
-        );
+        use smol_studio::resource_monitor::Sampling;
+        let sampling = if !visible || self.workspace != Workspace::ActivityMonitor {
+            Sampling::Background
+        } else if (active || self.activity_monitor.update_unfocused) && !self.modal_open() {
+            Sampling::Visible
+        } else {
+            Sampling::Paused
+        };
+        self.activity_monitor.update(&self.runtime, sampling, now);
         if let Some(after) = self.activity_monitor.repaint_after(now) {
             ctx.request_repaint_after(after);
         }

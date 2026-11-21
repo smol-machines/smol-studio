@@ -179,19 +179,20 @@ esac
             .is_some_and(|(_, text)| text.contains("command completed while hidden")
                 && text.contains("Exit status: 0"))
     );
+    use smol_studio::resource_monitor::Sampling;
     app.workspace = Workspace::ActivityMonitor;
     tick(&ctx, &mut app, &mut frame, false, true);
-    assert!(app.activity_monitor.active);
+    assert_eq!(app.activity_monitor.sampling, Sampling::Visible);
     tick(&ctx, &mut app, &mut frame, false, false);
-    assert!(!app.activity_monitor.active);
+    assert_eq!(app.activity_monitor.sampling, Sampling::Paused);
     assert!(app.activity_monitor.repaint_after(Instant::now()).is_none());
     tick(&ctx, &mut app, &mut frame, true, true);
-    assert!(!app.activity_monitor.active);
+    assert_eq!(app.activity_monitor.sampling, Sampling::Background);
     app.activity_monitor.update_unfocused = true;
     tick(&ctx, &mut app, &mut frame, false, false);
-    assert!(app.activity_monitor.active);
+    assert_eq!(app.activity_monitor.sampling, Sampling::Visible);
     tick(&ctx, &mut app, &mut frame, true, false);
-    assert!(!app.activity_monitor.active);
+    assert_eq!(app.activity_monitor.sampling, Sampling::Background);
     let samples = app.activity_monitor.history.len();
     until("fresh sample after refocusing", || {
         tick(&ctx, &mut app, &mut frame, false, true);
