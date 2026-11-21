@@ -1,3 +1,5 @@
+#include <CoreFoundation/CFNumber.h>
+#include <IOKit/IOKitLib.h>
 #include <libproc.h>
 #include <stdint.h>
 #include <sys/resource.h>
@@ -12,8 +14,6 @@ uint64_t studio_cpu_energy_nj(int pid) {
     return UINT64_MAX;
 }
 
-#include <IOKit/IOKitLib.h>
-#include <stdbool.h>
 
 static int64_t battery_number(io_service_t battery, CFStringRef key) {
     CFTypeRef value = IORegistryEntryCreateCFProperty(battery, key, kCFAllocatorDefault, 0);
