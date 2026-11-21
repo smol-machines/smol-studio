@@ -92,6 +92,7 @@ pub struct Studio {
     runtime_path: String,
     command: String,
     output: Option<(String, String)>,
+    live_access: crate::live_access_ui::Editor,
     console_machine: Option<String>,
     console_revision: u64,
     console_snapshot: Option<smol_studio::command_progress::Snapshot>,
@@ -207,6 +208,7 @@ impl Studio {
             runtime_path,
             command: String::new(),
             output: None,
+            live_access: Default::default(),
             console_machine: None,
             console_revision: 0,
             console_snapshot: None,
@@ -308,7 +310,7 @@ impl Studio {
                 if op.is_mutation() {
                     self.inventory.invalidate();
                 }
-                if let Operation::Exec { name, .. } = &op {
+                if let Operation::ConsoleExec { name, .. } = &op {
                     self.console_machine = Some(name.clone());
                     self.console_revision = previous_revision.unwrap_or(0);
                     self.console_snapshot = None;
@@ -338,6 +340,9 @@ impl Studio {
                 continue;
             }
             match done.result {
+                Ok(Payload::LiveFolders { name, folders }) => {
+                    self.live_access.receive(&name, folders)
+                }
                 Ok(Payload::Files { name, listing }) => {
                     self.files.receive(&name, listing);
                 }
@@ -357,6 +362,16 @@ impl Studio {
                     self.output = Some((name, text));
                 }
                 Ok(Payload::Completed) => {
+                    if matches!(
+                        done.operation,
+                        Operation::Access {
+                            action: smol_studio::machine_access::Access::Share(_)
+                                | smol_studio::machine_access::Access::Unshare(_),
+                            ..
+                        }
+                    ) {
+                        self.live_access.changed();
+                    }
                     if let Operation::TransferFile {
                         name,
                         local,
@@ -442,7 +457,7 @@ impl Studio {
                             shown_in_editor = true;
                         }
                     }
-                    if let Operation::Exec { name, .. } = &done.operation {
+                    if let Operation::ConsoleExec { name, .. } = &done.operation {
                         self.output = Some((name.clone(), format!("Command error: {e}")));
                         shown_in_editor = true;
                     }
@@ -762,6 +777,7 @@ impl Studio {
         };
         ui.spacing_mut().item_spacing.y = 4.0;
         let enabled = self.local_ready();
+        self.live_access.select(&self.runtime, &m);
         design::workload_heading(
             ui,
             Icon::Machine,
@@ -824,16 +840,19 @@ impl Studio {
                                 .add_enabled(
                                     enabled
                                         && m.state == "running"
+                                        && self.live_access.command_ready()
                                         && !self.command.trim().is_empty(),
                                     design::primary(ui, "Run"),
                                 )
                                 .clicked()
                             {
                                 self.output = None;
-                                self.submit(Operation::Exec {
-                                    name: m.name.clone(),
-                                    command: self.command.clone(),
-                                });
+                                self.console_snapshot = None;
+                                self.console_machine = None;
+                                let op = self
+                                    .live_access
+                                    .command(m.name.clone(), self.command.clone());
+                                self.submit(op);
                             }
                         });
                     });
@@ -852,6 +871,7 @@ impl Studio {
                                     .hint_text("uname -a"),
                             );
                         });
+                    self.live_access.command_secret(ui);
                     ui.label(
                         RichText::new(if m.state == "running" {
                             "Shell command · 60 second limit"
@@ -918,7 +938,7 @@ impl Studio {
                             }
                         });
                 } else {
-                    ui.label(RichText::new(if matches!(&self.pending, Some(Operation::Exec { name, .. }) if name == &m.name) { "Waiting for command output…" } else { "Command output will appear here." }).size(12.0).color(design::palette(ui).muted));
+                    ui.label(RichText::new(if matches!(&self.pending, Some(Operation::ConsoleExec { name, .. }) if name == &m.name) { "Waiting for command output…" } else { "Command output will appear here." }).size(12.0).color(design::palette(ui).muted));
                 }
             }
 
@@ -926,7 +946,7 @@ impl Studio {
                 egui::ScrollArea::vertical()
                     .id_salt(("machine-detail", &m.name, self.tab))
                     .auto_shrink([false, false])
-                    .show(ui, |ui| self.machine_overview(ui, &m, enabled));
+                    .show(ui, |ui| self.machine_overview(ui, frame, &m, enabled));
             }
 
             Tab::Logs => {
@@ -935,15 +955,29 @@ impl Studio {
         }
     }
 
-    fn machine_overview(&mut self, ui: &mut egui::Ui, m: &Machine, enabled: bool) {
+    fn machine_overview(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame: &eframe::Frame,
+        m: &Machine,
+        enabled: bool,
+    ) {
         self.cloud
             .local_app_access(ui, &self.runtime, m, enabled, self.docker.app_addresses());
         ui.add_space(16.0);
         ui.horizontal(|ui| {
             ui.label(design::heading("Resources", 14.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(enabled && matches!(m.state.as_str(), "created" | "stopped"), egui::Button::new("Edit settings…"))
-                    .on_disabled_hover_text("Stop this machine to change resources, shared folders and published ports.").clicked() {
+                if ui
+                    .add_enabled(
+                        enabled && matches!(m.state.as_str(), "created" | "stopped"),
+                        egui::Button::new("Edit settings…"),
+                    )
+                    .on_disabled_hover_text(
+                        "Stop this machine to change resources, saved folders and published ports.",
+                    )
+                    .clicked()
+                {
                     self.settings_request = Some(m.name.clone());
                     self.submit(Operation::ReadSettings(m.name.clone()));
                 }
@@ -1016,7 +1050,7 @@ impl Studio {
             ui.add_space(8.0);
             ui.separator();
             ui.label(
-                RichText::new("Shared folders")
+                RichText::new("Saved folders")
                     .size(12.0)
                     .color(design::palette(ui).muted),
             );
@@ -1071,13 +1105,19 @@ impl Studio {
                 _ => {
                     ui.label(
                         RichText::new(if m.mounts == 0 {
-                            "No shared folders".into()
+                            "No saved folders".into()
                         } else {
                             format!("{} folders · details not reported", m.mounts)
                         })
                         .size(12.0)
                         .color(design::palette(ui).muted),
                     );
+                }
+            }
+            if m.state == "running" {
+                ui.separator();
+                if let Some(action) = self.live_access.connections(ui, frame, &m.name, enabled) {
+                    self.submit(action);
                 }
             }
         });
@@ -1095,7 +1135,7 @@ impl Studio {
             if let Some(pid) = m.pid {
                 design::property(ui, "Process ID", &pid.to_string());
             }
-            let command = format!("smol machine exec --local --name {} -it -- /bin/sh", m.name);
+            let command = format!("smol _engine machine exec --name {} -it -- /bin/sh", m.name);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("Copy").clicked() {

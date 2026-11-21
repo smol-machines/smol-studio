@@ -89,6 +89,7 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
                 cpus: c.cpus.unwrap_or(defaults.cpus),
                 memory_mib: c.memory_mib.unwrap_or(defaults.memory_mib),
                 network: c.network.unwrap_or(defaults.network),
+                credentials: vec![],
                 ssh_agent: c.ssh_agent,
                 init_script: c.init_script,
                 folders: c
@@ -210,7 +211,7 @@ impl LocalMachine {
                     Action::Resume => Operation::Resume(name.clone()),
                     Action::Delete => Operation::Delete(name.clone()),
                     Action::Logs => Operation::Logs(name.clone()),
-                    Action::Exec => Operation::Exec {
+                    Action::Exec => Operation::ConsoleExec {
                         name: name.clone(),
                         command: command.clone().ok_or("Missing command.")?,
                     },
@@ -379,7 +380,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            matches!(op.prepare(&rows).unwrap(),Some(Operation::Exec{command,..}) if command == "printf ok; exit 7")
+            matches!(op.prepare(&rows).unwrap(),Some(Operation::ConsoleExec{command,..}) if command == "printf ok; exit 7")
         );
     }
 }

@@ -35,6 +35,8 @@ pub(crate) fn clear_engine_overrides(command: &mut Command) {
 }
 
 #[cfg(test)]
+mod access_tests;
+#[cfg(test)]
 mod checkpoint_import_tests;
 mod file_download;
 mod folder_download;
@@ -101,6 +103,13 @@ impl Runtime {
         ) {
             args.push("_engine".into());
         }
+        if matches!(
+            op,
+            Operation::Access { .. } | Operation::ConsoleExec { .. } | Operation::SecretExec { .. }
+        ) || matches!(op, Operation::Create(m) if !m.credentials.is_empty())
+        {
+            args.push("_engine".into());
+        }
         args.push("machine".into());
         match op {
             Operation::ListFiles { name, path } => {
@@ -163,6 +172,45 @@ impl Runtime {
                     local.as_os_str().to_owned(),
                 ]);
             }
+            Operation::Access { name, action } => {
+                use crate::machine_access::Access::*;
+                match action {
+                    Folders => args.extend(["mount".into(), "ls".into(), "--json".into()]),
+                    Share(folder) => {
+                        if !std::path::Path::new(&folder.host).is_dir()
+                            || !std::path::Path::new(&folder.host).is_absolute()
+                        {
+                            return Err("Choose an existing host folder.".into());
+                        }
+                        crate::files::validate_path(&folder.guest)?;
+                        if folder.guest.contains(':') || folder.guest.contains(['\n', '\r']) {
+                            return Err(
+                                "Enter a guest folder path without colons or line breaks.".into()
+                            );
+                        }
+                        args.extend([
+                            "mount".into(),
+                            "add".into(),
+                            "--volume".into(),
+                            format!(
+                                "{}:{}:{}",
+                                folder.host,
+                                folder.guest,
+                                if folder.read_only { "ro" } else { "rw" }
+                            )
+                            .into(),
+                        ]);
+                    }
+                    Unshare(target) => args.extend([
+                        "mount".into(),
+                        "remove".into(),
+                        "--target".into(),
+                        target.into(),
+                    ]),
+                    RefreshCredentials => args.extend(["credentials".into(), "refresh".into()]),
+                }
+                args.extend(["--name".into(), name.into()]);
+            }
             Operation::ReadSettings(name) => args.extend([
                 "status".into(),
                 "--local".into(),
@@ -201,23 +249,39 @@ impl Runtime {
                 name.into(),
                 "--json".into(),
             ]),
-            Operation::Exec { name, command } => {
+            Operation::Exec { name, command }
+            | Operation::ConsoleExec { name, command }
+            | Operation::SecretExec { name, command, .. } => {
                 if command.trim().is_empty() || command.contains('\0') {
                     return Err("Enter a shell command.".into());
                 }
+                args.push("exec".into());
+                let sdk_exec = matches!(op, Operation::Exec { .. });
+                if sdk_exec {
+                    args.push("--local".into());
+                }
                 args.extend([
-                    "exec".into(),
-                    "--local".into(),
                     "--name".into(),
                     name.into(),
                     "--stream".into(),
                     "--timeout".into(),
-                    "60".into(),
-                    "--".into(),
-                    "/bin/sh".into(),
-                    "-lc".into(),
-                    command.into(),
+                    if sdk_exec { "60" } else { "60s" }.into(),
                 ]);
+                if let Operation::SecretExec { variable, file, .. } = op {
+                    if !crate::machine_access::variable_name(variable) {
+                        return Err("Enter a variable name, such as API_TOKEN.".into());
+                    }
+                    if !file.is_empty() && !std::path::Path::new(file).is_absolute() {
+                        return Err("Enter an absolute path to the secret file.".into());
+                    }
+                    let (flag, source) = if file.is_empty() {
+                        ("--secret-env", variable)
+                    } else {
+                        ("--secret-file", file)
+                    };
+                    args.extend([flag.into(), format!("{variable}={source}").into()]);
+                }
+                args.extend(["--".into(), "/bin/sh".into(), "-lc".into(), command.into()]);
             }
             Operation::Refresh => args.extend(["ls".into(), "--local".into(), "--json".into()]),
             Operation::Logs(name) => args.extend([
@@ -297,9 +361,18 @@ impl Runtime {
             }
             Operation::Create(m) => {
                 m.validate_local()?;
+                args.extend(["create".into()]);
+                if m.credentials.is_empty() {
+                    args.push("--local".into());
+                } else {
+                    for c in &m.credentials {
+                        args.extend([
+                            "--credential".into(),
+                            format!("{0}={0}@{1}", c.variable, c.host).into(),
+                        ]);
+                    }
+                }
                 args.extend([
-                    "create".into(),
-                    "--local".into(),
                     "--name".into(),
                     m.name.clone().into(),
                     "--cpus".into(),
@@ -404,7 +477,9 @@ impl Runtime {
             Operation::Refresh | Operation::ReadSettings(_) | Operation::ListFiles { .. } => {
                 INVENTORY_LIMIT
             }
-            Operation::Logs(_) | Operation::Exec { .. } => LOG_LIMIT,
+            Operation::Logs(_) | Operation::Exec { .. } | Operation::ConsoleExec { .. } => {
+                LOG_LIMIT
+            }
             _ => ERROR_LIMIT,
         };
         let timeout = if op.is_mutation() {
@@ -426,7 +501,24 @@ impl Runtime {
             file_download::download(self, name, guest, local, shutdown)?;
             return Ok(Payload::Completed);
         }
-        if let Operation::Exec { name, .. } = op {
+        if let Operation::SecretExec { name, .. } = op {
+            // Guest output can contain the secret. Never publish it to the progress log.
+            let result = capture_controlled(
+                &mut self.command(op)?,
+                Duration::from_secs(75),
+                ERROR_LIMIT,
+                shutdown,
+                OutputMode::Discard,
+            )?;
+            let status = result
+                .code
+                .map_or_else(|| "interrupted".to_string(), |code| code.to_string());
+            return Ok(Payload::Output {
+                name: name.clone(),
+                text: format!("Exit status: {status} (secret command output hidden)"),
+            });
+        }
+        if let Operation::Exec { name, .. } | Operation::ConsoleExec { name, .. } = op {
             let fallback = crate::command_progress::Progress::new(|| {});
             let report = progress.unwrap_or(&fallback);
             report.begin(format!("Command in {name}"));
@@ -457,6 +549,17 @@ impl Runtime {
         let mut command = self.command(op)?;
         let output = capture(&mut command, timeout, limit, shutdown)?;
         match op {
+            Operation::Access {
+                name,
+                action: crate::machine_access::Access::Folders,
+            } => {
+                let folders = serde_json::from_slice(&output)
+                    .map_err(|e| format!("Cannot read live folders: {e}"))?;
+                Ok(Payload::LiveFolders {
+                    name: name.clone(),
+                    folders,
+                })
+            }
             Operation::Refresh => parse_machines(&output).map(Payload::Machines),
             Operation::ListFiles { name, path } => {
                 crate::files::Listing::parse(&output, path).map(|listing| Payload::Files {
@@ -563,7 +666,7 @@ pub(crate) fn capture_process(
     limit: u64,
     shutdown: &AtomicBool,
 ) -> Result<Captured, String> {
-    capture_controlled(command, timeout, limit, shutdown, false)
+    capture_controlled(command, timeout, limit, shutdown, OutputMode::Capture)
 }
 
 /// The public CLI watches stdin EOF to cancel its nested operation cleanly.
@@ -573,11 +676,18 @@ pub(crate) fn capture_cooperative(
     limit: u64,
     shutdown: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
-    let output = capture_controlled(command, timeout, limit, shutdown, true)?;
+    let output = capture_controlled(command, timeout, limit, shutdown, OutputMode::Cooperative)?;
     if !output.success {
         return Err(runtime_error(&output.stderr, output.code));
     }
     Ok(output.stdout)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum OutputMode {
+    Capture,
+    Cooperative,
+    Discard,
 }
 
 fn capture_controlled(
@@ -585,8 +695,9 @@ fn capture_controlled(
     timeout: Duration,
     limit: u64,
     shutdown: &AtomicBool,
-    cooperative: bool,
+    mode: OutputMode,
 ) -> Result<Captured, String> {
+    let cooperative = mode == OutputMode::Cooperative;
     let mut stdout = tempfile::tempfile().map_err(|e| e.to_string())?;
     let mut stderr = tempfile::tempfile().map_err(|e| e.to_string())?;
     command
@@ -595,8 +706,16 @@ fn capture_controlled(
         } else {
             Stdio::null()
         })
-        .stdout(stdout.try_clone().map_err(|e| e.to_string())?)
-        .stderr(stderr.try_clone().map_err(|e| e.to_string())?);
+        .stdout(if mode == OutputMode::Discard {
+            Stdio::null()
+        } else {
+            stdout.try_clone().map_err(|e| e.to_string())?.into()
+        })
+        .stderr(if mode == OutputMode::Discard {
+            Stdio::null()
+        } else {
+            stderr.try_clone().map_err(|e| e.to_string())?.into()
+        });
     let mut child = command.spawn().map_err(|e| {
         format!(
             "Cannot launch {}: {e}. Check the installed executable and Settings.",
@@ -696,6 +815,10 @@ pub(crate) fn runtime_error(bytes: &[u8], code: Option<i32>) -> String {
 
 #[derive(Debug)]
 pub enum Payload {
+    LiveFolders {
+        name: String,
+        folders: Vec<crate::machine_access::LiveFolder>,
+    },
     Machines(Vec<Machine>),
     Files {
         name: String,
@@ -1102,7 +1225,7 @@ fi
 [ "$SSH_AUTH_SOCK" = "$SMOL_STUDIO_RUNTIME_ENV_TEST/chosen-agent" ] || exit 10
 case "$*" in
   'machine ls --local --json') printf '[]\n' ;;
-  'machine exec --local --name env-fixture -it -- /bin/sh -l') printf 'selected terminal\n' ;;
+  '_engine machine exec --name env-fixture -it -- /bin/sh -l') printf 'selected terminal\n' ;;
   *) exit 11 ;;
 esac
 "#).unwrap();

@@ -149,6 +149,7 @@ pub struct NewMachine {
     pub cpus: u16,
     pub memory_mib: u32,
     pub network: bool,
+    pub credentials: Vec<crate::machine_access::Credential>,
     pub ssh_agent: bool,
     pub init_script: String,
     pub folders: Vec<SharedFolder>,
@@ -163,6 +164,7 @@ impl Default for NewMachine {
             cpus: Self::local_cpu_limit().min(4),
             memory_mib: 8192,
             network: true,
+            credentials: vec![],
             ssh_agent: false,
             init_script: String::new(),
             folders: vec![],
@@ -185,6 +187,16 @@ impl NewMachine {
                 "The first-start script must be at most 16 KiB and contain no null characters."
                     .into(),
             );
+        }
+        let mut variables = std::collections::HashSet::new();
+        for credential in &self.credentials {
+            credential.validate()?;
+            if !self.network || !variables.insert(&credential.variable) {
+                return Err(
+                    "Credentials require networking and a distinct variable for each binding."
+                        .into(),
+                );
+            }
         }
         PublishedPort::validate_mappings(&self.ports)
     }
@@ -240,6 +252,20 @@ impl NewMachine {
 pub enum Operation {
     Refresh,
     ReadSettings(String),
+    Access {
+        name: String,
+        action: crate::machine_access::Access,
+    },
+    ConsoleExec {
+        name: String,
+        command: String,
+    },
+    SecretExec {
+        name: String,
+        command: String,
+        variable: String,
+        file: String,
+    },
     ListFiles {
         name: String,
         path: String,
@@ -289,6 +315,10 @@ impl Operation {
         !matches!(
             self,
             Self::Refresh
+                | Self::Access {
+                    action: crate::machine_access::Access::Folders,
+                    ..
+                }
                 | Self::ReadSettings(_)
                 | Self::ListFiles { .. }
                 | Self::Logs(_)
@@ -308,6 +338,19 @@ impl Operation {
             .into(),
             Self::SaveFolder { .. } => "Downloading folder".into(),
             Self::UploadFolder { .. } => "Uploading folder".into(),
+            Self::ConsoleExec { name, .. } | Self::SecretExec { name, .. } => {
+                format!("Running command in {name}")
+            }
+            Self::Access { name, action } => {
+                use crate::machine_access::Access::*;
+                let label = match action {
+                    Folders => "Reading shared folders",
+                    Share(_) => "Sharing folder",
+                    Unshare(_) => "Unsharing folder",
+                    RefreshCredentials => "Refreshing credentials",
+                };
+                format!("{label} for {name}")
+            }
             Self::ReadSettings(name) => format!("Reading settings for {name}"),
             Self::UpdateSettings { original, .. } => format!("Updating {}", original.name),
             Self::Logs(n) => format!("Reading logs for {n}"),
