@@ -672,70 +672,51 @@ impl DockerView {
                 ui.ctx().copy_text(details.name.clone());
             }
         });
-        self.resource_tabs(ui, details.endpoints.len());
         egui::ScrollArea::vertical()
-            .id_salt(("network-details", &details.id, self.resource_tab))
+            .id_salt(("network-members", &details.id))
             .auto_shrink([false, false])
-            .show(ui, |ui| match self.resource_tab {
-                Tab::Overview => network_overview(ui, details),
-                Tab::Containers => {
-                    ui.label(
-                        RichText::new("Attached endpoints reported by this network.")
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
-                    ui.add_space(12.0);
-                    if details.endpoints.is_empty() {
-                        Self::empty_connections(ui);
-                    }
-                    for endpoint in &details.endpoints {
-                        ui.push_id(&endpoint.id, |ui| {
-                            design::card(ui.ctx()).show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if ui
-                                            .add_enabled(
-                                                enabled
-                                                    && smol_studio::docker::validate_container_id(
-                                                        &endpoint.id,
-                                                    )
-                                                    .is_ok(),
-                                                egui::Button::new("View container"),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.open_resource_container(runtime, &endpoint.id);
-                                        }
-                                            ui.with_layout(
-                                                egui::Layout::left_to_right(egui::Align::Center),
-                                                |ui| {
-                                                    ui.add(
-                                                        egui::Label::new(design::heading(
-                                                            &endpoint.name,
-                                                            14.0,
-                                                        ))
-                                                        .truncate(),
-                                                    )
-                                                    .on_hover_text(&endpoint.name);
-                                                },
-                                            );
-                                        },
-                                    );
-                                });
-                                ui.add_space(8.0);
-                                metadata(ui, "IPv4 address", &endpoint.ipv4, true);
-                                if !endpoint.ipv6.is_empty() {
-                                    ui.add_space(8.0);
-                                    metadata(ui, "IPv6 address", &endpoint.ipv6, true);
-                                }
-                            });
-                        });
-                        ui.add_space(8.0);
-                    }
+            .show(ui, |ui| {
+                ui.add_space(12.0);
+                ui.label(design::heading("Connected containers", 15.0));
+                ui.add_space(6.0);
+                if details.endpoints.is_empty() {
+                    Self::empty_connections(ui);
                 }
+                for endpoint in &details.endpoints {
+                    ui.push_id(&endpoint.id, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add_enabled(
+                                    enabled
+                                        && smol_studio::docker::validate_container_id(&endpoint.id)
+                                            .is_ok(),
+                                    egui::Link::new(&endpoint.name),
+                                )
+                                .clicked()
+                            {
+                                self.open_resource_container(runtime, &endpoint.id);
+                            }
+                            for address in [&endpoint.ipv4, &endpoint.ipv6] {
+                                if !address.is_empty()
+                                    && ui
+                                        .add(
+                                            egui::Button::new(RichText::new(address).monospace())
+                                                .frame(false),
+                                        )
+                                        .on_hover_text("Copy IP address")
+                                        .clicked()
+                                {
+                                    ui.ctx().copy_text(address.clone());
+                                }
+                            }
+                        });
+                    });
+                    ui.separator();
+                }
+                ui.add_space(8.0);
+                egui::CollapsingHeader::new("Network details")
+                    .id_salt(&details.id)
+                    .show(ui, |ui| network_overview(ui, details));
             });
     }
 }

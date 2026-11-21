@@ -108,24 +108,38 @@ impl View {
 }
 
 impl Studio {
-    pub(super) fn published_ports_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(design::heading("Networking", 24.0));
-        if ui
-            .add_enabled(
-                !self.docker.navigating(),
-                egui::Link::new("View connections between containers →"),
+    pub(super) fn networking_header(&mut self, ui: &mut egui::Ui) {
+        use crate::navigation_ui::Destination;
+        let ports = self.workspace == Workspace::PublishedPorts;
+        egui::Panel::top("networking-header")
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(design::palette(ui).base)
+                    .inner_margin(egui::Margin::symmetric(20, 8)),
             )
-            .clicked()
-        {
-            self.navigate(crate::navigation_ui::Destination::Docker(Kind::Networks));
-        }
-        ui.add_space(16.0);
-        ui.label(design::heading("Ports on this computer", 16.0));
-        ui.weak("Host ports forwarded to a virtual machine or container.");
-        ui.add_space(8.0);
-        ui.add(
-            egui::TextEdit::singleline(&mut self.published_ports.filter)
-                .hint_text("Filter by port or workload"),
+            .show(ui, |ui| {
+                ui.label(design::heading("Networking", 24.0));
+                ui.add_enabled_ui(!self.modal_open(), |ui| {
+                    ui.horizontal(|ui| {
+                        if design::tab(ui, ports, "Ports").clicked() && !ports {
+                            self.navigate(Destination::PublishedPorts);
+                        }
+                        ui.add_enabled_ui(!self.docker.navigating() || !ports, |ui| {
+                            if design::tab(ui, !ports, "Container networking").clicked() && ports {
+                                self.navigate(Destination::Docker(Kind::Networks));
+                            }
+                        });
+                    });
+                });
+            });
+    }
+
+    pub(super) fn published_ports_ui(&mut self, ui: &mut egui::Ui) {
+        design::workspace_search(
+            ui,
+            &mut self.published_ports.filter,
+            "Find a port or workload…",
         );
         ui.add_space(12.0);
         let mut bindings = vec![];
@@ -185,10 +199,16 @@ impl Studio {
         });
         if bindings.is_empty() {
             if complete {
-                ui.label(if query.is_empty() {
-                    "No published ports."
-                } else {
-                    "No matching ports."
+                ui.add_space(24.0);
+                ui.vertical_centered(|ui| {
+                    if query.is_empty() {
+                        design::empty_state(ui, Icon::Network, "No forwarded ports", "Port mappings from running virtual machines and containers appear here.");
+                    } else {
+                        ui.label("No matching ports");
+                        if ui.button("Clear search").clicked() {
+                            self.published_ports.filter.clear();
+                        }
+                    }
                 });
             }
             return;
@@ -199,24 +219,25 @@ impl Studio {
                 .striped(true)
                 .spacing([20.0, 9.0])
                 .show(ui, |ui| {
-                    for header in ["Host binding", "Guest port", "Protocol", "Type", "Workload"] {
+                    for header in ["This computer", "Forwards to", "Port", "Protocol", "Type"] {
                         ui.strong(header);
                     }
                     ui.end_row();
                     for b in &bindings {
                         ui.monospace(&b.host);
-                        ui.monospace(&b.target);
-                        ui.label(&b.protocol);
-                        ui.label(match b.owner {
-                            Owner::Machine(_) => "Virtual machine",
-                            Owner::Container { .. } => "Container",
-                        });
+
                         if ui
                             .add_enabled(!self.docker.navigating(), egui::Link::new(b.owner.name()))
                             .clicked()
                         {
                             open = Some(b.owner.clone());
                         }
+                        ui.monospace(&b.target);
+                        ui.label(&b.protocol);
+                        ui.label(match b.owner {
+                            Owner::Machine(_) => "Virtual machine",
+                            Owner::Container { .. } => "Container",
+                        });
                         ui.end_row();
                     }
                 });

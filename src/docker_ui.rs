@@ -1814,33 +1814,30 @@ impl DockerView {
                         return;
                     }
                     ui.vertical(|ui| {
-                        design::section_title(
-                            ui,
-                            if self.kind == Kind::Networks {
-                                "Container networks"
-                            } else {
-                                self.kind.label()
-                            },
-                            &if self.valid {
-                                match self.kind {
-                                    Kind::Containers => format!(
-                                        "Local Smol machines · {} of {} running",
-                                        self.rows
-                                            .iter()
-                                            .filter(|row| text(row, "State") == "running")
-                                            .count(),
-                                        self.rows.len()
-                                    ),
-                                    Kind::Images => count(self.rows.len(), "image"),
-                                    Kind::Volumes => count(self.rows.len(), "volume"),
-                                    Kind::Networks => count(self.rows.len(), "network"),
-                                }
-                            } else if self.pending.is_some() {
-                                "Connecting to the Smol engine…".into()
-                            } else {
-                                "Check the Smol engine connection".into()
-                            },
-                        );
+                        let status = if self.valid {
+                            match self.kind {
+                                Kind::Containers => format!(
+                                    "Local Smol machines · {} of {} running",
+                                    self.rows
+                                        .iter()
+                                        .filter(|row| text(row, "State") == "running")
+                                        .count(),
+                                    self.rows.len()
+                                ),
+                                Kind::Images => count(self.rows.len(), "image"),
+                                Kind::Volumes => count(self.rows.len(), "volume"),
+                                Kind::Networks => count(self.rows.len(), "network"),
+                            }
+                        } else if self.pending.is_some() {
+                            "Connecting to the Smol engine…".into()
+                        } else {
+                            "Check the Smol engine connection".into()
+                        };
+                        if self.kind == Kind::Networks {
+                            ui.label(&status);
+                        } else {
+                            design::section_title(ui, self.kind.label(), &status);
+                        }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.menu_button("More", |ui| {

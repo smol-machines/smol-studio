@@ -40,7 +40,7 @@ impl Destination {
             Self::Docker(Kind::Images) => ("Images", Icon::Image, Key::Num4),
             Self::Docker(Kind::Volumes) => ("Volumes", Icon::Volume, Key::Num5),
             Self::PublishedPorts => ("Networking", Icon::Network, Key::Num3),
-            Self::Docker(Kind::Networks) => ("Container networks", Icon::Network, Key::Num6),
+            Self::Docker(Kind::Networks) => ("Container networking", Icon::Network, Key::Num6),
             Self::Account => ("Account", Icon::Cloud, Key::Num7),
             Self::Settings => ("Settings", Icon::Settings, Key::Comma),
         }

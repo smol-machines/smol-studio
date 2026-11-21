@@ -1652,6 +1652,12 @@ impl eframe::App for Studio {
                 });
             });
         self.sidebar(ui);
+        if self.workspace == Workspace::PublishedPorts
+            || (self.workspace == Workspace::Containers
+                && self.docker.destination() == smol_studio::docker::Kind::Networks)
+        {
+            self.networking_header(ui);
+        }
         match self.workspace {
             Workspace::ActivityMonitor => {
                 self.activity_monitor_view.show(ui, &self.activity_monitor)
@@ -1666,27 +1672,7 @@ impl eframe::App for Studio {
                     .show(ui, |ui| self.published_ports_ui(ui));
             }
             Workspace::Home => self.start_page(ui, frame),
-            Workspace::Containers => {
-                if self.docker.destination() == smol_studio::docker::Kind::Networks {
-                    let back = egui::Panel::top("networking-back")
-                        .resizable(false)
-                        .frame(
-                            egui::Frame::new()
-                                .fill(design::palette(ui).base)
-                                .inner_margin(egui::Margin::symmetric(22, 6)),
-                        )
-                        .show(ui, |ui| {
-                            ui.add_enabled(!self.modal_open(), egui::Link::new("‹ Networking"))
-                                .clicked()
-                        })
-                        .inner;
-                    if back {
-                        self.navigate(crate::navigation_ui::Destination::PublishedPorts);
-                        ui.ctx().request_repaint();
-                    }
-                }
-                self.docker.ui(ui, &self.runtime, frame);
-            }
+            Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
             Workspace::Machines => {
                 egui::Panel::top("machines-heading")
                     .resizable(false)
