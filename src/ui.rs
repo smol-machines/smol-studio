@@ -149,6 +149,7 @@ impl Studio {
         let ctx = cc.egui_ctx.clone();
         let mut activity_monitor =
             smol_studio::resource_monitor::Monitor::new(move || ctx.request_repaint());
+        activity_monitor.update_unfocused = preferences.activity_refresh_unfocused;
         if let Some(seconds) = preferences.activity_refresh_seconds {
             activity_monitor.set_refresh_seconds(seconds);
         }
@@ -1472,7 +1473,10 @@ impl eframe::App for Studio {
         let now = Instant::now();
         self.activity_monitor.update(
             &self.runtime,
-            active && self.workspace == Workspace::ActivityMonitor && !self.modal_open(),
+            visible
+                && (active || self.activity_monitor.update_unfocused)
+                && self.workspace == Workspace::ActivityMonitor
+                && !self.modal_open(),
             now,
         );
         if let Some(after) = self.activity_monitor.repaint_after(now) {

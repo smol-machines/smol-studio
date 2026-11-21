@@ -11,6 +11,8 @@ pub struct Preferences {
     #[serde(default)]
     pub activity_refresh_seconds: Option<u64>,
     #[serde(default)]
+    pub activity_refresh_unfocused: bool,
+    #[serde(default)]
     pub use_cli_session: bool,
     #[serde(default)]
     pub hide_menu_bar: bool,

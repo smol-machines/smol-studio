@@ -83,6 +83,7 @@ pub struct Attribution {
     pub write: Option<f64>,
 }
 pub struct Sample {
+    pub sampled_at: time::OffsetDateTime,
     pub at: Instant,
     pub usage: Usage,
     pub rows: Vec<Attribution>,
@@ -332,6 +333,8 @@ impl Collector {
             }
         }
         let sample = Sample {
+            sampled_at: time::OffsetDateTime::now_local()
+                .unwrap_or_else(|_| time::OffsetDateTime::now_utc()),
             at,
             usage: Usage::total(&rows, inventory.is_ok()),
             rows,
@@ -391,6 +394,7 @@ impl Drop for Worker {
 }
 
 pub struct Monitor {
+    pub update_unfocused: bool,
     interval: Duration,
     wake: Arc<dyn Fn() + Send + Sync>,
     worker: Option<Worker>,
@@ -404,6 +408,7 @@ pub struct Monitor {
 impl Monitor {
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self {
+            update_unfocused: false,
             interval: INTERVAL,
             wake: Arc::new(wake),
             worker: None,

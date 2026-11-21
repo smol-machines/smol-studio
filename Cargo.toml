@@ -36,7 +36,7 @@ subprocess = "1.2.3"
 zeroize = "1"
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring", "x509-parser"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-time = "0.3"
+time = { version = "0.3", features = ["local-offset"] }
 hyper = { version = "1.12", features = ["http1", "client", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"

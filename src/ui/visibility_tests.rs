@@ -187,6 +187,11 @@ esac
     assert!(app.activity_monitor.repaint_after(Instant::now()).is_none());
     tick(&ctx, &mut app, &mut frame, true, true);
     assert!(!app.activity_monitor.active);
+    app.activity_monitor.update_unfocused = true;
+    tick(&ctx, &mut app, &mut frame, false, false);
+    assert!(app.activity_monitor.active);
+    tick(&ctx, &mut app, &mut frame, true, false);
+    assert!(!app.activity_monitor.active);
     let samples = app.activity_monitor.history.len();
     until("fresh sample after refocusing", || {
         tick(&ctx, &mut app, &mut frame, false, true);

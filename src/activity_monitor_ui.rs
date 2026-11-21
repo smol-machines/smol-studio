@@ -463,15 +463,22 @@ impl View {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let status = if !monitor.active {
-                        "Paused"
-                    } else if monitor.history.is_empty() {
-                        "Measuring…"
+                        "Paused".to_owned()
+                    } else if let Some(last) = monitor.history.back() {
+                        let time = last.sampled_at.time();
+                        format!(
+                            "Updated {:02}:{:02}:{:02}",
+                            time.hour(),
+                            time.minute(),
+                            time.second()
+                        )
                     } else {
-                        "Last 5 min"
+                        "Measuring…".to_owned()
                     };
                     ui.label(RichText::new(status).color(design::palette(ui).muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut seconds = monitor.refresh_seconds();
+                        let mut unfocused = monitor.update_unfocused;
                         egui::ComboBox::from_id_salt("activity-refresh")
                             .selected_text(format!("{seconds} s"))
                             .show_ui(ui, |ui| {
@@ -482,13 +489,19 @@ impl View {
                                         format!("{choice} s"),
                                     );
                                 }
+                                ui.separator();
+                                ui.checkbox(&mut unfocused, "Keep updating while unfocused");
                             });
                         ui.label("Refresh");
-                        if seconds != monitor.refresh_seconds() {
+                        if seconds != monitor.refresh_seconds()
+                            || unfocused != monitor.update_unfocused
+                        {
+                            monitor.update_unfocused = unfocused;
                             monitor.set_refresh_seconds(seconds);
                             self.refresh_error = smol_studio::preferences::Preferences::load()
                                 .and_then(|mut preferences| {
                                     preferences.activity_refresh_seconds = Some(seconds);
+                                    preferences.activity_refresh_unfocused = unfocused;
                                     preferences.save()
                                 })
                                 .err();
@@ -755,6 +768,7 @@ mod tests {
         for sampled in [false, true] {
             if sampled {
                 monitor.history.push_back(Sample {
+                    sampled_at: time::OffsetDateTime::now_utc(),
                     at: Instant::now(),
                     usage: Default::default(),
                     rows: vec![],
