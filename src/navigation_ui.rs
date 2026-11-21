@@ -7,7 +7,7 @@ pub enum Destination {
     Home,
     ActivityMonitor,
     Machines,
-    PublishedPorts,
+    Networking,
     Docker(Kind),
     Account,
     Settings,
@@ -20,7 +20,7 @@ impl Destination {
         Self::Machines,
         Self::Docker(Kind::Containers),
         Self::Docker(Kind::Images),
-        Self::PublishedPorts,
+        Self::Networking,
         Self::Docker(Kind::Networks),
         Self::Docker(Kind::Volumes),
         Self::Account,
@@ -39,7 +39,7 @@ impl Destination {
             Self::Docker(Kind::Containers) => ("Containers", Icon::Containers, Key::Num2),
             Self::Docker(Kind::Images) => ("Images", Icon::Image, Key::Num4),
             Self::Docker(Kind::Volumes) => ("Volumes", Icon::Volume, Key::Num5),
-            Self::PublishedPorts => ("Networking", Icon::Network, Key::Num3),
+            Self::Networking => ("Networking", Icon::Network, Key::Num3),
             Self::Docker(Kind::Networks) => ("Container networking", Icon::Network, Key::Num6),
             Self::Account => ("Account", Icon::Cloud, Key::Num7),
             Self::Settings => ("Settings", Icon::Settings, Key::Comma),
@@ -142,7 +142,7 @@ impl Switcher {
                     .into_iter()
                     .filter(|d| {
                         d.details().0.to_lowercase().contains(&query)
-                            || (*d == Destination::PublishedPorts
+                            || (*d == Destination::Networking
                                 && "published ports on this computer".contains(&query))
                             || (*d == Destination::Docker(Kind::Volumes)
                                 && "storage".contains(&query))

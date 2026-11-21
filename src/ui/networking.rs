@@ -17,57 +17,68 @@ impl Owner {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Binding {
-    host: String,
-    port: u16,
+struct Port {
     target: String,
-    protocol: String,
-    owner: Owner,
+    host: Option<String>,
 }
 
-fn container_bindings(rows: Vec<Value>) -> Result<Vec<Binding>, String> {
-    let mut bindings = vec![];
+#[derive(Clone, Debug)]
+struct Workload {
+    owner: Owner,
+    networks: Vec<String>,
+    ports: Vec<Port>,
+}
+
+fn container_workloads(rows: Vec<Value>) -> Result<Vec<Workload>, String> {
+    let mut workloads = Vec::with_capacity(rows.len());
     for row in rows {
         let field = |key: &str| {
             row[key]
                 .as_str()
-                .ok_or("Incomplete container port inventory.")
+                .ok_or("Incomplete container network inventory.")
         };
         let id = field("ID")?;
         smol_studio::docker::validate_container_id(id)?;
-        let name = field("Names")?;
-        for entry in field("Ports")?.split(',') {
-            // Docker also lists exposed ports without a published host binding.
-            let Some((host, destination)) = entry.trim().split_once("->") else {
-                continue;
+        let mut networks: Vec<String> = field("Networks")?
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        networks.sort();
+        let mut ports = vec![];
+        for entry in field("Ports")?
+            .split(',')
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            let (host, target) = match entry.split_once("->") {
+                Some((host, target)) => {
+                    let binding = match host.rsplit_once(':') {
+                        Some((ip, port)) if ip.contains(':') && !ip.starts_with('[') => {
+                            format!("[{ip}]:{port}")
+                        }
+                        _ => host.to_owned(),
+                    };
+                    (Some(binding), target)
+                }
+                None => (None, entry),
             };
-            let (target, protocol) = destination
-                .split_once('/')
-                .ok_or("Missing port protocol.")?;
-            let (address, ports) = host.rsplit_once(':').unwrap_or(("", host));
-            let port = ports
-                .split('-')
-                .next()
-                .and_then(|p| p.parse::<u16>().ok())
-                .ok_or("Invalid published port.")?;
-            let host = if address.contains(':') && !address.starts_with('[') {
-                format!("[{address}]:{ports}")
-            } else {
-                host.to_owned()
-            };
-            bindings.push(Binding {
+            ports.push(Port {
                 host,
-                port,
-                target: target.into(),
-                protocol: protocol.to_ascii_uppercase(),
-                owner: Owner::Container {
-                    name: name.into(),
-                    id: id.into(),
-                },
+                target: target.to_owned(),
             });
         }
+        workloads.push(Workload {
+            owner: Owner::Container {
+                name: field("Names")?.into(),
+                id: id.into(),
+            },
+            networks,
+            ports,
+        });
     }
-    Ok(bindings)
+    Ok(workloads)
 }
 
 #[derive(Default)]
@@ -75,7 +86,7 @@ pub(super) struct View {
     worker: Option<DockerWorker>,
     schedule: RefreshSchedule,
     pending: bool,
-    result: Option<Result<Vec<Binding>, String>>,
+    result: Option<Result<Vec<Workload>, String>>,
     filter: String,
 }
 
@@ -87,7 +98,7 @@ impl View {
             self.pending = false;
             self.schedule.completed(Instant::now());
             self.result = Some(done.result.and_then(|output| match output {
-                Output::Rows(Kind::Containers, rows) => container_bindings(rows),
+                Output::Rows(Kind::Containers, rows) => container_workloads(rows),
                 _ => Err("Unexpected container port inventory.".into()),
             }));
         }
@@ -96,7 +107,7 @@ impl View {
                 let ctx = ctx.clone();
                 DockerWorker::new(move || ctx.request_repaint())
             });
-            match worker.submit(runtime.clone(), Action::PublishedPorts) {
+            match worker.submit(runtime.clone(), Action::Networking) {
                 Ok(()) => self.pending = true,
                 Err(error) => {
                     self.result = Some(Err(error));
@@ -110,39 +121,54 @@ impl View {
 impl Studio {
     pub(super) fn networking_header(&mut self, ui: &mut egui::Ui) {
         use crate::navigation_ui::Destination;
-        let ports = self.workspace == Workspace::PublishedPorts;
+        let overview = self.workspace == Workspace::Networking;
         egui::Panel::top("networking-header")
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(egui::Margin::symmetric(20, 8)),
+                    .inner_margin(egui::Margin::symmetric(20, 10)),
             )
             .show(ui, |ui| {
-                ui.label(design::heading("Networking", 24.0));
-                ui.add_enabled_ui(!self.modal_open(), |ui| {
-                    ui.horizontal(|ui| {
-                        if design::tab(ui, ports, "Ports").clicked() && !ports {
-                            self.navigate(Destination::PublishedPorts);
-                        }
-                        ui.add_enabled_ui(!self.docker.navigating() || !ports, |ui| {
-                            if design::tab(ui, !ports, "Container networking").clicked() && ports {
+                ui.horizontal(|ui| {
+                    ui.label(design::heading(
+                        if overview {
+                            "Networking"
+                        } else {
+                            "Network details"
+                        },
+                        24.0,
+                    ));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if overview {
+                            if ui
+                                .add_enabled(
+                                    !self.docker.navigating(),
+                                    egui::Button::new("Inspect networks…"),
+                                )
+                                .clicked()
+                            {
                                 self.navigate(Destination::Docker(Kind::Networks));
                             }
-                        });
+                        } else if ui
+                            .add_enabled(!self.modal_open(), egui::Button::new("Back to workloads"))
+                            .clicked()
+                        {
+                            self.navigate(Destination::Networking);
+                        }
                     });
                 });
             });
     }
 
-    pub(super) fn published_ports_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn networking_overview(&mut self, ui: &mut egui::Ui) {
         design::workspace_search(
             ui,
-            &mut self.published_ports.filter,
-            "Find a port or workload…",
+            &mut self.networking.filter,
+            "Find a workload, port or network…",
         );
         ui.add_space(12.0);
-        let mut bindings = vec![];
+        let mut workloads = vec![];
         let mut complete = self.inventory_valid;
         if self.inventory_valid {
             for machine in self
@@ -155,15 +181,17 @@ impl Studio {
                     complete = false;
                     ui.weak(format!("{} has unreported port mappings.", machine.name));
                 }
-                for mapping in mappings {
-                    bindings.push(Binding {
-                        host: format!("localhost:{}", mapping.host),
-                        port: mapping.host,
-                        target: mapping.guest.to_string(),
-                        protocol: mapping.protocol.to_ascii_uppercase(),
-                        owner: Owner::Machine(machine.name.clone()),
-                    });
-                }
+                workloads.push(Workload {
+                    owner: Owner::Machine(machine.name.clone()),
+                    networks: vec![],
+                    ports: mappings
+                        .iter()
+                        .map(|m| Port {
+                            host: Some(format!("localhost:{}", m.host)),
+                            target: format!("{}/{}", m.guest, m.protocol),
+                        })
+                        .collect(),
+                });
             }
         } else if self.refresh_error {
             ui.weak("Virtual machine ports unavailable.")
@@ -171,42 +199,48 @@ impl Studio {
         } else {
             ui.weak("Loading virtual machine ports…");
         }
-        match &self.published_ports.result {
-            Some(Ok(rows)) => bindings.extend_from_slice(rows),
+        match &self.networking.result {
+            Some(Ok(rows)) => workloads.extend_from_slice(rows),
             Some(Err(error)) => {
                 complete = false;
-                ui.weak("Container ports unavailable.").on_hover_text(error);
+                ui.weak("Container networking unavailable.")
+                    .on_hover_text(error);
             }
             None => {
                 complete = false;
-                ui.weak("Loading container ports…");
+                ui.weak("Loading containers…");
             }
         }
-        let query = self.published_ports.filter.trim().to_lowercase();
-        bindings.retain(|b| {
-            [&b.host, &b.protocol, &b.target, b.owner.name()]
-                .iter()
-                .any(|s| s.to_lowercase().contains(&query))
+        let query = self.networking.filter.trim().to_lowercase();
+        let matches = |value: &str| value.to_lowercase().contains(&query);
+        workloads.retain(|w| {
+            matches(w.owner.name())
+                || w.networks.iter().any(|n| matches(n))
+                || w.ports
+                    .iter()
+                    .any(|p| matches(&p.target) || p.host.as_deref().is_some_and(matches))
         });
-        bindings.sort_by(|a, b| {
-            (a.port, &a.protocol, a.owner.name(), &a.host, &a.target).cmp(&(
-                b.port,
-                &b.protocol,
-                b.owner.name(),
-                &b.host,
-                &b.target,
-            ))
+        workloads.sort_by(|a, b| {
+            a.owner.name().cmp(b.owner.name()).then_with(|| {
+                matches!(a.owner, Owner::Container { .. })
+                    .cmp(&matches!(b.owner, Owner::Container { .. }))
+            })
         });
-        if bindings.is_empty() {
+        if workloads.is_empty() {
             if complete {
                 ui.add_space(24.0);
                 ui.vertical_centered(|ui| {
                     if query.is_empty() {
-                        design::empty_state(ui, Icon::Network, "No forwarded ports", "Port mappings from running virtual machines and containers appear here.");
+                        design::empty_state(
+                            ui,
+                            Icon::Network,
+                            "No active workloads",
+                            "Start a virtual machine or container to see its networking.",
+                        );
                     } else {
-                        ui.label("No matching ports");
+                        ui.label("No matching workloads");
                         if ui.button("Clear search").clicked() {
-                            self.published_ports.filter.clear();
+                            self.networking.filter.clear();
                         }
                     }
                 });
@@ -215,30 +249,55 @@ impl Studio {
         }
         let mut open = None;
         egui::ScrollArea::both().show(ui, |ui| {
-            egui::Grid::new("published-port-bindings")
+            egui::Grid::new("workload-network-inventory")
                 .striped(true)
-                .spacing([20.0, 9.0])
+                .spacing([20.0, 10.0])
                 .show(ui, |ui| {
-                    for header in ["This computer", "Forwards to", "Port", "Protocol", "Type"] {
-                        ui.strong(header);
+                    for title in [
+                        "Workload",
+                        "Workload port",
+                        "On this computer",
+                        "Container networks",
+                    ] {
+                        ui.strong(title);
                     }
                     ui.end_row();
-                    for b in &bindings {
-                        ui.monospace(&b.host);
-
-                        if ui
-                            .add_enabled(!self.docker.navigating(), egui::Link::new(b.owner.name()))
-                            .clicked()
-                        {
-                            open = Some(b.owner.clone());
+                    for w in &workloads {
+                        ui.vertical(|ui| {
+                            if ui
+                                .add_enabled(
+                                    !self.docker.navigating(),
+                                    egui::Link::new(w.owner.name()),
+                                )
+                                .clicked()
+                            {
+                                open = Some(w.owner.clone());
+                            }
+                            ui.weak(match w.owner {
+                                Owner::Machine(_) => "Virtual machine",
+                                Owner::Container { .. } => "Container",
+                            });
+                        });
+                        if let Some(port) = w.ports.first() {
+                            ui.monospace(&port.target);
+                            ui.monospace(port.host.as_deref().unwrap_or("Not published"));
+                        } else {
+                            ui.label("—").on_hover_text("No reported ports");
+                            ui.label("—");
                         }
-                        ui.monospace(&b.target);
-                        ui.label(&b.protocol);
-                        ui.label(match b.owner {
-                            Owner::Machine(_) => "Virtual machine",
-                            Owner::Container { .. } => "Container",
+                        ui.label(if w.networks.is_empty() {
+                            "—".into()
+                        } else {
+                            w.networks.join(", ")
                         });
                         ui.end_row();
+                        for port in w.ports.iter().skip(1) {
+                            ui.label("");
+                            ui.monospace(&port.target);
+                            ui.monospace(port.host.as_deref().unwrap_or("Not published"));
+                            ui.label("");
+                            ui.end_row();
+                        }
                     }
                 });
         });
@@ -266,15 +325,30 @@ impl Studio {
 mod tests {
     use super::*;
     #[test]
-    fn published_bindings_keep_ranges_and_ipv6_and_omit_unpublished_ports() {
+    fn container_ports_and_networks_stay_with_their_owner() {
         let rows = vec![
-            serde_json::json!({"ID":"abcdef123456","Names":"web","Ports":"80/tcp, 127.0.0.1:1234->80/tcp, :::2000-2002->3000-3002/udp"}),
+            serde_json::json!({"ID":"abcdef123456","Names":"web","Networks":"frontend,backend","Ports":"80/tcp, 127.0.0.1:1234->80/tcp, :::2000-2002->3000-3002/udp"}),
+            serde_json::json!({"ID":"aaaa","Names":"worker","Networks":"backend","Ports":""}),
         ];
-        let result = container_bindings(rows).unwrap();
+        let result = container_workloads(rows).unwrap();
         assert_eq!(result.len(), 2);
-        assert_eq!(result[0].port, 1234);
-        assert_eq!(result[1].host, "[::]:2000-2002");
-        assert_eq!(result[1].target, "3000-3002");
-        assert_eq!(result[1].protocol, "UDP");
+        assert_eq!(result[0].networks, ["backend", "frontend"]);
+        assert_eq!(result[0].ports.len(), 3);
+        assert_eq!(
+            result[0].ports[0],
+            Port {
+                target: "80/tcp".into(),
+                host: None
+            }
+        );
+        assert_eq!(result[0].ports[1].host.as_deref(), Some("127.0.0.1:1234"));
+        assert_eq!(
+            result[0].ports[2],
+            Port {
+                target: "3000-3002/udp".into(),
+                host: Some("[::]:2000-2002".into())
+            }
+        );
+        assert!(result[1].ports.is_empty());
     }
 }

@@ -29,7 +29,7 @@ enum Tab {
 #[derive(Clone, Copy, PartialEq)]
 enum Workspace {
     Home,
-    PublishedPorts,
+    Networking,
     ActivityMonitor,
     Machines,
     Containers,
@@ -53,7 +53,7 @@ pub struct Studio {
     runtime: Runtime,
     worker: Worker,
     inventory: Inventory,
-    published_ports: networking::View,
+    networking: networking::View,
     usage: smol_studio::usage::Usage,
     activity_monitor: smol_studio::resource_monitor::Monitor,
     activity_monitor_view: crate::activity_monitor_ui::View,
@@ -172,7 +172,7 @@ impl Studio {
             runtime,
             worker,
             inventory,
-            published_ports: Default::default(),
+            networking: Default::default(),
             usage,
             activity_monitor,
             activity_monitor_view: crate::activity_monitor_ui::View::default(),
@@ -568,7 +568,7 @@ impl Studio {
         match destination {
             Destination::ActivityMonitor => self.workspace = Workspace::ActivityMonitor,
             Destination::Home => self.workspace = Workspace::Home,
-            Destination::PublishedPorts => self.workspace = Workspace::PublishedPorts,
+            Destination::Networking => self.workspace = Workspace::Networking,
             Destination::Machines => self.workspace = Workspace::Machines,
             Destination::Account => {
                 self.open_settings();
@@ -654,11 +654,11 @@ impl Studio {
                         {
                             self.workspace = Workspace::ActivityMonitor;
                         }
-                        let networking = self.workspace == Workspace::PublishedPorts
+                        let networking = self.workspace == Workspace::Networking
                             || (self.workspace == Workspace::Containers
                                 && self.docker.destination() == Kind::Networks);
                         if design::nav(ui, networking, Icon::Network, "Networking").clicked() {
-                            self.navigate(crate::navigation_ui::Destination::PublishedPorts);
+                            self.navigate(crate::navigation_ui::Destination::Networking);
                         }
                         ui.add_space(12.0);
                         design::nav_group(ui, crate::desktop_menu::model::VIRTUAL_MACHINES_SECTION);
@@ -1492,14 +1492,10 @@ impl eframe::App for Studio {
         }
         // A visible machine list must notice exits initiated outside Studio,
         // even when the user is working in another window.
-        let ports_visible = visible && self.workspace == Workspace::PublishedPorts;
-        self.published_ports
-            .update(ctx, &self.runtime, ports_visible);
-        let inventory_visible = visible
-            && matches!(
-                self.workspace,
-                Workspace::Machines | Workspace::PublishedPorts
-            );
+        let ports_visible = visible && self.workspace == Workspace::Networking;
+        self.networking.update(ctx, &self.runtime, ports_visible);
+        let inventory_visible =
+            visible && matches!(self.workspace, Workspace::Machines | Workspace::Networking);
         if self.schedule.due(
             Instant::now(),
             inventory_visible,
@@ -1593,7 +1589,7 @@ impl eframe::App for Studio {
                         )
                     } else {
                         match self.workspace {
-                            Workspace::PublishedPorts => "Networking".to_owned(),
+                            Workspace::Networking => "Networking".to_owned(),
                             Workspace::Home => "Your workspace".to_owned(),
                             Workspace::ActivityMonitor => {
                                 crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE.to_owned()
@@ -1652,7 +1648,7 @@ impl eframe::App for Studio {
                 });
             });
         self.sidebar(ui);
-        if self.workspace == Workspace::PublishedPorts
+        if self.workspace == Workspace::Networking
             || (self.workspace == Workspace::Containers
                 && self.docker.destination() == smol_studio::docker::Kind::Networks)
         {
@@ -1662,14 +1658,14 @@ impl eframe::App for Studio {
             Workspace::ActivityMonitor => {
                 self.activity_monitor_view.show(ui, &self.activity_monitor)
             }
-            Workspace::PublishedPorts => {
+            Workspace::Networking => {
                 egui::CentralPanel::default()
                     .frame(
                         egui::Frame::new()
                             .fill(design::palette(ui).base)
                             .inner_margin(20),
                     )
-                    .show(ui, |ui| self.published_ports_ui(ui));
+                    .show(ui, |ui| self.networking_overview(ui));
             }
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),

@@ -47,7 +47,7 @@ pub enum Action {
     RemoveTerminalTools,
     RunImages,
     RunVolumes,
-    PublishedPorts,
+    Networking,
     RunContainer(crate::container_run::Draft),
     List(Kind),
     Start(String),
@@ -143,7 +143,7 @@ impl Action {
             Self::Status
                 | Self::ScanDesktop
                 | Self::ReviewRegistrySignins
-                | Self::PublishedPorts
+                | Self::Networking
                 | Self::RunVolumes
                 | Self::RunImages
                 | Self::List(_)
@@ -295,13 +295,13 @@ fn docker_args(action: &Action) -> Result<Vec<String>, String> {
             ]
             .map(str::to_owned),
         ),
-        Action::PublishedPorts => args.extend(
+        Action::Networking => args.extend(
             [
                 "container",
                 "ls",
                 "--no-trunc",
                 "--format",
-                r#"{"ID":{{json .ID}},"Names":{{json .Names}},"Ports":{{json .Ports}}}"#,
+                r#"{"ID":{{json .ID}},"Names":{{json .Names}},"Ports":{{json .Ports}},"Networks":{{json .Networks}}}"#,
             ]
             .map(str::to_owned),
         ),
@@ -484,7 +484,7 @@ fn execute_with_progress(
         crate::compose::save_source(&crate::compose::source_store(runtime)?, name, None)?;
         return Ok(Output::Completed);
     }
-    if matches!(action, Action::PublishedPorts) {
+    if matches!(action, Action::Networking) {
         let endpoint = capture(
             docker_command().args([
                 "context",
@@ -654,7 +654,7 @@ fn execute_with_progress(
             names.sort();
             Ok(Output::RunVolumes(names))
         }
-        Action::List(_) | Action::PublishedPorts => {
+        Action::List(_) | Action::Networking => {
             let rows = bytes
                 .split(|b| *b == b'\n')
                 .filter(|line| !line.is_empty())
