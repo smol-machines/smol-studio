@@ -34,6 +34,7 @@ pub struct Workload {
     pub phase: String,
     pub ready: usize,
     pub containers: Vec<String>,
+    pub description: String,
     pub restarts: u64,
 }
 
@@ -115,6 +116,11 @@ pub enum Action {
         memory_mib: u32,
         storage_gib: u64,
     },
+    Deploy {
+        cluster: String,
+        app: String,
+        image: String,
+    },
     Start(String),
     Stop(String),
     Delete(String),
@@ -145,6 +151,7 @@ impl Action {
         match self {
             Self::Refresh { .. } => "Refreshing clusters…",
             Self::Create { .. } => "Creating cluster and preparing Kubernetes…",
+            Self::Deploy { .. } => "Deploying app…",
             Self::Start(_) => "Starting cluster…",
             Self::Stop(_) => "Stopping cluster…",
             Self::Delete(_) => "Deleting cluster and volumes…",
@@ -353,6 +360,61 @@ pub(crate) fn ready_cluster(
     Ok(cluster)
 }
 
+fn pod_description(namespace: &str, pod: &Value) -> String {
+    if namespace == "kube-system" {
+        let labels = &pod["metadata"]["labels"];
+        for (key, value, purpose) in [
+            (
+                "k8s-app",
+                "kube-dns",
+                "Resolves service names inside the cluster",
+            ),
+            ("k8s-app", "metrics-server", "Collects CPU and memory usage"),
+            (
+                "app",
+                "local-path-provisioner",
+                "Creates disk storage for apps",
+            ),
+            (
+                "app.kubernetes.io/name",
+                "traefik",
+                "Routes web requests to apps",
+            ),
+            (
+                "helmcharts.helm.cattle.io/chart",
+                "traefik",
+                "Sets up the web router",
+            ),
+            (
+                "helmcharts.helm.cattle.io/chart",
+                "traefik-crd",
+                "Installs Traefik routing definitions",
+            ),
+            (
+                "helmcharts.helm.cattle.io/chart",
+                "gateway-api-crd",
+                "Installs Kubernetes Gateway API definitions",
+            ),
+            (
+                "svccontroller.k3s.cattle.io/svcname",
+                "traefik",
+                "Forwards incoming traffic to the web router",
+            ),
+        ] {
+            if labels[key].as_str() == Some(value) {
+                return purpose.into();
+            }
+        }
+    }
+    pod["spec"]["containers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c["image"].as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn parse_resources(bytes: &[u8]) -> Result<(Vec<Workload>, Vec<Resource>), String> {
     let objects: Value = decode(bytes)?;
     let mut workloads = Vec::new();
@@ -393,6 +455,7 @@ fn parse_resources(bytes: &[u8]) -> Result<(Vec<Workload>, Vec<Resource>), Strin
                 .iter()
                 .find_map(|s| s["state"]["waiting"]["reason"].as_str());
             workloads.push(Workload {
+                description: pod_description(&namespace, item),
                 namespace,
                 name,
                 phase: reason
@@ -543,6 +606,27 @@ pub fn execute(runtime: &Runtime, action: &Action, cancel: &AtomicBool) -> Resul
                 "--storage-gib",
                 &storage_gib.to_string(),
             ])
+        }
+        Action::Deploy {
+            cluster,
+            app,
+            image,
+        } => {
+            cluster_name(app)?;
+            crate::storage::validate_reference(image)?;
+            kubectl(
+                runtime,
+                cluster,
+                &[
+                    "create",
+                    "deployment",
+                    app,
+                    "--namespace=default",
+                    &format!("--image={image}"),
+                ],
+                cancel,
+            )?;
+            return Ok(Output::Changed(None));
         }
         Action::Start(name) | Action::Stop(name) | Action::Delete(name) => {
             cluster_name(name)?;

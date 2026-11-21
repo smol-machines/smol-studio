@@ -37,6 +37,12 @@ struct Form {
     storage_gib: u64,
 }
 
+struct DeployForm {
+    cluster: String,
+    app: String,
+    image: String,
+}
+
 struct ImageForm {
     cluster: String,
     images: Arc<[smol_studio::container_run::Image]>,
@@ -58,6 +64,7 @@ impl Default for Form {
 enum DetailTab {
     #[default]
     Pods,
+    System,
     Networking,
     Storage,
     Images,
@@ -84,6 +91,7 @@ pub struct KubernetesView {
     namespace: Option<String>,
     tab: DetailTab,
     create: Option<Form>,
+    deploy: Option<DeployForm>,
     delete: Option<String>,
     confirmation: String,
     picker: FilePicker,
@@ -123,7 +131,8 @@ impl KubernetesView {
             || self.pending.as_ref().is_some_and(|p| p.action.mutating())
     }
     pub fn modal_open(&self) -> bool {
-        self.create.is_some()
+        self.deploy.is_some()
+            || self.create.is_some()
             || self.delete.is_some()
             || self.picker.is_open()
             || self.image_form.is_some()
@@ -197,6 +206,7 @@ impl KubernetesView {
             self.refresh_error = false;
             self.activity.clear();
             self.create = None;
+            self.deploy = None;
             self.delete = None;
             self.logs = None;
             self.image_form = None;
@@ -267,6 +277,12 @@ impl KubernetesView {
                             Action::Create { name, .. } => {
                                 self.selected = Some(name.clone());
                                 self.create = None;
+                            }
+                            Action::Deploy { .. } => {
+                                self.deploy = None;
+                                self.tab = DetailTab::Pods;
+                                self.namespace = None;
+                                self.workload_query.clear();
                             }
                             Action::Delete(_) => {
                                 self.selected = None;
@@ -537,7 +553,7 @@ impl KubernetesView {
                         ui,
                         Icon::Network,
                         "No local clusters",
-                        "Create a cluster to run Kubernetes on this computer.",
+                        "A cluster runs your apps together on a dedicated Smol machine.",
                     );
                     ui.add_space(16.0);
                     if ui
@@ -567,11 +583,27 @@ impl KubernetesView {
             ui,
             Icon::Network,
             &cluster.name,
-            &format!("{} · {}", cluster.version, cluster.phase),
+            &format!(
+                "{} · {} · Machine: {}",
+                cluster.version, cluster.phase, cluster.machine
+            ),
         );
         ui.add_space(16.0);
         let enabled = self.foreground_available() && self.valid && !self.host_contexts.mutating();
         ui.horizontal_wrapped(|ui| {
+            if cluster.ready()
+                && ui
+                    .add_enabled(enabled, design::primary(ui, "Deploy app"))
+                    .clicked()
+            {
+                self.pending = None;
+                self.error = None;
+                self.deploy = Some(DeployForm {
+                    cluster: cluster.name.clone(),
+                    app: String::new(),
+                    image: String::new(),
+                });
+            }
             if cluster.can_start()
                 && ui
                     .add_enabled(enabled, egui::Button::new("Start"))
@@ -652,14 +684,33 @@ impl KubernetesView {
             return;
         }
         ui.add_space(20.0);
+        let system_count = details
+            .workloads
+            .iter()
+            .filter(|p| p.namespace == "kube-system")
+            .count();
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in [
-                (DetailTab::Pods, "Pods"),
+                (DetailTab::Pods, "App pods"),
+                (DetailTab::System, "System pods"),
                 (DetailTab::Networking, "Networking"),
                 (DetailTab::Storage, "Storage"),
                 (DetailTab::Images, "Local images"),
             ] {
-                if design::tab(ui, self.tab == tab, label).clicked() {
+                let title = match tab {
+                    DetailTab::System if details.resources_error.is_none() => {
+                        format!("{label} ({system_count})")
+                    }
+                    DetailTab::Pods if details.resources_error.is_none() => {
+                        format!("{label} ({})", details.workloads.len() - system_count)
+                    }
+                    _ => label.into(),
+                };
+                if design::tab(ui, self.tab == tab, &title).clicked() {
+                    self.workload_query.clear();
+                    if tab == DetailTab::Pods && self.namespace.as_deref() == Some("kube-system") {
+                        self.namespace = None;
+                    }
                     self.tab = tab;
                 }
             }
@@ -692,41 +743,54 @@ impl KubernetesView {
             ui.label(error);
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Namespace");
-            egui::ComboBox::from_id_salt("workload-namespace")
-                .selected_text(self.namespace.as_deref().unwrap_or("All namespaces"))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.namespace, None, "All namespaces");
-                    let namespaces = details
-                        .workloads
-                        .iter()
-                        .map(|p| p.namespace.as_str())
-                        .chain(details.resources.iter().map(|r| r.namespace.as_str()))
-                        .collect::<std::collections::BTreeSet<_>>();
-                    for ns in namespaces {
-                        ui.selectable_value(&mut self.namespace, Some(ns.to_owned()), ns);
-                    }
-                });
-        });
+        if self.tab == DetailTab::System {
+            ui.label("Kubernetes runs these pods to operate the cluster.");
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Namespace");
+                egui::ComboBox::from_id_salt("workload-namespace")
+                    .selected_text(self.namespace.as_deref().unwrap_or("All namespaces"))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.namespace, None, "All namespaces");
+                        let namespaces = details
+                            .workloads
+                            .iter()
+                            .map(|p| p.namespace.as_str())
+                            .chain(details.resources.iter().map(|r| r.namespace.as_str()))
+                            .collect::<std::collections::BTreeSet<_>>();
+                        for ns in namespaces {
+                            if self.tab == DetailTab::Pods && ns == "kube-system" {
+                                continue;
+                            }
+                            ui.selectable_value(&mut self.namespace, Some(ns.to_owned()), ns);
+                        }
+                    });
+            });
+        }
         design::workspace_search(ui, &mut self.workload_query, "Filter by name…");
         ui.add_space(8.0);
         let query = self.workload_query.trim().to_lowercase();
-        let namespace = self.namespace.clone();
+        let namespace = if self.tab == DetailTab::System {
+            None
+        } else {
+            self.namespace.clone()
+        };
         let matches = |ns: &str, name: &str| {
             namespace.as_deref().is_none_or(|selected| selected == ns)
                 && name.to_lowercase().contains(&query)
         };
+        let system = self.tab == DetailTab::System;
         let pods = details
             .workloads
             .iter()
+            .filter(|p| (p.namespace == "kube-system") == system)
             .filter(|p| matches(&p.namespace, &p.name));
         let storage = self.tab == DetailTab::Storage;
         let resources = details.resources.iter().filter(|r| {
             (r.kind == "PersistentVolumeClaim") == storage && matches(&r.namespace, &r.name)
         });
         let empty = match self.tab {
-            DetailTab::Pods => pods.clone().next().is_none(),
+            DetailTab::Pods | DetailTab::System => pods.clone().next().is_none(),
             _ => resources.clone().next().is_none(),
         };
         if empty {
@@ -734,7 +798,11 @@ impl KubernetesView {
                 "No matching resources"
             } else {
                 match self.tab {
-                    DetailTab::Pods => "No pods",
+                    DetailTab::Pods if namespace.is_some() => "No app pods in this namespace",
+                    DetailTab::Pods => {
+                        "No app pods yet. Deploy an image to run it in this cluster."
+                    }
+                    DetailTab::System => "No system pods",
                     DetailTab::Storage => "No volume claims",
                     _ => "No services or ingresses",
                 }
@@ -745,7 +813,7 @@ impl KubernetesView {
         egui::ScrollArea::both()
             .id_salt("kubernetes-resources")
             .show(ui, |ui| {
-                if self.tab != DetailTab::Pods {
+                if !matches!(self.tab, DetailTab::Pods | DetailTab::System) {
                     egui::Grid::new("kubernetes-services")
                         .striped(true)
                         .spacing([16.0, 12.0])
@@ -778,12 +846,27 @@ impl KubernetesView {
                         .striped(true)
                         .spacing([16.0, 12.0])
                         .show(ui, |ui| {
-                            for heading in ["Pod", "Status", "Ready", "Restarts", "Logs"] {
+                            for heading in [
+                                if system { "Purpose / Pod" } else { "Pod" },
+                                "Status",
+                                "Ready",
+                                "Restarts",
+                                "Logs",
+                            ] {
                                 ui.strong(heading);
                             }
                             ui.end_row();
                             for pod in pods {
-                                resource_identity(ui, &pod.name, &pod.namespace, name_width);
+                                if system && !pod.description.is_empty() {
+                                    resource_identity(ui, &pod.description, &pod.name, name_width);
+                                } else {
+                                    resource_identity(
+                                        ui,
+                                        &pod.name,
+                                        &format!("{} · {}", pod.namespace, pod.description),
+                                        name_width,
+                                    );
+                                }
                                 let color = match pod.phase.as_str() {
                                     "Running" if pod.ready == pod.containers.len() => {
                                         design::palette(ui).green
@@ -795,8 +878,15 @@ impl KubernetesView {
                                 };
                                 ui.add_sized(
                                     [110.0, 20.0],
-                                    egui::Label::new(RichText::new(&pod.phase).color(color))
-                                        .truncate(),
+                                    egui::Label::new(
+                                        RichText::new(if pod.phase == "Succeeded" {
+                                            "Completed"
+                                        } else {
+                                            &pod.phase
+                                        })
+                                        .color(color),
+                                    )
+                                    .truncate(),
                                 )
                                 .on_hover_text(&pod.phase);
                                 ui.label(format!("{}/{}", pod.ready, pod.containers.len()));
@@ -903,6 +993,94 @@ impl KubernetesView {
                 self.submit(ctx, runtime, action);
             }
         }
+        if let Some(mut form) = self.deploy.take() {
+            let mut close = false;
+            let busy = self.pending.is_some();
+            egui::Modal::new(egui::Id::unique("deploy-cluster-app"))
+                .frame(design::card(ctx).inner_margin(20))
+                .show(ctx, |ui| {
+                    ui.set_width(ui.ctx().content_rect().width().min(440.0) - 40.0);
+                    ui.label(design::heading("Deploy app", 20.0));
+                    ui.label(format!("Cluster: {} · Namespace: default", form.cluster));
+                    ui.add_space(10.0);
+                    ui.add_enabled_ui(!busy, |ui| {
+                        ui.label("App name");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.app)
+                                .hint_text("web")
+                                .desired_width(f32::INFINITY),
+                        );
+                        ui.label("Container image");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.image)
+                                .hint_text("nginx:alpine")
+                                .desired_width(f32::INFINITY),
+                        );
+                        if let Some(images) =
+                            self.details.as_ref().and_then(|d| d.local_images.as_ref())
+                        {
+                            let mut ready = images
+                                .images
+                                .iter()
+                                .filter(|i| i.state == kubernetes::ImageState::Ready)
+                                .peekable();
+                            if ready.peek().is_some() {
+                                egui::ComboBox::from_id_salt("deploy-local-image")
+                                    .selected_text("Choose a local image")
+                                    .show_ui(ui, |ui| {
+                                        for i in ready {
+                                            ui.selectable_value(
+                                                &mut form.image,
+                                                i.tag.clone(),
+                                                &i.tag,
+                                            );
+                                        }
+                                    });
+                            }
+                        }
+                    });
+                    let app = form.app.trim();
+                    let image = form.image.trim();
+                    let valid = kubernetes::cluster_name(app)
+                        .and_then(|_| smol_studio::storage::validate_reference(image));
+                    if !app.is_empty()
+                        && !image.is_empty()
+                        && let Err(e) = &valid
+                    {
+                        ui.label(e);
+                    }
+                    if let Some(err) = &self.error {
+                        ui.colored_label(design::palette(ui).red, err);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(!busy && valid.is_ok(), design::primary(ui, "Deploy"))
+                            .clicked()
+                        {
+                            self.submit(
+                                ctx,
+                                runtime,
+                                Action::Deploy {
+                                    cluster: form.cluster.clone(),
+                                    app: app.into(),
+                                    image: image.into(),
+                                },
+                            );
+                        }
+                        if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
+                            close = true;
+                            self.error = None;
+                            self.last_refresh = None;
+                        }
+                        if busy {
+                            ui.spinner();
+                        }
+                    });
+                });
+            if !close {
+                self.deploy = Some(form);
+            }
+        }
         if let Some(mut form) = self.create.take() {
             let mut close = false;
             let mut action = None;
@@ -937,7 +1115,7 @@ impl KubernetesView {
                             });
                     });
                     ui.add_space(12.0);
-                    ui.label("First start downloads Kubernetes system images.");
+                    ui.label("Each cluster runs on its own Smol machine. Apps in the cluster share its CPU, memory and storage.");
                     let valid = kubernetes::cluster_name(&form.name);
                     if let Err(error) = &valid {
                         ui.colored_label(design::palette(ui).red, error);
@@ -1173,7 +1351,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let normal = draw(&mut view);
-        assert!(normal.iter().any(|s| s == "Pods"));
+        assert!(normal.iter().any(|s| s == "App pods (0)"));
         assert!(normal.iter().any(|s| s == "Command-line tools"));
         for label in [
             "Terminal connection",
@@ -1260,7 +1438,11 @@ mod tests {
                 .any(|s| s == "No matching resources")
         );
         details.cluster.name = "second".into();
-        assert!(render(&mut view, &details).iter().any(|s| s == "No pods"));
+        assert!(
+            render(&mut view, &details)
+                .iter()
+                .any(|s| s.starts_with("No app pods yet"))
+        );
         assert!(view.namespace.is_none() && view.workload_query.is_empty());
     }
 
