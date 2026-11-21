@@ -137,7 +137,7 @@ impl View {
         let mut selection = None;
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Host context");
+            ui.label("kubectl context");
             let current = self
                 .snapshot
                 .as_ref()
@@ -169,7 +169,20 @@ impl View {
                                 }
                             }
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(
+                        self.snapshot
+                            .as_ref()
+                            .map(|s| {
+                                s.paths()
+                                    .iter()
+                                    .map(|p| p.display().to_string())
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            })
+                            .unwrap_or_default(),
+                    );
             });
             if ui
                 .add_enabled(
@@ -184,27 +197,6 @@ impl View {
                 ui.spinner();
             }
         });
-        ui.label(
-            egui::RichText::new(
-                "Used by kubectl and other host tools; cluster workloads keep running.",
-            )
-            .small()
-            .color(design::palette(ui).muted),
-        );
-        if let Some(snapshot) = &self.snapshot {
-            ui.label(
-                egui::RichText::new(
-                    snapshot
-                        .paths()
-                        .iter()
-                        .map(|p| p.display().to_string())
-                        .collect::<Vec<_>>()
-                        .join(" · "),
-                )
-                .small()
-                .color(design::palette(ui).muted),
-            );
-        }
         if let Some(error) = &self.error {
             design::error_notice(ui, "Kubernetes context needs attention", error);
         }
