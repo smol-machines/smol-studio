@@ -19,6 +19,8 @@ pub struct Build {
     #[serde(skip)]
     pub duration: String,
     #[serde(skip)]
+    pub age: String,
+    #[serde(skip)]
     pub builder: String,
 }
 
@@ -107,7 +109,7 @@ pub fn list(stop: &AtomicBool) -> Result<History, String> {
                     builder,
                     "--no-trunc",
                     "--format",
-                    "{{json .}}\t{{.Duration}}",
+                    "{{json .}}\t{{.CreatedAt}}\t{{.Duration}}",
                 ]),
                 TIMEOUT,
                 LIMIT,
@@ -116,10 +118,12 @@ pub fn list(stop: &AtomicBool) -> Result<History, String> {
             let rows = String::from_utf8(bytes).map_err(|_| "Invalid Buildx history text.")?;
             for line in rows.lines().filter(|line| !line.is_empty()) {
                 let (json, duration) = line.rsplit_once('\t').ok_or("Invalid build record.")?;
+                let (json, age) = json.rsplit_once('\t').ok_or("Missing build start time.")?;
                 let mut build: Build =
                     serde_json::from_str(json).map_err(|e| format!("Invalid build record: {e}"))?;
                 build.builder = builder.into();
                 build.duration = duration.into();
+                build.age = age.into();
                 history.records.push(build);
             }
             Ok::<_, String>(())
@@ -134,7 +138,18 @@ pub fn list(stop: &AtomicBool) -> Result<History, String> {
     Ok(history)
 }
 
-pub fn logs(build: &Build, stop: &AtomicBool) -> Result<String, String> {
+pub struct Failure {
+    pub step: String,
+    pub message: String,
+    pub location: String,
+}
+
+pub struct Details {
+    pub logs: String,
+    pub failure: Option<Failure>,
+}
+
+pub fn details(build: &Build, stop: &AtomicBool) -> Result<Details, String> {
     if !available(&build.builder, &endpoint(stop)?, stop)? {
         return Err("This builder is no longer available.".into());
     }
@@ -163,10 +178,52 @@ pub fn logs(build: &Build, stop: &AtomicBool) -> Result<String, String> {
     if !output.success {
         return Err(runtime_error(&output.stderr, output.code));
     }
-    Ok(String::from_utf8_lossy(if output.stderr.is_empty() {
+    let logs = String::from_utf8_lossy(if output.stderr.is_empty() {
         &output.stdout
     } else {
         &output.stderr
     })
-    .into_owned())
+    .into_owned();
+    // Frontend failures (such as an invalid Dockerfile) may have no failed
+    // vertex in the transcript. Inspect just the recorded error in that case
+    // and for the source location of ordinary failed steps.
+    let failure = if matches!(build.status.as_str(), "Error" | "Failed") {
+        let format = r#"{{with .Error}}{{.Name}}{{printf "\x1f"}}{{.Message}}{{printf "\x1f%s" .Sources}}{{end}}"#;
+        capture(
+            buildx().args([
+                "history",
+                "inspect",
+                "--builder",
+                &build.builder,
+                "--format",
+                format,
+                id,
+            ]),
+            TIMEOUT,
+            LIMIT,
+            stop,
+        )
+        .ok()
+        .and_then(|bytes| {
+            let text = String::from_utf8_lossy(&bytes);
+            let mut parts = text.splitn(3, '\x1f');
+            let step = parts.next()?.trim().to_owned();
+            let message = parts.next()?.trim().to_owned();
+            let location = parts
+                .next()?
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            (!message.is_empty()).then_some(Failure {
+                step,
+                message,
+                location,
+            })
+        })
+    } else {
+        None
+    };
+    Ok(Details { logs, failure })
 }

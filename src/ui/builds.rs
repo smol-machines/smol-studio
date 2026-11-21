@@ -1,228 +1,311 @@
-use crate::design;
-use eframe::egui;
+mod output;
+
+use crate::design::{self, Icon};
+use eframe::egui::{self, RichText};
+use output::Output;
 use smol_studio::build_history::{self, Build, History};
-use std::{
-    collections::BTreeMap,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
 };
 
-struct Step {
-    name: String,
-    lines: Vec<String>,
-    status: String,
-}
-
-fn steps(logs: &str) -> BTreeMap<u32, Step> {
-    let mut steps = BTreeMap::new();
-    for line in logs.lines() {
-        let Some((prefix, text)) = line.split_once(' ') else {
-            continue;
-        };
-        let Some(number) = prefix.strip_prefix('#').and_then(|n| n.parse::<u32>().ok()) else {
-            continue;
-        };
-        let step = steps.entry(number).or_insert_with(|| Step {
-            name: text.into(),
-            lines: Vec::new(),
-            status: String::new(),
-        });
-        if matches!(
-            text.split_whitespace().next(),
-            Some("DONE" | "CACHED" | "CANCELED" | "ERROR:")
-        ) {
-            step.status = if text.starts_with("ERROR:") {
-                "Failed"
-            } else {
-                text
-            }
-            .into();
-        }
-        step.lines.push(text.into());
-    }
-    steps
-}
-
-enum Page {
-    History(History),
-    Details(Build, BTreeMap<u32, Step>, String),
-}
-#[derive(Default)]
-pub(super) struct View {
-    page: Option<Page>,
-    pending: Option<mpsc::Receiver<Result<Page, String>>>,
-    selected: Option<Build>,
-    error: Option<String>,
+struct Read<T> {
+    reply: mpsc::Receiver<Result<T, String>>,
     stop: Arc<AtomicBool>,
 }
 
-impl Drop for View {
+impl<T: Send + 'static> Read<T> {
+    fn start(
+        ctx: &egui::Context,
+        read: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        let (send, reply) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = read(&flag);
+            let _ = send.send(result);
+            ctx.request_repaint();
+        });
+        Self { reply, stop }
+    }
+
+    fn poll(&self) -> Option<Result<T, String>> {
+        match self.reply.try_recv() {
+            Ok(result) => Some(result),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Some(Err("Build history task stopped.".into()))
+            }
+            Err(mpsc::TryRecvError::Empty) => None,
+        }
+    }
+}
+
+impl<T> Drop for Read<T> {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
 }
 
+fn status(build: &Build) -> &str {
+    match build.status.as_str() {
+        "Error" | "Failed" => "failed",
+        "Completed" => "succeeded",
+        "Canceled" | "Cancelled" => "canceled",
+        _ => &build.status,
+    }
+}
+
+fn display_name(build: &Build) -> &str {
+    if build.name.trim().is_empty() {
+        build
+            .reference
+            .rsplit('/')
+            .next()
+            .unwrap_or(&build.reference)
+    } else {
+        &build.name
+    }
+}
+
+#[derive(Default)]
+pub(super) struct View {
+    history: Option<History>,
+    history_job: Option<Read<History>>,
+    history_error: Option<String>,
+    query: String,
+    failures_only: bool,
+    selected: Option<String>,
+    output: Option<Result<Output, String>>,
+    output_job: Option<Read<Output>>,
+    raw: bool,
+    slowest: bool,
+}
+
 impl View {
     fn refresh(&mut self, ctx: &egui::Context) {
-        let build = self.selected.clone();
-        let ctx = ctx.clone();
-        let stop = self.stop.clone();
-        let (send, receive) = mpsc::channel();
-        self.error = None;
-        self.pending = Some(receive);
-        std::thread::spawn(move || {
-            let result = match build {
-                Some(build) => build_history::logs(&build, &stop)
-                    .map(|logs| Page::Details(build, steps(&logs), logs)),
-                None => build_history::list(&stop).map(Page::History),
-            };
-            let _ = send.send(result);
-            ctx.request_repaint();
-        });
+        self.history_error = None;
+        self.history_job = Some(Read::start(ctx, build_history::list));
+    }
+
+    fn load_output(&mut self, ctx: &egui::Context, build: &Build) {
+        self.selected = Some(build.reference.clone());
+        self.output = None;
+        let build = build.clone();
+        self.output_job = Some(Read::start(ctx, move |stop| {
+            build_history::details(&build, stop).map(Output::from_details)
+        }));
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        if let Some(result) = self.history_job.as_ref().and_then(Read::poll) {
+            self.history_job = None;
+            match result {
+                Ok(history) => self.history = Some(history),
+                Err(error) => self.history_error = Some(error),
+            }
+        }
+        if self.history.is_none() && self.history_job.is_none() && self.history_error.is_none() {
+            self.refresh(ctx);
+        }
+        if let Some(result) = self.output_job.as_ref().and_then(Read::poll) {
+            self.output_job = None;
+            self.output = Some(result);
+        }
+    }
+
+    fn history(&mut self, ui: &mut egui::Ui) {
+        design::workspace_search(ui, &mut self.query, "Search builds…");
+        ui.add_space(6.0);
+        design::segmented(
+            ui,
+            &mut self.failures_only,
+            &[(false, "All builds"), (true, "Failed")],
+        );
+        ui.add_space(8.0);
+        let Some(history) = &self.history else { return };
+        for warning in &history.warnings {
+            ui.label(warning);
+        }
+        let query = self.query.trim().to_lowercase();
+        let rows: Vec<_> = history
+            .records
+            .iter()
+            .filter(|b| {
+                (!self.failures_only || status(b) == "failed")
+                    && (b.name.to_lowercase().contains(&query)
+                        || b.reference.to_lowercase().contains(&query))
+            })
+            .collect();
+        let mut selected = rows
+            .iter()
+            .copied()
+            .find(|b| Some(&b.reference) == self.selected.as_ref())
+            .or_else(|| rows.first().copied());
+        if rows.is_empty() {
+            if !history.records.is_empty() {
+                ui.label("No matching builds.");
+                if ui.small_button("Clear filters").clicked() {
+                    self.query.clear();
+                    self.failures_only = false;
+                }
+            }
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("build-list")
+                .auto_shrink([false, false])
+                .show_rows(ui, 60.0, rows.len(), |ui, range| {
+                    for build in &rows[range] {
+                        let subtitle = format!("{} · {}", build.age, build.duration);
+                        let active = selected.is_some_and(|b| b.reference == build.reference);
+                        if design::resource_row(
+                            ui,
+                            active,
+                            display_name(build),
+                            &subtitle,
+                            status(build),
+                            Icon::Build,
+                        )
+                        .clicked()
+                        {
+                            selected = Some(build);
+                        }
+                    }
+                });
+        }
+        let next = selected.map(|b| b.reference.as_str());
+        if next != self.selected.as_deref() {
+            if let Some(build) = selected.cloned() {
+                self.raw = false;
+                self.load_output(ui.ctx(), &build);
+            } else {
+                self.selected = None;
+                self.output_job = None;
+                self.output = None;
+            }
+        }
+    }
+
+    fn inspector(&mut self, ui: &mut egui::Ui) {
+        let Some(build) = self.history.as_ref().and_then(|h| {
+            h.records
+                .iter()
+                .find(|b| Some(&b.reference) == self.selected.as_ref())
+        }) else {
+            return;
+        };
+        let mut retry = false;
+        egui::ScrollArea::vertical()
+            .id_salt(("build-inspector", &build.reference))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.push_id(&build.reference, |ui| {
+                    ui.label(design::heading(display_name(build), 20.0));
+                    ui.horizontal_wrapped(|ui| {
+                        design::badge(ui, status(build));
+                        let started = build
+                            .created_at
+                            .get(..19)
+                            .unwrap_or(&build.created_at)
+                            .replace('T', " ");
+                        ui.label(format!("{} · {}", build.duration, build.age))
+                            .on_hover_text(format!("{started} UTC · {}", build.builder));
+                    });
+                    ui.add_space(12.0);
+                    match &self.output {
+                        Some(Ok(output)) => {
+                            output.show(ui, build, &mut self.raw, &mut self.slowest)
+                        }
+                        Some(Err(error)) => {
+                            design::error_notice(ui, "Could not load build output.", error);
+                            retry = ui.button("Retry").clicked();
+                        }
+                        None => {
+                            ui.spinner();
+                        }
+                    }
+                });
+            });
+        if retry {
+            self.load_output(ui.ctx(), &build.clone());
+        }
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui) {
-        if let Some(rx) = &self.pending {
-            match rx.try_recv() {
-                Ok(result) => {
-                    self.pending = None;
-                    match result {
-                        Ok(page) => self.page = Some(page),
-                        Err(e) => self.error = Some(e),
-                    }
-                }
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    self.pending = None;
-                    self.error = Some("Build history task stopped.".into());
-                }
-                Err(mpsc::TryRecvError::Empty) => {}
-            }
-        } else if self.page.is_none() && self.error.is_none() {
-            self.refresh(ui.ctx());
-        }
+        self.poll(ui.ctx());
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(22),
+                    .inner_margin(18),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(design::heading("Builds", 26.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add_enabled(self.pending.is_none(), egui::Button::new("Refresh"))
+                            .add_enabled(self.history_job.is_none(), egui::Button::new("Refresh"))
                             .clicked()
                         {
                             self.refresh(ui.ctx());
                         }
-                        if self.pending.is_some() {
+                        if self.history_job.is_some() {
                             ui.spinner();
                         }
                     });
                 });
                 ui.add_space(12.0);
-                if self.selected.is_some() && ui.link("‹ Build history").clicked() {
-                    self.pending = None;
-                    self.selected = None;
-                    self.page = None;
-                    self.refresh(ui.ctx());
+                if let Some(error) = &self.history_error {
+                    design::error_notice(ui, "Could not load build history.", error);
                 }
-                if let Some(error) = &self.error {
-                    design::error_notice(ui, "Could not load builds.", error);
-                }
-                let mut select = None;
-                egui::ScrollArea::both()
-                    .id_salt(("builds", self.selected.as_ref().map(|b| &b.reference)))
-                    .show(ui, |ui| match &self.page {
-                        Some(Page::History(history)) => {
-                            for warning in &history.warnings {
-                                ui.label(warning);
+                let Some(history) = &self.history else { return };
+                if history.records.is_empty() {
+                    if history.warnings.is_empty() {
+                        design::empty_state(
+                            ui,
+                            Icon::Build,
+                            "No builds yet",
+                            "Build an image from a directory containing a Dockerfile.",
+                        );
+                        let command = "docker --context smol buildx build .";
+                        ui.horizontal_wrapped(|ui| {
+                            ui.code(command);
+                            if ui.small_button("Copy command").clicked() {
+                                ui.ctx().copy_text(command.into());
                             }
-                            if history.records.is_empty() && history.warnings.is_empty() {
-                                ui.label(
-                                    "No builds yet. Build an image using the smol Docker context.",
-                                );
-                            } else if !history.records.is_empty() {
-                                egui::Grid::new("build-history")
-                                    .num_columns(4)
-                                    .striped(true)
-                                    .spacing([20.0, 8.0])
-                                    .show(ui, |ui| {
-                                        for label in
-                                            ["Build", "Status", "Started (UTC)", "Duration"]
-                                        {
-                                            ui.strong(label);
-                                        }
-                                        ui.end_row();
-                                        for build in &history.records {
-                                            if ui
-                                                .link(if build.name.is_empty() {
-                                                    &build.reference
-                                                } else {
-                                                    &build.name
-                                                })
-                                                .on_hover_text(&build.reference)
-                                                .clicked()
-                                            {
-                                                select = Some(build.clone());
-                                            }
-                                            ui.label(&build.status);
-                                            ui.label(
-                                                build
-                                                    .created_at
-                                                    .get(..19)
-                                                    .unwrap_or(&build.created_at)
-                                                    .replace('T', " "),
-                                            );
-                                            ui.label(&build.duration);
-                                            ui.end_row();
-                                        }
-                                    });
-                            }
+                        });
+                    } else {
+                        for warning in &history.warnings {
+                            ui.label(warning);
                         }
-                        Some(Page::Details(build, steps, logs)) => {
-                            ui.add_space(8.0);
-                            ui.label(design::heading(&build.name, 20.0));
-                            ui.label(format!(
-                                "{} · {} · {}",
-                                build.status, build.duration, build.builder
-                            ));
-                            ui.add_space(14.0);
-                            ui.strong("Steps");
-                            for (id, step) in steps {
-                                let title = format!("#{id}  {}    {}", step.name, step.status);
-                                egui::CollapsingHeader::new(title)
-                                    .id_salt((&build.reference, id))
-                                    .default_open(step.status == "Failed")
-                                    .show(ui, |ui| {
-                                        for line in &step.lines {
-                                            ui.monospace(line);
-                                        }
-                                    });
-                            }
-                            ui.add_space(12.0);
-                            ui.collapsing("Full log", |ui| {
-                                if logs.is_empty() {
-                                    ui.label("No output recorded.");
-                                } else {
-                                    if ui.small_button("Copy log").clicked() {
-                                        ui.ctx().copy_text(logs.clone());
-                                    }
-                                    ui.monospace(logs);
-                                }
-                            });
-                        }
-                        None => {}
-                    });
-                if let Some(build) = select {
-                    self.selected = Some(build);
-                    self.page = None;
-                    self.refresh(ui.ctx());
+                    }
+                    return;
                 }
+                if ui.available_width() >= 680.0 {
+                    egui::Panel::left("build-history-list")
+                        .resizable(true)
+                        .default_size(260.0)
+                        .size_range(210.0..=320.0)
+                        .frame(egui::Frame::new().inner_margin(egui::Margin {
+                            right: 12,
+                            ..Default::default()
+                        }))
+                        .show(ui, |ui| self.history(ui));
+                } else {
+                    let height = (ui.available_height() * 0.4).clamp(130.0, 230.0);
+                    egui::Panel::top("build-history-compact")
+                        .exact_size(height)
+                        .resizable(false)
+                        .frame(egui::Frame::new().inner_margin(egui::Margin {
+                            bottom: 8,
+                            ..Default::default()
+                        }))
+                        .show(ui, |ui| self.history(ui));
+                }
+                ui.add_space(6.0);
+                self.inspector(ui);
             });
     }
 }
@@ -232,16 +315,64 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parallel_steps_keep_their_own_logs_and_failure() {
-        let logs =
-            "#1 [1/2] RUN first\n#2 [2/2] RUN second\n#2 0.1 output\n#1 CACHED\n#2 ERROR: failed\n";
-        let steps = steps(logs);
-        assert_eq!(steps[&1].status, "CACHED");
-        assert_eq!(steps[&2].name, "[2/2] RUN second");
-        assert_eq!(
-            steps[&2].lines,
-            ["[2/2] RUN second", "0.1 output", "ERROR: failed"]
-        );
-        assert_eq!(steps[&2].status, "Failed");
+    fn failed_build_and_diagnostic_share_the_viewport_at_both_layout_sizes() {
+        for width in [490.0, 900.0] {
+            let ctx = egui::Context::default();
+            design::theme(&ctx);
+            let build = Build {
+                reference: "smol/smol/1".into(),
+                name: "web-api".into(),
+                status: "Error".into(),
+                created_at: "2026-11-21T10:00:00Z".into(),
+                duration: "3.1s".into(),
+                age: "2 minutes ago".into(),
+                builder: "smol".into(),
+            };
+            let mut view = View {
+                selected: Some(build.reference.clone()),
+                history: Some(History {
+                    records: vec![build],
+                    warnings: vec![],
+                }),
+                output: Some(Ok(Output::parse(
+                    "#1 RUN test\n#1 0.1 assertion failed\n#1 ERROR: exit code 1\n".into(),
+                ))),
+                ..Default::default()
+            };
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 640.0));
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| view.show(ui),
+            );
+            out.textures_delta.clear();
+            let position = |label| {
+                out.shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.text() == label => {
+                            let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
+                            assert!(
+                                screen.contains_rect(rect) && s.clip_rect.contains_rect(rect),
+                                "{label} clipped at {width}: {rect:?}"
+                            );
+                            Some(rect.center())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{label} missing at {width}"))
+            };
+            let list = position("All builds");
+            let failure = position("Copy failure");
+            position("0.1 assertion failed");
+            position("exit code 1");
+            if width > 680.0 {
+                assert!(failure.x > list.x + 140.0);
+            } else {
+                assert!(failure.y > list.y + 80.0);
+            }
+        }
     }
 }

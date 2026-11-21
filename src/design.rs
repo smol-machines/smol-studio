@@ -495,7 +495,7 @@ pub fn state_label(state: &str) -> String {
 
 pub fn state_color(ui: &egui::Ui, state: &str) -> Color32 {
     match state {
-        "running" | "started" | "ready" | "healthy" => palette(ui).green,
+        "running" | "started" | "ready" | "healthy" | "succeeded" => palette(ui).green,
         "failed" | "unreachable" | "error" | "unhealthy" => palette(ui).red,
         "paused" | "frozen" | "pausing" | "starting" => palette(ui).accent,
         _ => palette(ui).muted,
