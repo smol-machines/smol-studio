@@ -198,6 +198,7 @@ impl Editor {
                         ui.add_space(16.0);
                         ui.label(design::heading("Connectivity", 14.0));
                         ui.checkbox(&mut self.draft.network, "Allow outbound network access");
+                        crate::live_access_ui::bindings(ui,&mut self.draft.credentials);
                         ui.checkbox(&mut self.draft.ssh_agent, "Forward this computer’s SSH agent");
                         if self.draft.ssh_agent {
                             ui.label(

@@ -89,6 +89,7 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
                 cpus: c.cpus.unwrap_or(defaults.cpus),
                 memory_mib: c.memory_mib.unwrap_or(defaults.memory_mib),
                 network: c.network.unwrap_or(defaults.network),
+                credentials: vec![],
                 ssh_agent: c.ssh_agent,
                 init_script: c.init_script,
                 folders: c
