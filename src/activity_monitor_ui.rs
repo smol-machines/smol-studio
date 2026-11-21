@@ -1,6 +1,6 @@
 use crate::design;
 use eframe::egui::{self, RichText};
-use smol_studio::resource_monitor::{Attribution, Monitor, ProcessGroup, Sample, WINDOW};
+use smol_studio::resource_monitor::{Attribution, Monitor, Sample, WINDOW};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -14,7 +14,7 @@ pub struct View {
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Column {
     Process,
-    Type,
+    Group,
     Pid,
     #[default]
     Cpu,
@@ -26,7 +26,7 @@ enum Column {
 
 const COLUMNS: [(Column, &str); 8] = [
     (Column::Process, "Process"),
-    (Column::Type, "Type"),
+    (Column::Group, "Group"),
     (Column::Pid, "PID"),
     (Column::Cpu, "CPU"),
     (Column::Memory, "Memory"),
@@ -39,7 +39,7 @@ impl Column {
     fn value(self, row: &Attribution) -> String {
         match self {
             Self::Process => row.name.clone(),
-            Self::Type => row.kind.clone(),
+            Self::Group => row.group.label().to_owned(),
             Self::Pid => row.pid.to_string(),
             Self::Cpu => number(row.cpu, |v| format!("{v:.1}%")),
             Self::Memory => number(row.memory.map(|v| v as f64), bytes),
@@ -62,7 +62,7 @@ impl Column {
         };
         match self {
             Self::Process => first.name.cmp(&second.name),
-            Self::Type => first.kind.cmp(&second.kind),
+            Self::Group => first.group.label().cmp(second.group.label()),
             Self::Pid => first.pid.cmp(&second.pid),
             _ => match (metric(a), metric(b)) {
                 (Some(a), Some(b)) if ascending => a.total_cmp(&b),
@@ -293,7 +293,7 @@ impl View {
         }
         let gap = ui.spacing().item_spacing.x;
         let columns = &COLUMNS[..];
-        let mut widths = [0.0, 112.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
+        let mut widths = [0.0, 82.0, 60.0, 76.0, 88.0, 84.0, 84.0, 96.0];
         widths[0] = (ui.available_width()
             - widths.iter().sum::<f32>()
             - gap * (columns.len() - 1) as f32
@@ -324,27 +324,14 @@ impl View {
                             self.ascending = if selected {
                                 !self.ascending
                             } else {
-                                matches!(column, Column::Pid | Column::Process | Column::Type)
+                                matches!(column, Column::Pid | Column::Process | Column::Group)
                             };
                             self.sort = column;
                             reset_scroll = true;
                         }
                     }
                 });
-                rows.sort_unstable_by(|a, b| {
-                    a.group
-                        .cmp(&b.group)
-                        .then_with(|| self.sort.compare(a, b, self.ascending))
-                });
-                enum Entry<'a> {
-                    Heading(ProcessGroup),
-                    Process(&'a Attribution),
-                }
-                let mut entries = Vec::with_capacity(rows.len() + 3);
-                for group in rows.chunk_by(|a, b| a.group == b.group) {
-                    entries.push(Entry::Heading(group[0].group));
-                    entries.extend(group.iter().map(|row| Entry::Process(row)));
-                }
+                rows.sort_unstable_by(|a, b| self.sort.compare(a, b, self.ascending));
                 let mut scroll = egui::ScrollArea::vertical()
                     .id_salt("process-rows")
                     .max_height(height);
@@ -358,15 +345,9 @@ impl View {
                 } else {
                     egui::Color32::from_rgb(229, 235, 241)
                 };
-                scroll.show_rows(ui, 24.0, entries.len(), |ui, range| {
+                scroll.show_rows(ui, 24.0, rows.len(), |ui, range| {
                     for i in range {
-                        let row = match entries[i] {
-                            Entry::Heading(group) => {
-                                table_label(ui, widths[0], RichText::new(group.label()).strong());
-                                continue;
-                            }
-                            Entry::Process(row) => row,
-                        };
+                        let row = rows[i];
                         let selected = self
                             .selected
                             .as_ref()
@@ -402,7 +383,7 @@ impl View {
                                     ui,
                                     width,
                                     match column {
-                                        Column::Process | Column::Type => text,
+                                        Column::Process | Column::Group => text,
                                         _ => text.monospace(),
                                     },
                                 );
@@ -494,12 +475,17 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smol_studio::resource_monitor::ProcessGroup;
 
     #[test]
     fn large_process_list_filters_and_renders_only_the_visible_rows() {
         let processes: Vec<_> = (1..=1000)
             .map(|pid| Attribution {
-                group: ProcessGroup::Linux,
+                group: if pid % 2 == 0 {
+                    ProcessGroup::Studio
+                } else {
+                    ProcessGroup::Linux
+                },
                 pid,
                 name: format!("worker-{pid}"),
                 kind: "Machine".into(),
@@ -590,7 +576,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {label}"))
         };
         for (header, value) in [
-            ("Process", "Linux"),
+            ("Group", "Linux"),
             ("Process", "left-edge-test"),
             ("PID", "4321"),
             ("CPU ↓", "22.5%"),
