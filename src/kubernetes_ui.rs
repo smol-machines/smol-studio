@@ -1183,13 +1183,14 @@ mod tests {
             assert!(!normal.iter().any(|s| s == label));
         }
         view.terminal_setup_open = true;
+        draw(&mut view); // Allow the top panel to resize for its expanded contents.
         let setup = draw(&mut view);
         for label in [
             "Terminal connection",
             "Use dev in terminal",
             "Export connection file…",
         ] {
-            assert!(setup.iter().any(|s| s == label));
+            assert!(setup.iter().any(|s| s == label), "{label}: {setup:?}");
         }
     }
 
