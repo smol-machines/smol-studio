@@ -147,6 +147,61 @@ impl CloudView {
 mod tests {
     use super::*;
     #[test]
+    fn use_image_opens_a_draft_for_that_reference_without_submitting() {
+        let ctx = egui::Context::default();
+        design::theme(&ctx);
+        let mut view = CloudView::new(
+            &ctx,
+            smol_studio::runtime::Runtime {
+                executable: "unused".into(),
+                state_dir: None,
+            },
+        );
+        view.valid = true;
+        view.snapshot.identity = Some(serde_json::from_value(serde_json::json!({
+            "subject":"fixture","tenantId":"team","tenantStatus":"active","scopes":["machine:read","machine:create"]
+        })).unwrap());
+        view.snapshot.machines = vec![serde_json::from_value(serde_json::json!({
+            "id":"one","name":"worker","state":"started","source":{"type":"image","reference":"example/app:v1"}
+        })).unwrap()];
+        let mut draw = |events| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(820.0, 640.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    view.workloads_ui(ui, Kind::Images);
+                },
+            );
+            out.textures_delta.clear();
+            out.shapes.into_iter().find_map(|s| match s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Use image…" => {
+                    Some(egui::Rect::from_min_size(t.pos, t.galley.size()).center())
+                }
+                _ => None,
+            })
+        };
+        let pos = draw(vec![]).unwrap();
+        let mut click = vec![egui::Event::PointerMoved(pos)];
+        for pressed in [true, false] {
+            click.push(egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        draw(click);
+        assert_eq!(view.create.unwrap().image, "example/app:v1");
+        assert!(!view.pending);
+    }
+
+    #[test]
     fn groups_oci_workloads_by_exact_reference_and_keeps_machine_ids() {
         let machine = |id, source| {
             serde_json::from_value(
