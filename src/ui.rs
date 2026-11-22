@@ -4,6 +4,7 @@ mod machines;
 mod networking;
 mod settings;
 mod start;
+mod workload_location;
 mod workload_menu;
 use machines::Location;
 
@@ -36,6 +37,7 @@ enum Workspace {
     ActivityMonitor,
     Machines,
     Containers,
+    CloudWorkloads(smol_studio::docker::Kind),
 }
 
 pub struct Studio {
@@ -582,6 +584,11 @@ impl Studio {
                 self.account_settings = true;
             }
             Destination::Settings => self.open_settings(),
+            Destination::Docker(
+                kind @ (smol_studio::docker::Kind::Containers | smol_studio::docker::Kind::Images),
+            ) if matches!(self.workspace, Workspace::CloudWorkloads(_)) => {
+                self.workspace = Workspace::CloudWorkloads(kind);
+            }
             Destination::Docker(kind) if !self.docker.navigating() => {
                 if self.workspace != Workspace::Containers || self.docker.destination() != kind {
                     self.workspace = Workspace::Containers;
@@ -696,13 +703,13 @@ impl Studio {
                                 Kind::Containers,
                                 Icon::Containers,
                                 "Containers",
-                                "Containers and Compose services run on local Smol machines",
+                                "Local containers and image-based cloud workloads",
                             ),
                             (
                                 Kind::Images,
                                 Icon::Image,
                                 "Images",
-                                "Images available to run on this computer",
+                                "Local images and image references used in Smol Cloud",
                             ),
                         ];
                         let storage_pages = [(
@@ -719,15 +726,18 @@ impl Studio {
                             design::nav_group(ui, section);
                             ui.add_enabled_ui(!self.docker.navigating(), |ui| {
                                 for &(kind, icon, label, description) in pages {
-                                    let selected = self.workspace == Workspace::Containers
-                                        && self.docker.destination() == kind;
+                                    let selected = self.workspace
+                                        == Workspace::CloudWorkloads(kind)
+                                        || (self.workspace == Workspace::Containers
+                                            && self.docker.destination() == kind);
                                     if design::nav(ui, selected, icon, label)
                                         .on_hover_text(description)
                                         .clicked()
                                         && !selected
                                     {
-                                        self.workspace = Workspace::Containers;
-                                        self.docker.navigate(&self.runtime, kind);
+                                        self.navigate(crate::navigation_ui::Destination::Docker(
+                                            kind,
+                                        ));
                                     }
                                 }
                             });
@@ -1508,7 +1518,10 @@ impl eframe::App for Studio {
         self.cloud.logic(
             ctx,
             active
-                && (self.workspace == Workspace::Machines || self.workspace == Workspace::Settings),
+                && matches!(
+                    self.workspace,
+                    Workspace::Machines | Workspace::Settings | Workspace::CloudWorkloads(_)
+                ),
         );
         self.receive_menu_app_failure(ctx);
         if self.cloud.take_local_change() {
@@ -1620,6 +1633,7 @@ impl eframe::App for Studio {
                             Workspace::ActivityMonitor => {
                                 crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE.to_owned()
                             }
+                            Workspace::CloudWorkloads(_) => "Smol Cloud".to_owned(),
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
                                 .pending
@@ -1650,6 +1664,14 @@ impl eframe::App for Studio {
                         self.kubernetes.stop_agent();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if matches!(self.workspace, Workspace::CloudWorkloads(_)) {
+                            ui.label(
+                                RichText::new("Smol Cloud")
+                                    .size(10.0)
+                                    .color(design::palette(ui).muted),
+                            );
+                            return;
+                        }
                         ui.label(
                             RichText::new(if self.inventory_valid {
                                 "Local engine connected"
@@ -1674,6 +1696,7 @@ impl eframe::App for Studio {
                 });
             });
         self.sidebar(ui);
+        self.workload_location(ui);
         if self.workspace == Workspace::Networking {
             self.networking_header(ui);
         }
@@ -1693,6 +1716,7 @@ impl eframe::App for Studio {
             Workspace::Settings => self.settings_page(ui, frame),
             Workspace::Help => self.help_page(ui),
             Workspace::Home => self.start_page(ui, frame),
+            Workspace::CloudWorkloads(kind) => self.cloud_workloads(ui, kind),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
             Workspace::Machines => {
                 egui::Panel::top("machines-heading")

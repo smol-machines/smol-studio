@@ -1,0 +1,177 @@
+use super::*;
+use smol_cloud::types::Machine;
+use smol_studio::docker::Kind;
+use std::collections::BTreeMap;
+
+fn images_in_use(machines: &[Machine]) -> BTreeMap<&str, Vec<&Machine>> {
+    let mut groups = BTreeMap::new();
+    for machine in machines {
+        if let Some(source) = &machine.source
+            && source.source_type == "image"
+            && let Some(reference) = source.reference.as_deref().filter(|s| !s.trim().is_empty())
+        {
+            groups
+                .entry(reference)
+                .or_insert_with(Vec::new)
+                .push(machine);
+        }
+    }
+    groups
+}
+
+impl CloudView {
+    /// Returns the selected control-plane ID for navigation to machine details.
+    pub(crate) fn workloads_ui(&mut self, ui: &mut egui::Ui, kind: Kind) -> Option<String> {
+        ui.horizontal_wrapped(|ui| {
+            design::section_title(
+                ui,
+                kind.label(),
+                if self.signed_in() {
+                    self.account_label()
+                } else {
+                    "Smol Cloud"
+                },
+            );
+            if self.signed_in()
+                && ui
+                    .add_enabled(!self.pending, egui::Button::new("Refresh"))
+                    .clicked()
+            {
+                self.refresh();
+            }
+            if self.signed_in()
+                && ui
+                    .add_enabled(self.can_create(), design::primary(ui, "New from image…"))
+                    .clicked()
+            {
+                self.begin_create();
+            }
+        });
+        ui.add_space(10.0);
+        if !self.signed_in() {
+            self.account_ui(ui);
+            return None;
+        }
+        self.connection_notice(ui);
+        if !self.valid {
+            if self.pending {
+                ui.spinner();
+            }
+            return None;
+        }
+        if !self
+            .snapshot
+            .identity
+            .as_ref()
+            .is_some_and(|i| i.allows("machine:read"))
+        {
+            ui.label("This account needs machine read access to view cloud workloads.");
+            return None;
+        }
+        let groups = images_in_use(&self.snapshot.machines);
+        let images = kind == Kind::Images;
+        design::eyebrow(
+            ui,
+            if images {
+                "Images used by cloud machines"
+            } else {
+                "Image-based cloud workloads"
+            },
+        );
+        if groups.is_empty() {
+            ui.label("No cloud machines in this account use a registry image.");
+            return None;
+        }
+        let mut selected = None;
+        let mut launch = None;
+        let can_create = self.can_create();
+        egui::ScrollArea::vertical()
+            .id_salt(("cloud-workloads", kind.label(), &self.tenant))
+            .show(ui, |ui| {
+                for (reference, machines) in groups {
+                    ui.add_space(8.0);
+                    if images {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(reference).strong());
+                            if ui.small_button("Copy reference").clicked() {
+                                ui.ctx().copy_text(reference.into());
+                            }
+                            if ui
+                                .add_enabled(can_create, egui::Button::new("Use image…"))
+                                .clicked()
+                            {
+                                launch = Some(reference.to_owned());
+                            }
+                        });
+                    }
+                    for machine in machines {
+                        let state = if machine.is_started() {
+                            if machine.is_ready() {
+                                "running"
+                            } else {
+                                "starting"
+                            }
+                        } else {
+                            &machine.state
+                        };
+                        ui.push_id(&machine.id, |ui| {
+                            let subtitle = if images { "Cloud machine" } else { reference };
+                            if design::resource_row(
+                                ui,
+                                false,
+                                machine.display_name(),
+                                subtitle,
+                                state,
+                                design::Icon::Machine,
+                            )
+                            .on_hover_text("Open cloud machine")
+                            .clicked()
+                            {
+                                selected = Some(machine.id.clone());
+                            }
+                        });
+                    }
+                }
+            });
+        if let Some(image) = launch {
+            self.begin_create();
+            if let Some(draft) = &mut self.create {
+                draft.image = image;
+            }
+        }
+        selected
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn groups_oci_workloads_by_exact_reference_and_keeps_machine_ids() {
+        let machine = |id, source| {
+            serde_json::from_value(
+                serde_json::json!({"id":id,"name":"worker","state":"started","source":source}),
+            )
+            .unwrap()
+        };
+        let image = serde_json::json!({"type":"image","reference":"example/app:v1"});
+        let machines = [
+            machine("one", image.clone()),
+            machine("two", image),
+            machine(
+                "packed",
+                serde_json::json!({"type":"smolmachine","reference":"example/app:v1"}),
+            ),
+            machine("unknown", serde_json::Value::Null),
+        ];
+        let groups = images_in_use(&machines);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(
+            groups["example/app:v1"]
+                .iter()
+                .map(|m| &*m.id)
+                .collect::<Vec<_>>(),
+            ["one", "two"]
+        );
+    }
+}
