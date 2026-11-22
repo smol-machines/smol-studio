@@ -90,3 +90,91 @@ impl DockerView {
         }
     }
 }
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+    use smol_studio::docker_connection::{Connection, State};
+
+    #[test]
+    fn images_offers_build_and_history_and_keeps_context_during_editing() {
+        let ctx = egui::Context::default();
+        design::theme(&ctx);
+        let mut view = DockerView::new(&ctx);
+        view.kind = Kind::Images;
+        view.opened = true;
+        view.valid = true;
+        view.connection = Some(Connection {
+            state: State::Ready,
+            terminal_tools_installed: false,
+            cli: String::new(),
+            endpoint: None,
+            engine: None,
+            api: None,
+            detail: None,
+        });
+        let runtime = Runtime {
+            executable: "unused".into(),
+            state_dir: None,
+        };
+        let frame = eframe::Frame::_new_kittest();
+        let draw = |view: &mut DockerView, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(720.0, 640.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| view.ui(ui, &runtime, &frame),
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Text(t) => Some((
+                        t.galley.text().to_owned(),
+                        egui::Rect::from_min_size(t.pos, t.galley.size()).center(),
+                    )),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let pos = |rows: &[(String, egui::Pos2)], label: &str| {
+            rows.iter()
+                .find(|(s, _)| s == label)
+                .unwrap_or_else(|| panic!("missing {label} in {rows:?}"))
+                .1
+        };
+        let click = |pos| {
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    pressed: true,
+                    button: egui::PointerButton::Primary,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos,
+                    pressed: false,
+                    button: egui::PointerButton::Primary,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        draw(&mut view, vec![]);
+        let rows = draw(&mut view, vec![]);
+        pos(&rows, "Build history");
+        draw(&mut view, click(pos(&rows, "Build image…")));
+        let rows = draw(&mut view, vec![]);
+        pos(&rows, "Build and load");
+        assert!(view.kind == Kind::Images && view.build_image.is_some());
+        draw(&mut view, click(pos(&rows, "Cancel")));
+        assert!(view.build_image.is_none());
+        assert!(view.build_history.is_none());
+    }
+}
