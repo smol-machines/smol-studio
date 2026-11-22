@@ -1,4 +1,6 @@
 mod agents;
+mod build_history;
+mod build_image;
 mod connection;
 mod container_list;
 mod diagnostics;
@@ -72,6 +74,9 @@ pub struct DockerView {
     resource_tab: resources::Tab,
     new_resource: Option<Kind>,
     tag_image: Option<image_tag::Form>,
+    build_image: Option<build_image::Form>,
+    build_history: Option<build_history::View>,
+    built_tag: Option<String>,
     archive_image: Option<image_archive::Form>,
     run_container: Option<run_container::Form>,
     rename_container: Option<rename_container::Form>,
@@ -257,6 +262,9 @@ impl DockerView {
             resource_tab: resources::Tab::Overview,
             new_resource: None,
             tag_image: None,
+            build_image: None,
+            build_history: None,
+            built_tag: None,
             archive_image: None,
             run_container: None,
             rename_container: None,
@@ -353,6 +361,9 @@ impl DockerView {
         self.attach_volume = None;
         self.attach_to_machine = None;
         self.kind = destination;
+        self.build_history = None;
+        self.build_image = None;
+        self.built_tag = None;
         self.query.clear();
         self.project_logs_open = false;
         self.project_service = None;
@@ -384,6 +395,10 @@ impl DockerView {
             || self.confirm.is_some()
             || (self.new_resource.is_some()
                 && !matches!(self.pending, Some(Action::PullImage { .. })))
+            || self
+                .build_image
+                .as_ref()
+                .is_some_and(|f| f.picker.is_open())
             || self.file_picker.is_open()
             || self.files.modal_open()
             || self.local_apps.modal_open()
@@ -437,6 +452,7 @@ impl DockerView {
             Some(Action::Logs(_)) => "Loading logs…",
             Some(Action::ReviewImageTag { .. }) => "Checking image tag…",
             Some(Action::TagImage(_)) => "Tagging image…",
+            Some(Action::BuildImage { .. }) => "Building image…",
             Some(Action::PullImage { .. }) => "Pulling image…",
             Some(Action::ReviewImageArchive(_)) => "Reviewing image archive…",
             Some(Action::TransferImageArchive(plan)) => {
@@ -681,6 +697,18 @@ impl DockerView {
                         self.valid = true;
                         if matches!(kind, Kind::Images | Kind::Volumes | Kind::Networks) {
                             let key = if kind == Kind::Volumes { "Name" } else { "ID" };
+                            if kind == Kind::Images
+                                && let Some(tag) = self.built_tag.take()
+                            {
+                                self.storage_selected = self
+                                    .rows
+                                    .iter()
+                                    .find(|r| {
+                                        format!("{}:{}", text(r, "Repository"), text(r, "Tag"))
+                                            == tag
+                                    })
+                                    .map(|r| text(r, "ID"));
+                            }
                             let previous = self.storage_selected.clone();
                             self.storage_selected = self
                                 .storage_selected
@@ -821,6 +849,13 @@ impl DockerView {
                         self.refresh(runtime);
                         continue;
                     }
+                    if let Action::BuildImage { reference, .. } = &done.action {
+                        self.build_image = None;
+                        self.build_history = None;
+                        self.built_tag = Some(reference.clone());
+                        self.query.clear();
+                        self.resource_tab = resources::Tab::Overview;
+                    }
                     if let Action::TagImage(plan) = &done.action {
                         self.tag_image = None;
                         self.storage_selected = Some(plan.source_id.clone());
@@ -850,6 +885,7 @@ impl DockerView {
                         self.attach_volume = None;
                     }
                     self.activity = match done.action {
+                        Action::BuildImage { .. } => "Image built.",
                         Action::TagImage(_) => "Image tag updated.",
                         Action::PullImage { .. } => "Image pulled.",
                         Action::CreateVolume(_) => "Volume created.",
@@ -891,6 +927,13 @@ impl DockerView {
                     self.refresh(runtime);
                 }
                 Err(e) => {
+                    if matches!(done.action, Action::BuildImage { .. }) {
+                        if let Some(form) = &mut self.build_image {
+                            form.error = Some(e);
+                        }
+                        self.activity = "Image build failed.".into();
+                        continue;
+                    }
                     if matches!(done.action, Action::MenuInventory) {
                         self.menu_refresh_requested = false;
                         self.menu_valid = false;
@@ -1213,6 +1256,7 @@ impl DockerView {
                 if busy {
                     ui.spinner();
                     ui.label(match self.pending {
+                        Some(Action::BuildImage { .. }) => "Building image…",
                         Some(Action::PullImage { .. }) => "Pulling image…",
                         Some(Action::CreateVolume(_)) => "Creating volume…",
                         _ => "Refreshing…",
@@ -1859,6 +1903,18 @@ impl DockerView {
                                 self.open_migration(runtime);
                                 ui.close();
                             }
+                            if self.kind == Kind::Images
+                                && !cfg!(windows)
+                                && ui
+                                    .add_enabled(
+                                        self.pending.is_none() && self.connected(),
+                                        egui::Button::new("Import images…"),
+                                    )
+                                    .clicked()
+                            {
+                                self.archive_image = Some(image_archive::Form::import());
+                                ui.close();
+                            }
                             ui.separator();
                             if ui.button("Tools & diagnostics…").clicked() {
                                 self.connection_open = true;
@@ -1895,7 +1951,7 @@ impl DockerView {
                                     design::primary(
                                         ui,
                                         if self.kind == Kind::Images {
-                                            "+  Pull image"
+                                            "Pull image…"
                                         } else {
                                             "+  Create volume"
                                         },
@@ -1914,17 +1970,44 @@ impl DockerView {
                             && ui
                                 .add_enabled(
                                     self.pending.is_none() && self.connected(),
-                                    egui::Button::new("Import…"),
+                                    egui::Button::new("Build image…"),
                                 )
                                 .clicked()
                         {
-                            self.archive_image = Some(image_archive::Form::import());
+                            self.build_history = None;
+                            self.build_image.get_or_insert_with(Default::default);
                         }
                         if self.pending.is_some() {
                             ui.spinner();
                         }
                     });
                 });
+                if self.kind == Kind::Images && self.connected() && !cfg!(windows) {
+                    ui.add_space(6.0);
+                    ui.add_enabled_ui(
+                        !matches!(self.pending, Some(Action::BuildImage { .. })),
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                if design::tab(
+                                    ui,
+                                    self.build_history.is_none() && self.build_image.is_none(),
+                                    "Local images",
+                                )
+                                .clicked()
+                                {
+                                    self.build_history = None;
+                                    self.build_image = None;
+                                }
+                                if design::tab(ui, self.build_history.is_some(), "Build history")
+                                    .clicked()
+                                {
+                                    self.build_image = None;
+                                    self.build_history.get_or_insert_with(Default::default);
+                                }
+                            });
+                        },
+                    );
+                }
                 if let Some(error) = &self.error
                     && self.connected()
                 {
@@ -1974,6 +2057,8 @@ impl DockerView {
                 });
         }
         if !self.compose
+            && self.build_image.is_none()
+            && self.build_history.is_none()
             && matches!(self.kind, Kind::Images | Kind::Volumes | Kind::Networks)
             && !cfg!(windows)
             && self.connected()
@@ -1987,8 +2072,18 @@ impl DockerView {
         {
             self.container_list(ui, runtime);
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(24)).show(ui,|ui| {
+        if self.kind == Kind::Images
+            && self.connected()
+            && let Some(history) = &mut self.build_history
+        {
+            history.show(ui);
+        } else {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(24)).show(ui,|ui| {
             if cfg!(windows){ui.label("The Docker API is available on macOS and Linux. Local and cloud machines are available on Windows.");return;}
+            if self.kind == Kind::Images && self.build_image.is_some() {
+                self.build_image_form(ui, runtime, frame);
+                return;
+            }
             if self.compose_import {
                 self.project_form(ui, frame, runtime);
                 return;
@@ -2031,6 +2126,7 @@ impl DockerView {
             }
 
         });
+        }
         self.rename_container_dialog(&ctx, runtime);
         let interruption = self.worker.transfer_cancellation();
         if let Some(request) =

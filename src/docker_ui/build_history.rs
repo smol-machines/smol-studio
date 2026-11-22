@@ -243,7 +243,7 @@ impl View {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(design::heading("Builds", 26.0));
+                    ui.label(design::heading("Build history", 18.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled(self.history_job.is_none(), egui::Button::new("Refresh"))
@@ -267,15 +267,8 @@ impl View {
                             ui,
                             Icon::Build,
                             "No builds yet",
-                            "Build an image from a directory containing a Dockerfile.",
+                            "Choose Build image to build from a local Dockerfile.",
                         );
-                        let command = "docker --context smol buildx build .";
-                        ui.horizontal_wrapped(|ui| {
-                            ui.code(command);
-                            if ui.small_button("Copy command").clicked() {
-                                ui.ctx().copy_text(command.into());
-                            }
-                        });
                     } else {
                         for warning in &history.warnings {
                             ui.label(warning);

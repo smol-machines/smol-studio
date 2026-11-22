@@ -88,6 +88,10 @@ pub enum Action {
     TagImage(crate::image_tag::Plan),
     ReviewImageArchive(crate::image_archive::Request),
     TransferImageArchive(crate::image_archive::Plan),
+    BuildImage {
+        folder: std::path::PathBuf,
+        reference: String,
+    },
     PullImage {
         reference: String,
         platform: crate::storage::ImagePlatform,
@@ -120,6 +124,7 @@ impl Action {
                 source.name.as_deref().unwrap_or("Compose project")
             )),
             Self::ImportDesktop(_) => Some("Import from Docker Desktop".into()),
+            Self::BuildImage { reference, .. } => Some(format!("Build {reference}")),
             Self::PullImage {
                 reference,
                 platform,
@@ -391,6 +396,36 @@ fn execute_with_progress(
     shutdown: &AtomicBool,
     progress: &crate::command_progress::Progress,
 ) -> Result<Output, String> {
+    if let Action::BuildImage { folder, reference } = action {
+        let tag = crate::image_tag::reference(reference)?;
+        if !folder.is_absolute() || !folder.join("Dockerfile").is_file() {
+            return Err("Choose a local folder containing a Dockerfile.".into());
+        }
+        let builder = crate::docker_connection::prepare_project_builder(shutdown)?
+            .ok_or("The local Smol BuildKit endpoint is unavailable.")?;
+        let mut command = docker_command();
+        command
+            .env_remove("BUILDKIT_HOST")
+            .env_remove("BUILDX_BUILDER")
+            .env_remove("DOCKER_DEFAULT_PLATFORM")
+            .current_dir(folder)
+            .args([
+                "--context",
+                "smol",
+                "buildx",
+                "build",
+                "--builder",
+                builder,
+                "--progress",
+                "plain",
+                "--load",
+                "--tag",
+                &tag,
+                ".",
+            ]);
+        progress.capture(command, Duration::from_secs(1800), shutdown)?;
+        return Ok(Output::Completed);
+    }
     if matches!(action, Action::ScanDesktop) {
         return crate::docker_migration::scan(shutdown).map(Output::DesktopPlan);
     }

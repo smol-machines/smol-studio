@@ -1,5 +1,4 @@
 mod agents;
-mod builds;
 mod help;
 mod machines;
 mod networking;
@@ -33,7 +32,6 @@ enum Workspace {
     Home,
     Help,
     Settings,
-    Builds,
     Networking,
     ActivityMonitor,
     Machines,
@@ -54,7 +52,6 @@ pub struct Studio {
     terminals: crate::terminal_ui::Terminals,
     machine_consoles: crate::terminal_ui::Terminals,
     docker: crate::docker_ui::DockerView,
-    builds: builds::View,
     kubernetes: crate::kubernetes_agent::KubernetesAgent,
     runtime: Runtime,
     worker: Worker,
@@ -212,7 +209,6 @@ impl Studio {
             delete: None,
             #[cfg(target_os = "linux")]
             installation: crate::installation_ui::View::default(),
-            builds: Default::default(),
             settings_error: None,
             settings_appearance_error: None,
             #[cfg(target_os = "macos")]
@@ -585,12 +581,6 @@ impl Studio {
                 self.open_settings();
                 self.account_settings = true;
             }
-            Destination::Builds => {
-                if self.workspace != Workspace::Builds {
-                    self.builds = Default::default();
-                    self.workspace = Workspace::Builds;
-                }
-            }
             Destination::Settings => self.open_settings(),
             Destination::Docker(kind) if !self.docker.navigating() => {
                 if self.workspace != Workspace::Containers || self.docker.destination() != kind {
@@ -739,17 +729,6 @@ impl Studio {
                                         self.workspace = Workspace::Containers;
                                         self.docker.navigate(&self.runtime, kind);
                                     }
-                                }
-                                if section == "Containers"
-                                    && design::nav(
-                                        ui,
-                                        self.workspace == Workspace::Builds,
-                                        Icon::Build,
-                                        "Builds",
-                                    )
-                                    .clicked()
-                                {
-                                    self.navigate(crate::navigation_ui::Destination::Builds);
                                 }
                             });
                         }
@@ -1636,7 +1615,6 @@ impl eframe::App for Studio {
                         match self.workspace {
                             Workspace::Networking => "Networking".to_owned(),
                             Workspace::Settings => "Settings".to_owned(),
-                            Workspace::Builds => "Builds".to_owned(),
                             Workspace::Help => "Help".to_owned(),
                             Workspace::Home => "Your workspace".to_owned(),
                             Workspace::ActivityMonitor => {
@@ -1713,7 +1691,6 @@ impl eframe::App for Studio {
                     .show(ui, |ui| self.networking_overview(ui));
             }
             Workspace::Settings => self.settings_page(ui, frame),
-            Workspace::Builds => self.builds.show(ui),
             Workspace::Help => self.help_page(ui),
             Workspace::Home => self.start_page(ui, frame),
             Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),

@@ -12,17 +12,15 @@ pub enum Destination {
     Account,
     Help,
     Settings,
-    Builds,
 }
 
 impl Destination {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 10] = [
         Self::Home,
         Self::ActivityMonitor,
         Self::Machines,
         Self::Docker(Kind::Containers),
         Self::Docker(Kind::Images),
-        Self::Builds,
         Self::Networking,
         Self::Docker(Kind::Volumes),
         Self::Account,
@@ -46,7 +44,6 @@ impl Destination {
             Self::Docker(Kind::Networks) => ("Container networking", Icon::Network, Key::Num6),
             Self::Account => ("Account", Icon::Cloud, Key::Num7),
             Self::Help => ("Help", Icon::Help, Key::F1),
-            Self::Builds => ("Builds", Icon::Build, Key::B),
             Self::Settings => ("Settings", Icon::Settings, Key::Comma),
         }
     }
