@@ -181,114 +181,116 @@ pub(crate) fn network_overview(ui: &mut egui::Ui, details: &smol_studio::network
 
 impl DockerView {
     pub(super) fn resource_list(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
-        egui::Panel::left("storage-list")
-            .resizable(true)
-            .default_size(248.0)
-            .min_size(224.0)
-            .max_size(380.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).surface)
-                    .inner_margin(12),
-            )
-            .show(ui, |ui| {
+        design::inventory_panel(
+            ui,
+            if self.kind == Kind::Images {
+                "image-list"
+            } else {
+                "storage-list"
+            },
+        )
+        .show(ui, |ui| {
+            if self.kind == Kind::Images {
+                self.local_filter(ui);
+            } else {
                 design::workspace_search(
                     ui,
                     &mut self.query,
                     &format!("Search {}…", self.kind.label().to_lowercase()),
                 );
                 ui.add_space(12.0);
-                let query = self.query.to_lowercase();
-                let mut seen = std::collections::HashSet::new();
-                let rows: Vec<_> = self
-                    .rows
-                    .iter()
-                    .filter(|row| {
-                        ["Name", "Repository", "Tag", "ID", "Driver"]
-                            .iter()
-                            .any(|key| text(row, key).to_lowercase().contains(&query))
-                            || (self.kind == Kind::Images
-                                && format!("{}:{}", text(row, "Repository"), text(row, "Tag"))
-                                    .to_lowercase()
-                                    .contains(&query))
+            }
+            let query = self.query.to_lowercase();
+            let mut seen = std::collections::HashSet::new();
+            let rows: Vec<_> = self
+                .rows
+                .iter()
+                .filter(|row| {
+                    ["Name", "Repository", "Tag", "ID", "Driver"]
+                        .iter()
+                        .any(|key| text(row, key).to_lowercase().contains(&query))
+                        || (self.kind == Kind::Images
+                            && format!("{}:{}", text(row, "Repository"), text(row, "Tag"))
+                                .to_lowercase()
+                                .contains(&query))
+                })
+                .filter(|row| seen.insert(text(row, key(self.kind))))
+                .cloned()
+                .collect();
+            design::eyebrow(
+                ui,
+                &format!("{}  /  {}", self.kind.label().to_uppercase(), rows.len()),
+            );
+            ui.add_space(8.0);
+            // Filtering must not leave a hidden resource's destructive actions visible.
+            if self.valid
+                && self.pending.is_none()
+                && !self
+                    .storage_selected
+                    .as_ref()
+                    .is_some_and(|id| rows.iter().any(|r| text(r, key(self.kind)) == *id))
+            {
+                self.select_resource(runtime, rows.first().map(|r| text(r, key(self.kind))));
+            }
+            if rows.is_empty() {
+                ui.label(
+                    RichText::new(if !self.valid && self.pending.is_some() {
+                        "Loading resources…"
+                    } else if !self.valid {
+                        "Refresh to load resources."
+                    } else if self.query.is_empty() {
+                        "Nothing here yet"
+                    } else {
+                        "No matches"
                     })
-                    .filter(|row| seen.insert(text(row, key(self.kind))))
-                    .cloned()
-                    .collect();
-                design::eyebrow(
-                    ui,
-                    &format!("{}  /  {}", self.kind.label().to_uppercase(), rows.len()),
+                    .small()
+                    .color(design::palette(ui).muted),
                 );
-                ui.add_space(8.0);
-                // Filtering must not leave a hidden resource's destructive actions visible.
-                if self.valid
-                    && self.pending.is_none()
-                    && !self
-                        .storage_selected
-                        .as_ref()
-                        .is_some_and(|id| rows.iter().any(|r| text(r, key(self.kind)) == *id))
-                {
-                    self.select_resource(runtime, rows.first().map(|r| text(r, key(self.kind))));
-                }
-                if rows.is_empty() {
-                    ui.label(
-                        RichText::new(if !self.valid && self.pending.is_some() {
-                            "Loading resources…"
-                        } else if !self.valid {
-                            "Refresh to load resources."
-                        } else if self.query.is_empty() {
-                            "Nothing here yet"
-                        } else {
-                            "No matches"
-                        })
-                        .small()
-                        .color(design::palette(ui).muted),
-                    );
-                }
-                ui.add_enabled_ui(self.pending.is_none(), |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt(("storage-list-scroll", self.kind.label()))
-                        .show_rows(ui, 60.0, rows.len(), |ui, range| {
-                            for row in &rows[range] {
-                                let id = text(row, key(self.kind));
-                                let title = if self.kind == Kind::Images
-                                    && !matches!(text(row, "Repository").as_str(), "<none>" | "")
-                                {
-                                    format!("{}:{}", text(row, "Repository"), text(row, "Tag"))
-                                } else if self.kind == Kind::Networks {
-                                    text(row, "Name")
-                                } else if self.kind == Kind::Images {
-                                    "Untagged image".into()
+            }
+            ui.add_enabled_ui(self.pending.is_none(), |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt(("storage-list-scroll", self.kind.label()))
+                    .show_rows(ui, 60.0, rows.len(), |ui, range| {
+                        for row in &rows[range] {
+                            let id = text(row, key(self.kind));
+                            let title = if self.kind == Kind::Images
+                                && !matches!(text(row, "Repository").as_str(), "<none>" | "")
+                            {
+                                format!("{}:{}", text(row, "Repository"), text(row, "Tag"))
+                            } else if self.kind == Kind::Networks {
+                                text(row, "Name")
+                            } else if self.kind == Kind::Images {
+                                "Untagged image".into()
+                            } else {
+                                id.clone()
+                            };
+                            let subtitle = text(
+                                row,
+                                if self.kind == Kind::Images {
+                                    "Size"
                                 } else {
-                                    id.clone()
-                                };
-                                let subtitle = text(
-                                    row,
-                                    if self.kind == Kind::Images {
-                                        "Size"
-                                    } else {
-                                        "Driver"
-                                    },
-                                );
-                                if design::resource_row(
-                                    ui,
-                                    self.storage_selected.as_ref() == Some(&id),
-                                    &title,
-                                    &subtitle,
-                                    "",
-                                    icon(self.kind),
-                                )
-                                .clicked()
-                                    && self.storage_selected.as_ref() != Some(&id)
-                                {
-                                    self.select_resource(runtime, Some(id));
-                                }
+                                    "Driver"
+                                },
+                            );
+                            if design::resource_row(
+                                ui,
+                                self.storage_selected.as_ref() == Some(&id),
+                                &title,
+                                &subtitle,
+                                "",
+                                icon(self.kind),
+                            )
+                            .clicked()
+                                && self.storage_selected.as_ref() != Some(&id)
+                            {
+                                self.select_resource(runtime, Some(id));
                             }
-                        });
-                });
+                        }
+                    });
             });
+        });
     }
-    fn select_resource(&mut self, runtime: &Runtime, id: Option<String>) {
+    pub(super) fn select_resource(&mut self, runtime: &Runtime, id: Option<String>) {
         if self.storage_selected == id {
             return;
         }

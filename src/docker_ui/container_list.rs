@@ -86,129 +86,116 @@ impl DockerView {
     }
 
     pub(super) fn container_list(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
-        egui::Panel::left("container-list")
-            .resizable(true)
-            .default_size(280.0)
-            .min_size(248.0)
-            .max_size(420.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).surface)
-                    .inner_margin(12),
-            )
-            .show(ui, |ui| {
-                design::workspace_search(ui, &mut self.query, "Search projects and containers…");
-                ui.add_space(12.0);
-                design::eyebrow(ui, &format!("CONTAINERS  /  {}", self.rows.len()));
-                ui.add_space(8.0);
-                let visible = self.list_entries.get(
-                    &self.rows,
-                    &self.projects,
-                    &self.collapsed_projects,
-                    &self.query,
+        design::inventory_panel(ui, "container-list").show(ui, |ui| {
+            self.local_filter(ui);
+            design::eyebrow(ui, &format!("CONTAINERS  /  {}", self.rows.len()));
+            ui.add_space(8.0);
+            let visible = self.list_entries.get(
+                &self.rows,
+                &self.projects,
+                &self.collapsed_projects,
+                &self.query,
+            );
+            if visible.is_empty() && self.valid {
+                ui.label(
+                    RichText::new(if self.rows.is_empty() && self.projects.is_empty() {
+                        "No containers yet"
+                    } else {
+                        "No matching projects or containers"
+                    })
+                    .small()
+                    .color(design::palette(ui).muted),
                 );
-                if visible.is_empty() && self.valid {
-                    ui.label(
-                        RichText::new(if self.rows.is_empty() && self.projects.is_empty() {
-                            "No containers yet"
-                        } else {
-                            "No matching projects or containers"
-                        })
-                        .small()
-                        .color(design::palette(ui).muted),
-                    );
-                }
-                if self.pending.is_some() {
-                    ui.disable();
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("container-list-scroll")
-                    .show_rows(ui, 60.0, visible.len(), |ui, range| {
-                        for entry in &visible[range] {
-                            match *entry {
-                                Entry::Project(index) => {
-                                    let project = &self.projects[index];
-                                    let name = project.name.clone();
-                                    let expanded = !self.collapsed_projects.contains(&name)
-                                        || !self.query.trim().is_empty();
-                                    let subtitle = format!(
-                                        "Compose · {}",
-                                        count(project.containers.len(), "container")
-                                    );
-                                    let state = project.state().to_owned();
-                                    let has_containers = !project.containers.is_empty();
-                                    ui.push_id(("project", &name), |ui| {
-                                        ui.horizontal(|ui| {
-                                            if ui
-                                                .add_enabled(
-                                                    has_containers && self.query.trim().is_empty(),
-                                                    egui::Button::new(if expanded {
-                                                        "⌄"
-                                                    } else {
-                                                        "›"
-                                                    })
-                                                    .frame(false),
-                                                )
-                                                .on_hover_text(if expanded {
-                                                    "Collapse app"
+            }
+            if self.pending.is_some() {
+                ui.disable();
+            }
+            egui::ScrollArea::vertical()
+                .id_salt("container-list-scroll")
+                .show_rows(ui, 60.0, visible.len(), |ui, range| {
+                    for entry in &visible[range] {
+                        match *entry {
+                            Entry::Project(index) => {
+                                let project = &self.projects[index];
+                                let name = project.name.clone();
+                                let expanded = !self.collapsed_projects.contains(&name)
+                                    || !self.query.trim().is_empty();
+                                let subtitle = format!(
+                                    "Compose · {}",
+                                    count(project.containers.len(), "container")
+                                );
+                                let state = project.state().to_owned();
+                                let has_containers = !project.containers.is_empty();
+                                ui.push_id(("project", &name), |ui| {
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .add_enabled(
+                                                has_containers && self.query.trim().is_empty(),
+                                                egui::Button::new(if expanded {
+                                                    "⌄"
                                                 } else {
-                                                    "Expand app"
+                                                    "›"
                                                 })
-                                                .clicked()
-                                            {
-                                                if !self.collapsed_projects.remove(&name) {
-                                                    self.collapsed_projects.insert(name.clone());
-                                                }
-                                                self.list_entries.invalidate();
-                                            }
-                                            if design::resource_row(
-                                                ui,
-                                                self.compose
-                                                    && !self.compose_import
-                                                    && self.project_selected.as_ref()
-                                                        == Some(&name),
-                                                &name,
-                                                &subtitle,
-                                                &state,
-                                                design::Icon::Project,
+                                                .frame(false),
                                             )
+                                            .on_hover_text(if expanded {
+                                                "Collapse app"
+                                            } else {
+                                                "Expand app"
+                                            })
                                             .clicked()
-                                            {
-                                                self.select_project(name.clone());
+                                        {
+                                            if !self.collapsed_projects.remove(&name) {
+                                                self.collapsed_projects.insert(name.clone());
                                             }
-                                        });
+                                            self.list_entries.invalidate();
+                                        }
+                                        if design::resource_row(
+                                            ui,
+                                            self.compose
+                                                && !self.compose_import
+                                                && self.project_selected.as_ref() == Some(&name),
+                                            &name,
+                                            &subtitle,
+                                            &state,
+                                            design::Icon::Project,
+                                        )
+                                        .clicked()
+                                        {
+                                            self.select_project(name.clone());
+                                        }
                                     });
-                                }
-                                Entry::Container { index, grouped } => {
-                                    let row = &self.rows[index];
-                                    let id = text(row, "ID");
-                                    let name = text(row, "Names");
-                                    let image = text(row, "Image");
-                                    let state = text(row, "State");
-                                    ui.push_id(("container", &id), |ui| {
-                                        ui.horizontal(|ui| {
-                                            if grouped {
-                                                ui.add_space(26.0);
-                                            }
-                                            if design::resource_row(
-                                                ui,
-                                                !self.compose
-                                                    && self.selected.as_ref() == Some(&id),
-                                                &name,
-                                                &image,
-                                                &state,
-                                                design::Icon::Containers,
-                                            )
-                                            .clicked()
-                                            {
-                                                self.select_container(runtime, id.clone());
-                                            }
-                                        });
+                                });
+                            }
+                            Entry::Container { index, grouped } => {
+                                let row = &self.rows[index];
+                                let id = text(row, "ID");
+                                let name = text(row, "Names");
+                                let image = text(row, "Image");
+                                let state = text(row, "State");
+                                ui.push_id(("container", &id), |ui| {
+                                    ui.horizontal(|ui| {
+                                        if grouped {
+                                            ui.add_space(26.0);
+                                        }
+                                        if design::resource_row(
+                                            ui,
+                                            !self.compose && self.selected.as_ref() == Some(&id),
+                                            &name,
+                                            &image,
+                                            &state,
+                                            design::Icon::Containers,
+                                        )
+                                        .clicked()
+                                        {
+                                            self.select_container(runtime, id.clone());
+                                        }
                                     });
-                                }
+                                });
                             }
                         }
-                    });
-            });
+                    }
+                });
+        });
     }
 }

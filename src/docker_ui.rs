@@ -109,7 +109,8 @@ pub struct DockerView {
     compose_import: bool,
     confirm: Option<Action>,
     valid: bool,
-    query: String,
+    pub(crate) query: String,
+    pub(crate) requested_location: Option<design::Location>,
     compose: bool,
     opened: bool,
     selected: Option<String>,
@@ -297,6 +298,7 @@ impl DockerView {
             compose_import: false,
             confirm: None,
             valid: false,
+            requested_location: None,
             query: String::new(),
             compose: false,
             opened: false,
@@ -320,6 +322,36 @@ impl DockerView {
     }
     pub fn destination(&self) -> Kind {
         self.kind
+    }
+
+    pub(super) fn local_filter(&mut self, ui: &mut egui::Ui) {
+        let mut location = design::Location::Local;
+        let hint = if self.kind == Kind::Images {
+            "Search images…"
+        } else {
+            "Search containers…"
+        };
+        ui.add_enabled_ui(!self.mutating(), |ui| {
+            design::location_filter(ui, &mut self.query, hint, &mut location);
+        });
+        if location != design::Location::Local {
+            self.requested_location = Some(location);
+        }
+    }
+
+    pub(crate) fn inventory_rows(&self, kind: Kind) -> Option<&[Value]> {
+        (kind == self.kind && self.valid && self.connected()).then_some(&self.rows)
+    }
+
+    pub(crate) fn open_inventory_row(&mut self, runtime: &Runtime, id: String) {
+        if self.navigating() {
+            return;
+        }
+        if self.kind == Kind::Images {
+            self.select_resource(runtime, Some(id));
+        } else {
+            self.select_container(runtime, id);
+        }
     }
 
     pub fn navigating(&self) -> bool {
@@ -1867,7 +1899,9 @@ impl DockerView {
                                         .count(),
                                     self.rows.len()
                                 ),
-                                Kind::Images => count(self.rows.len(), "image"),
+                                Kind::Images => {
+                                    format!("This computer · {}", count(self.rows.len(), "image"))
+                                }
                                 Kind::Volumes => count(self.rows.len(), "volume"),
                                 Kind::Networks => count(self.rows.len(), "network"),
                             }
@@ -1991,7 +2025,7 @@ impl DockerView {
                                 if design::tab(
                                     ui,
                                     self.build_history.is_none() && self.build_image.is_none(),
-                                    "Local images",
+                                    "Images",
                                 )
                                 .clicked()
                                 {
@@ -2055,6 +2089,19 @@ impl DockerView {
                             );
                         });
                 });
+        }
+        if matches!(self.kind, Kind::Images | Kind::Containers)
+            && (!self.connected() || cfg!(windows))
+        {
+            design::inventory_panel(
+                ui,
+                if self.kind == Kind::Images {
+                    "image-list"
+                } else {
+                    "container-list"
+                },
+            )
+            .show(ui, |ui| self.local_filter(ui));
         }
         if !self.compose
             && self.build_image.is_none()

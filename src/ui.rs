@@ -6,7 +6,7 @@ mod settings;
 mod start;
 mod workload_location;
 mod workload_menu;
-use machines::Location;
+use crate::design::Location;
 
 use eframe::egui::{self, Color32, Margin, RichText, Vec2};
 use smol_studio::{
@@ -37,7 +37,7 @@ enum Workspace {
     ActivityMonitor,
     Machines,
     Containers,
-    CloudWorkloads(smol_studio::docker::Kind),
+    WorkloadInventory(smol_studio::docker::Kind, Location),
 }
 
 pub struct Studio {
@@ -51,6 +51,7 @@ pub struct Studio {
     switcher: crate::navigation_ui::Switcher,
     cloud: crate::cloud_ui::CloudView,
     workspace: Workspace,
+    workload_selection: Option<(bool, String)>,
     terminals: crate::terminal_ui::Terminals,
     machine_consoles: crate::terminal_ui::Terminals,
     docker: crate::docker_ui::DockerView,
@@ -172,6 +173,7 @@ impl Studio {
             switcher: crate::navigation_ui::Switcher::default(),
             cloud,
             workspace: Workspace::Home,
+            workload_selection: None,
             terminals: crate::terminal_ui::Terminals::default(),
             machine_consoles: Default::default(),
             docker,
@@ -586,8 +588,10 @@ impl Studio {
             Destination::Settings => self.open_settings(),
             Destination::Docker(
                 kind @ (smol_studio::docker::Kind::Containers | smol_studio::docker::Kind::Images),
-            ) if matches!(self.workspace, Workspace::CloudWorkloads(_)) => {
-                self.workspace = Workspace::CloudWorkloads(kind);
+            ) if matches!(self.workspace, Workspace::WorkloadInventory(_, _)) => {
+                if let Workspace::WorkloadInventory(_, location) = self.workspace {
+                    self.set_workload_location(kind, location);
+                }
             }
             Destination::Docker(kind) if !self.docker.navigating() => {
                 if self.workspace != Workspace::Containers || self.docker.destination() != kind {
@@ -726,8 +730,7 @@ impl Studio {
                             design::nav_group(ui, section);
                             ui.add_enabled_ui(!self.docker.navigating(), |ui| {
                                 for &(kind, icon, label, description) in pages {
-                                    let selected = self.workspace
-                                        == Workspace::CloudWorkloads(kind)
+                                    let selected = matches!(self.workspace, Workspace::WorkloadInventory(active, _) if active == kind)
                                         || (self.workspace == Workspace::Containers
                                             && self.docker.destination() == kind);
                                     if design::nav(ui, selected, icon, label)
@@ -1443,8 +1446,14 @@ impl eframe::App for Studio {
         self.docker.logs_visibility(docker_visible);
         self.docker
             .sample_usage(ctx, &self.runtime, docker_visible, self.switcher.open);
+        let watching_local = docker_visible
+            || (visible
+                && matches!(
+                    self.workspace,
+                    Workspace::WorkloadInventory(_, Location::All)
+                ));
         self.docker
-            .watch(ctx, &self.runtime, docker_visible, self.switcher.open);
+            .watch(ctx, &self.runtime, watching_local, self.switcher.open);
         if ctx.input(|i| i.viewport().close_requested())
             && (self.pending.as_ref().is_some_and(Operation::is_mutation)
                 || self.cloud.mutating()
@@ -1520,7 +1529,7 @@ impl eframe::App for Studio {
             active
                 && matches!(
                     self.workspace,
-                    Workspace::Machines | Workspace::Settings | Workspace::CloudWorkloads(_)
+                    Workspace::Machines | Workspace::Settings | Workspace::WorkloadInventory(_, _)
                 ),
         );
         self.receive_menu_app_failure(ctx);
@@ -1633,7 +1642,7 @@ impl eframe::App for Studio {
                             Workspace::ActivityMonitor => {
                                 crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE.to_owned()
                             }
-                            Workspace::CloudWorkloads(_) => "Smol Cloud".to_owned(),
+                            Workspace::WorkloadInventory(kind, _) => kind.label().to_owned(),
                             Workspace::Containers => self.docker.status().to_owned(),
                             Workspace::Machines => self
                                 .pending
@@ -1664,7 +1673,10 @@ impl eframe::App for Studio {
                         self.kubernetes.stop_agent();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if matches!(self.workspace, Workspace::CloudWorkloads(_)) {
+                        if matches!(
+                            self.workspace,
+                            Workspace::WorkloadInventory(_, Location::Cloud)
+                        ) {
                             ui.label(
                                 RichText::new("Smol Cloud")
                                     .size(10.0)
@@ -1696,7 +1708,6 @@ impl eframe::App for Studio {
                 });
             });
         self.sidebar(ui);
-        self.workload_location(ui);
         if self.workspace == Workspace::Networking {
             self.networking_header(ui);
         }
@@ -1716,8 +1727,15 @@ impl eframe::App for Studio {
             Workspace::Settings => self.settings_page(ui, frame),
             Workspace::Help => self.help_page(ui),
             Workspace::Home => self.start_page(ui, frame),
-            Workspace::CloudWorkloads(kind) => self.cloud_workloads(ui, kind),
-            Workspace::Containers => self.docker.ui(ui, &self.runtime, frame),
+            Workspace::WorkloadInventory(kind, location) => {
+                self.workload_inventory(ui, kind, location)
+            }
+            Workspace::Containers => {
+                self.docker.ui(ui, &self.runtime, frame);
+                if let Some(location) = self.docker.requested_location.take() {
+                    self.set_workload_location(self.docker.destination(), location);
+                }
+            }
             Workspace::Machines => {
                 egui::Panel::top("machines-heading")
                     .resizable(false)
@@ -1727,31 +1745,15 @@ impl eframe::App for Studio {
                             .inner_margin(Margin::symmetric(22, 14)),
                     )
                     .show(ui, |ui| self.header(ui));
-                egui::Panel::left("machines-list")
-                    .resizable(true)
-                    .default_size(248.0)
-                    .min_size(224.0)
-                    .max_size(380.0)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(design::palette(ui).surface)
-                            .inner_margin(12),
-                    )
-                    .show(ui, |ui| {
-                        design::workspace_search(ui, &mut self.query, "Search machines…");
-                        ui.add_space(8.0);
-                        design::segmented(
-                            ui,
-                            &mut self.location,
-                            &[
-                                (Location::All, "All"),
-                                (Location::Local, "Local"),
-                                (Location::Cloud, "Cloud"),
-                            ],
-                        );
-                        ui.add_space(12.0);
-                        self.machine_list(ui);
-                    });
+                design::inventory_panel(ui, "machines-list").show(ui, |ui| {
+                    design::location_filter(
+                        ui,
+                        &mut self.query,
+                        "Search machines…",
+                        &mut self.location,
+                    );
+                    self.machine_list(ui);
+                });
                 egui::CentralPanel::default()
                     .frame(
                         egui::Frame::new()

@@ -547,6 +547,45 @@ pub fn metric(ui: &mut egui::Ui, label: &str, value: &str, unit: &str) {
 }
 
 /// Equal-width filters keep the inventory toolbar quiet and easy to scan.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Location {
+    All,
+    Local,
+    Cloud,
+}
+
+pub(crate) fn inventory_panel(ui: &egui::Ui, id: &'static str) -> egui::Panel {
+    egui::Panel::left(id)
+        .resizable(true)
+        .default_size(248.0)
+        .size_range(224.0..=380.0)
+        .frame(
+            egui::Frame::new()
+                .fill(palette(ui).surface)
+                .inner_margin(12),
+        )
+}
+
+pub(crate) fn location_filter(
+    ui: &mut egui::Ui,
+    query: &mut String,
+    hint: &str,
+    location: &mut Location,
+) {
+    workspace_search(ui, query, hint);
+    ui.add_space(8.0);
+    segmented(
+        ui,
+        location,
+        &[
+            (Location::All, "All"),
+            (Location::Local, "Local"),
+            (Location::Cloud, "Cloud"),
+        ],
+    );
+    ui.add_space(12.0);
+}
+
 pub fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, options: &[(T, &str)]) {
     egui::Frame::new()
         .fill(palette(ui).selected.gamma_multiply(0.5))

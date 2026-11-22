@@ -20,18 +20,41 @@ fn images_in_use(machines: &[Machine]) -> BTreeMap<&str, Vec<&Machine>> {
 }
 
 impl CloudView {
+    pub(crate) fn workload_rows(&self, images: bool) -> Vec<(String, String, String)> {
+        if !self.valid
+            || !self
+                .snapshot
+                .identity
+                .as_ref()
+                .is_some_and(|i| i.allows("machine:read"))
+        {
+            return Vec::new();
+        }
+        let mut rows = Vec::new();
+        for (image, machines) in images_in_use(&self.snapshot.machines) {
+            if images {
+                rows.push((image.into(), image.into(), "Smol Cloud".into()));
+            } else {
+                rows.extend(machines.into_iter().map(|m| {
+                    (
+                        m.id.clone(),
+                        m.display_name().into(),
+                        format!("Smol Cloud · {image}"),
+                    )
+                }));
+            }
+        }
+        rows
+    }
+
     /// Returns the selected control-plane ID for navigation to machine details.
-    pub(crate) fn workloads_ui(&mut self, ui: &mut egui::Ui, kind: Kind) -> Option<String> {
+    pub(crate) fn workloads_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: Kind,
+        selected_id: Option<&str>,
+    ) -> Option<String> {
         ui.horizontal_wrapped(|ui| {
-            design::section_title(
-                ui,
-                kind.label(),
-                if self.signed_in() {
-                    self.account_label()
-                } else {
-                    "Smol Cloud"
-                },
-            );
             if self.signed_in()
                 && ui
                     .add_enabled(!self.pending, egui::Button::new("Refresh"))
@@ -89,6 +112,12 @@ impl CloudView {
             .id_salt(("cloud-workloads", kind.label(), &self.tenant))
             .show(ui, |ui| {
                 for (reference, machines) in groups {
+                    if images && selected_id != Some(reference) {
+                        continue;
+                    }
+                    if !images && !machines.iter().any(|m| Some(m.id.as_str()) == selected_id) {
+                        continue;
+                    }
                     ui.add_space(8.0);
                     if images {
                         ui.horizontal_wrapped(|ui| {
@@ -105,6 +134,9 @@ impl CloudView {
                         });
                     }
                     for machine in machines {
+                        if !images && selected_id != Some(machine.id.as_str()) {
+                            continue;
+                        }
                         let state = if machine.is_started() {
                             if machine.is_ready() {
                                 "running"
@@ -175,7 +207,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    view.workloads_ui(ui, Kind::Images);
+                    view.workloads_ui(ui, Kind::Images, Some("example/app:v1"));
                 },
             );
             out.textures_delta.clear();

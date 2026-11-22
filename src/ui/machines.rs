@@ -1,12 +1,5 @@
 use super::*;
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Location {
-    All,
-    Local,
-    Cloud,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
     Local(String),
