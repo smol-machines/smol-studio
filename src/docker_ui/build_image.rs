@@ -169,6 +169,23 @@ mod tests {
         draw(&mut view, vec![]);
         let rows = draw(&mut view, vec![]);
         pos(&rows, "Build history");
+        let search = pos(&rows, "Search images…");
+        let all = pos(&rows, "All");
+        let local = pos(&rows, "Local");
+        let cloud = pos(&rows, "Cloud");
+        assert!(search.y < all.y && all.x < local.x && local.x < cloud.x);
+        assert!(
+            (all.y - local.y).abs() <= 2.0 && (local.y - cloud.y).abs() <= 2.0,
+            "{all:?} {local:?} {cloud:?}"
+        );
+        draw(&mut view, click(cloud));
+        assert_eq!(
+            view.requested_location.take(),
+            Some(design::Location::Cloud)
+        );
+        draw(&mut view, click(all));
+        assert_eq!(view.requested_location.take(), Some(design::Location::All));
+
         draw(&mut view, click(pos(&rows, "Build image…")));
         let rows = draw(&mut view, vec![]);
         pos(&rows, "Build and load");
