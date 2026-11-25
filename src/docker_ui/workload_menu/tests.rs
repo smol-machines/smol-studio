@@ -177,6 +177,30 @@ esac
     assert!(view.menu_valid);
     assert!(!view.menu_failed);
     assert_eq!(reads(), failed_reads + 1);
+
+    assert!(!view.inventory_matches(&other));
+    let endpoint = view.connection.as_mut().unwrap().endpoint.take();
+    assert!(!view.inventory_matches(&runtime));
+    view.connection.as_mut().unwrap().endpoint = endpoint;
+
+    // The previous snapshot is visible before the worker delivers the updated list.
+    fs::write(root.join("inventory"), "").unwrap();
+    view.navigate(&runtime, Kind::Containers);
+    assert!(matches!(view.pending, Some(Action::ContainerInventory)));
+    assert_eq!(
+        view.inventory_rows(Kind::Containers).unwrap()[0]["State"],
+        "exited"
+    );
+    assert_eq!(view.projects[0].name, "shop");
+    settle(&mut view, &runtime);
+    assert!(view.inventory_rows(Kind::Containers).unwrap().is_empty());
+    assert!(view.projects.is_empty());
+
+    view.navigate(&runtime, Kind::Containers);
+    assert!(matches!(view.pending, Some(Action::ContainerInventory)));
+    assert!(view.inventory_rows(Kind::Containers).unwrap().is_empty());
+    settle(&mut view, &runtime);
+    assert_eq!(reads(), failed_reads + 3);
 }
 
 #[test]

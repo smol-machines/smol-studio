@@ -41,11 +41,23 @@ impl DockerView {
         self.menu_refresh_requested = false;
     }
 
+    pub(super) fn inventory_matches(&self, runtime: &Runtime) -> bool {
+        self.connected()
+            && self.menu_runtime.as_ref() == Some(runtime)
+            && self.menu_endpoint.as_deref()
+                == self.connection.as_ref().and_then(|c| c.endpoint.as_deref())
+    }
+
+    pub(super) fn show_cached_containers(&mut self) {
+        self.rows.clone_from(&self.menu_rows);
+        self.projects.clone_from(&self.menu_projects);
+        self.projects_valid = self.menu_valid;
+        self.valid = self.menu_valid;
+        self.list_entries.invalidate();
+    }
+
     pub fn workload_menu(&self, runtime: &Runtime, enabled: bool) -> Vec<Entry> {
-        if self.menu_runtime.as_ref() != Some(runtime)
-            || !self.connected()
-            || self.menu_endpoint != self.connection.as_ref().and_then(|c| c.endpoint.clone())
-        {
+        if !self.inventory_matches(runtime) {
             return vec![];
         }
         let ready = enabled && self.menu_valid && self.pending.is_none() && !self.modal_open();
@@ -141,11 +153,7 @@ impl DockerView {
         self.kind = Kind::Containers;
         self.opened = true;
         self.query.clear();
-        self.rows = self.menu_rows.clone();
-        self.projects = self.menu_projects.clone();
-        self.projects_valid = self.menu_valid;
-        self.valid = self.menu_valid;
-        self.list_entries.invalidate();
+        self.show_cached_containers();
         match &action.target {
             Target::Project(_, name) => {
                 self.select_project(name.clone());

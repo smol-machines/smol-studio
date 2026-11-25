@@ -20,7 +20,12 @@ impl DockerView {
             if preparing {
                 ui.spinner();
                 ui.add_space(12.0);
-                ui.label(design::heading("Getting your workspace ready", 22.0));
+                let status = if matches!(self.pending, Some(Action::Prepare)) {
+                    "Starting container engine…"
+                } else {
+                    "Checking engine connection…"
+                };
+                ui.label(design::heading(status, 22.0));
                 ui.label(
                     RichText::new("Your local workloads will appear here automatically.")
                         .color(design::palette(ui).muted),
