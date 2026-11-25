@@ -16,7 +16,7 @@ A Docker Desktop replacement for containers, Compose, Kubernetes, and Linux VMs 
 
 ## Try Studio
 
-[Download for Mac (Apple Silicon, DMG)](https://github.com/smol-machines/smol-studio/releases/download/preview-45560937431-1/smol-studio-1.0.0-darwin-arm64.dmg). Open the disk image and drag **Smol Studio** to **Applications**. This private preview is ad hoc signed and has not been notarized. [ZIP and checksums](https://github.com/smol-machines/smol-studio/releases/tag/preview-45560937431-1)
+[Download the Apple Silicon preview (DMG)](https://github.com/smol-machines/smol-studio-downloads/releases/download/v1.0.0-preview.1/smol-studio-1.0.0-darwin-arm64.dmg). Open the DMG and drag **Smol Studio** to **Applications**. This build is ad hoc signed and has not been notarized by Apple. [First-launch instructions and checksum](https://github.com/smol-machines/smol-studio-downloads#apple-silicon-preview)
 
 Local containers, Compose, Kubernetes, and Linux VMs work without a Smol account. Sign in to use Smol Cloud.
 
