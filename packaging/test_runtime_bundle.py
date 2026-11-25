@@ -44,7 +44,7 @@ class CapabilitiesTests(unittest.TestCase):
                               ['machine', 'checkpoint-requirements', '--local', '--name',
                                'studio-capability-probe', '--help'],
                               ['machine', 'checkpoint-requirements', '--name',
-                               'studio-capability-probe', '--help'], ['machine', 'power-off', '--help']] +
+                               'studio-capability-probe', '--help'], ['machine', 'stop', '--force', '--pid', '2', '--help']] +
                              ([['engine', 'files', '--socket', 'studio-probe.sock', '--container',
                                 'studio-probe', 'list', '/', '--json', '--help']] +
                               [['machine', 'create', '--gpu', '--gpu-vram', '512', '--help']] * 2

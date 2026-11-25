@@ -302,10 +302,11 @@ impl Runtime {
                 name.into(),
             ]),
             Operation::ForceStop { name, pid } => args.extend([
-                "power-off".into(),
+                "stop".into(),
+                "--force".into(),
                 "--name".into(),
                 name.into(),
-                "--expected-pid".into(),
+                "--pid".into(),
                 pid.filter(|pid| *pid > 1)
                     .ok_or("Refresh the machine to verify its process before powering off.")?
                     .to_string()

@@ -30,7 +30,7 @@ def validate_studio_capabilities(cli: Path, engine: Path):
               (engine / ('smolvm' + suffix),
                ['machine', 'checkpoint-requirements', '--name',
                 'studio-capability-probe', '--help'], 'checkpoint reader requirements'),
-              (engine / ('smolvm' + suffix), ['machine', 'power-off', '--help'],
+              (engine / ('smolvm' + suffix), ['machine', 'stop', '--force', '--pid', '2', '--help'],
                'verified machine power-off')]
     if os.name == 'posix':
         probes.append((engine / 'smolvm', ['engine', 'files', '--socket', 'studio-probe.sock',

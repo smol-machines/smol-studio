@@ -50,7 +50,7 @@ esac
         &engine,
         r#"#!/bin/sh
 set -eu
-test "$*" = "machine power-off --name menu-a --expected-pid 456"
+test "$*" = "machine stop --force --name menu-a --pid 456"
 echo stopped > "$SMOLVM_DATA_DIR/state"
 echo kill >> "$SMOLVM_DATA_DIR/actions"
 "#,
