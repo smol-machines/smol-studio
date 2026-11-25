@@ -50,7 +50,7 @@ jobs:
             --runtime-archive "${engine[0]}" --checksums "$inputs" \
             --output "$WORK/dist"
           cd "$WORK/dist"
-          shasum -a 256 -c *.zip.sha256
+          shasum -a 256 -c *.dmg.sha256 *.zip.sha256
       - name: Upload preview to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,4 +67,4 @@ jobs:
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             --prerelease --latest=false --title "Smol Studio $tag (Apple Silicon)" \
-            --notes "$notes" *.zip *.zip.sha256
+            --notes "$notes" *.dmg *.dmg.sha256 *.zip *.zip.sha256

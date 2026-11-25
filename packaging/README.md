@@ -1,8 +1,8 @@
 # Build the Apple Silicon app
 
-In GitHub, open **Actions → Build Apple Silicon preview → Run workflow**. Download the app ZIP and its SHA-256 checksum from the new preview under **Releases**. Anyone with read access to the private repo can download it. These builds use an ad hoc signature. On a personal Mac, testers who trust the build can use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
+In GitHub, open **Actions → Build Apple Silicon preview → Run workflow**. Download the DMG under **Releases**, open it, and drag **Smol Studio** to **Applications**. The same app is also available as a ZIP. Each download has a SHA-256 checksum. Anyone with read access to the private repo can download it. These builds use an ad hoc signature. On a personal Mac, testers who trust the build can use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
 
-Once upstream inputs are pinned, pushing a version tag matching Cargo.toml, such as `v1.0.0`, attaches the ZIP and checksum to a draft prerelease. The current preview rebuilds from the archived CLI and engine from the private [runtime inputs release](https://github.com/smol-machines/smol-studio/releases/tag/runtime-darwin-arm64-cfs-refill-1) and verifies their [checksums](macos-arm64-inputs.sha256).
+Once upstream inputs are pinned, pushing a version tag matching Cargo.toml, such as `v1.0.0`, attaches the DMG, ZIP, and their checksums to a draft prerelease. The current preview rebuilds from the archived CLI and engine from the private [runtime inputs release](https://github.com/smol-machines/smol-studio/releases/tag/runtime-darwin-arm64-cfs-refill-1) and verifies their [checksums](macos-arm64-inputs.sha256).
 
 ## Build locally with the release inputs
 

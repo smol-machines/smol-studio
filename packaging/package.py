@@ -18,6 +18,7 @@ from linux_install import write_manifest
 from macos_compatibility import inspect_bundle
 from runtime_firmware import validate_firmware
 from app_helper import bundle_helper
+from release_macos import create_image, verify_image
 
 app = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
@@ -64,6 +65,13 @@ if len(executables) != 1:
 verify_machine(executables[0], system, arch)
 args.output.mkdir(parents=True, exist_ok=True)
 name = f'smol-studio-{version}-{system}-{arch}'
+def write_checksum(artifact):
+    with artifact.open('rb') as source:
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
+    artifact.with_suffix(artifact.suffix + '.sha256').write_text(f'{digest}  {artifact.name}\n')
+    print(artifact)
+
+
 with tempfile.TemporaryDirectory() as temporary:
     temporary = Path(temporary)
     def extract_distribution(source, name, executable):
@@ -162,8 +170,16 @@ with tempfile.TemporaryDirectory() as temporary:
         destination = args.output / f'{name}.zip'
         subprocess.run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(root), str(destination)], check=True)
         verify_macos_archive(destination, bundle, temporary / 'archive-check')
+        stage = temporary / 'image-contents'
+        stage.mkdir()
+        (temporary / 'archive-check' / name / bundle.name).rename(stage / bundle.name)
+        image = destination.with_suffix('.dmg')
+        with tempfile.TemporaryDirectory(dir=args.output) as staging:
+            candidate = Path(staging) / image.name
+            create_image(stage, candidate)
+            verify_image(candidate, bundle, temporary)
+            candidate.replace(image)
+        write_checksum(image)
     else:
         destination = Path(shutil.make_archive(str(args.output / name), 'zip', root_dir=temporary, base_dir=name))
-    digest = hashlib.file_digest(destination.open('rb'), 'sha256').hexdigest()
-    destination.with_suffix(destination.suffix + '.sha256').write_text(f'{digest}  {destination.name}\n')
-    print(destination)
+    write_checksum(destination)

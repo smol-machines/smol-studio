@@ -164,10 +164,8 @@ class NativeDistributionTests(unittest.TestCase):
                 contents = root / 'image-contents'
                 contents.mkdir()
                 release.run(['ditto', app, contents / app.name])
-                (contents / 'Applications').symlink_to('/Applications')
                 image = root / 'fixture.dmg'
-                release.run(['hdiutil', 'create', '-volname', 'Studio Release Test',
-                             '-srcfolder', contents, '-format', 'UDZO', image])
+                release.create_image(contents, image)
                 release.verify_image(image, app, root)
                 release.remove_stage(contents)
                 calls = []

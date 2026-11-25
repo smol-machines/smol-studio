@@ -232,6 +232,12 @@ def resume(work, profile, execute=run):
         return output / image_name
 
 
+def create_image(stage, image, execute=run):
+    (stage / 'Applications').symlink_to('/Applications')
+    execute(['hdiutil', 'create', '-volname', 'Smol Studio', '-srcfolder', stage,
+             '-format', 'UDZO', image], timeout=600)
+
+
 def verify_image(image, app, workspace, execute=run, assess=False):
     mount = workspace / 'mounted'
     mount.mkdir(exist_ok=True)
@@ -296,10 +302,8 @@ def release(app, output, identity, team, profile, execute=run):
     candidate = stage / app.name
     execute(['ditto', app, candidate])
     sign_app(candidate, identity, team, execute)
-    (stage / 'Applications').symlink_to('/Applications')
     image = work / ('smol-studio-' + version + '-darwin-' + arch + '.dmg')
-    execute(['hdiutil', 'create', '-volname', 'Smol Studio', '-srcfolder', stage,
-             '-format', 'UDZO', image], timeout=600)
+    create_image(stage, image, execute)
     execute(['codesign', '--force', '--sign', identity, '--timestamp', image])
     verify_identity(image, team, False, execute)
     verify_image(image, candidate, work, execute)
