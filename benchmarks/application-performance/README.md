@@ -1,5 +1,9 @@
 # Desktop startup and NGINX builds on Apple Silicon
 
+[Current NGINX build and port-reuse results](results/nginx-1.37.3/README.md)
+
+## Earlier cold-start and build trials
+
 We built NGINX 1.28.0 from source on a 14-core M4 Max MacBook Pro with 36 GB of memory and macOS 26.1. Each desktop had 14 vCPUs and an 8 GiB VM memory budget. Kubernetes was off. All trials ran on battery power with one desktop running at a time.
 
 Studio 1.0.0 used smolvm 1.36.1. Docker Desktop was 4.56.0 and OrbStack was 2.2.5. All three used Docker CLI 29.10.0, Buildx 0.39.0, GCC 14.2.0, and ccache 4.11.3.

@@ -5,6 +5,8 @@ ctx=${1:?Usage: trial.sh CONTEXT INPUT_DIRECTORY NEW_RESULT_DIRECTORY APP_BUNDLE
 inputs=$(cd "${2:?}" && pwd)
 result=${3:?}
 app=${4:?}
+mode=${5:-}
+[[ $# -le 5 && ( -z $mode || $mode == --running ) ]] || { echo "Optional fifth argument: --running" >&2; exit 2; }
 trace=${TRACE_REPLACEMENT:-0}
 [[ $trace == 0 || $trace == 1 ]] || { echo "TRACE_REPLACEMENT must be 0 or 1" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +14,6 @@ unset DOCKER_HOST DOCKER_CONTEXT BUILDX_BUILDER BUILDKIT_HOST DOCKER_DEFAULT_PLA
 case "$ctx" in smol|desktop-linux|orbstack) ;; *) exit 2;; esac
 [[ -d "$app/Contents" && $(docker context inspect "$ctx" --format '{{.Endpoints.docker.Host}}') == unix:///* ]]
 d=(docker --context "$ctx")
-if "${d[@]}" info >/dev/null 2>&1; then echo "Stop the $ctx engine before timing launch." >&2; exit 1; fi
 app_running() {
     ps -axo command= | awk -v prefix="$app/Contents/MacOS/" '
         BEGIN {sub("^/private/tmp/", "/tmp/", prefix)}
@@ -20,8 +21,10 @@ app_running() {
         index($0,prefix)==1 && !index($0," --watch-container-mounts ") && !index($0," --prepare-containers") {seen=1}
         END {exit !seen}'
 }
-if app_running; then
-    echo "Quit the $ctx desktop before timing launch." >&2; exit 1
+if [[ $mode == --running ]]; then
+    "${d[@]}" info >/dev/null
+elif app_running || "${d[@]}" info >/dev/null 2>&1; then
+    echo "Quit the $ctx desktop and stop its engine before timing launch." >&2; exit 1
 fi
 mkdir "$result"
 result=$(cd "$result" && pwd)
@@ -49,22 +52,25 @@ cleanup() {
 trap cleanup EXIT
 now() { /usr/bin/perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'printf "%.0f", clock_gettime(CLOCK_MONOTONIC)*1000'; }
 pmset -g batt | head -1 >"$result/power-before"
-launch_env=(--env "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}")
-if [[ $ctx == smol && -n ${SMOLVM_DATA_DIR:-} ]]; then launch_env+=(--env "SMOLVM_DATA_DIR=$SMOLVM_DATA_DIR"); fi
-t0=$(now)
-/usr/bin/open -gj -a "$app" "${launch_env[@]}"
-if [[ $ctx == smol ]]; then
-    # Studio opens Home first; request its existing container workspace without a manual click.
-    "$app/Contents/MacOS/smol-studio" --prepare-containers >"$result/prepare.log" 2>&1 &
-    prepare_pid=$!
+launch=NA
+if [[ -z $mode ]]; then
+    launch_env=(--env "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}")
+    if [[ $ctx == smol && -n ${SMOLVM_DATA_DIR:-} ]]; then launch_env+=(--env "SMOLVM_DATA_DIR=$SMOLVM_DATA_DIR"); fi
+    t0=$(now)
+    /usr/bin/open -gj -a "$app" "${launch_env[@]}"
+    if [[ $ctx == smol ]]; then
+        # Studio opens Home first; request its existing container workspace without a manual click.
+        "$app/Contents/MacOS/smol-studio" --prepare-containers >"$result/prepare.log" 2>&1 &
+        prepare_pid=$!
+    fi
+    until "${d[@]}" info --format '{{.ID}}' >"$work/id" 2>/dev/null && [[ -s $work/id ]]; do
+        (( $(now) - t0 < 180000 )) || { echo "Engine did not become ready" >&2; exit 1; }
+        sleep 0.1
+    done
+    launch=$(( $(now) - t0 ))
+    if [[ $ctx == smol ]]; then wait "$prepare_pid"; fi
+    app_running || { echo "The selected desktop bundle did not launch" >&2; exit 1; }
 fi
-until "${d[@]}" info --format '{{.ID}}' >"$work/id" 2>/dev/null && [[ -s $work/id ]]; do
-    (( $(now) - t0 < 180000 )) || { echo "Engine did not become ready" >&2; exit 1; }
-    sleep 0.1
-done
-launch=$(( $(now) - t0 ))
-if [[ $ctx == smol ]]; then wait "$prepare_pid"; fi
-app_running || { echo "The selected desktop bundle did not launch" >&2; exit 1; }
 [[ -z $("${d[@]}" ps -q) ]] || { echo "Expected an empty running engine" >&2; exit 1; }
 "${d[@]}" info --format '{{.ServerVersion}} {{.NCPU}} {{.MemTotal}}' >"$result/engine.txt"
 cd "$work"
@@ -118,7 +124,7 @@ for phase in clean rebuild; do
 done
 pmset -g batt | head -1 >"$result/power-after"
 cmp "$result/power-before" "$result/power-after"
-printf 'context\tlaunch_ms\tclean_build_ms\tedit_to_response_ms\n%s\t%d\t%d\t%d\n' "$ctx" "$launch" "$clean" "$rebuild" >"$work/times.tsv"
+printf 'context\tlaunch_ms\tclean_build_ms\tedit_to_response_ms\n%s\t%s\t%d\t%d\n' "$ctx" "$launch" "$clean" "$rebuild" >"$work/times.tsv"
 if (( trace )); then
     printf 'edit_build_load_ms\tremove_ms\trun_ms\thost_http_ms\n%d\t%d\t%d\t%d\n' \
         "$((built_at-t0))" "$((removed_at-built_at))" "$((started_at-removed_at))" "$((ready_at-started_at))" >"$result/phases.tsv"

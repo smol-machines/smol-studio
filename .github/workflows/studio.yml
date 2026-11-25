@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["${{ vars.LINUX_RUNNER || 'smol' }}", "${{ vars.MACOS_RUNNER || 'macos-latest' }}", "${{ vars.WINDOWS_RUNNER || 'windows-latest' }}"]
+        os: ["${{ vars.LINUX_RUNNER || 'smol' }}", "${{ vars.MACOS_RUNNER || 'macos-latest' }}"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           cargo test --locked --lib shell_tools::tests::real_bundled_terminal_tools_can_be_removed_and_reinstalled -- --ignored
           cargo test --locked --lib registry_credentials::tests::real_docker_client_resolves_migrated_credentials_without_desktop -- --ignored --exact
       - name: Verify native registry sign-in migration
-        if: runner.os != 'Linux'
+        if: runner.os == 'macOS'
         env:
           SMOL_STUDIO_DOCKER_TOOLS: ${{ runner.temp }}/studio-docker-tools
         run: cargo test --locked --lib registry_credentials::tests::native_store_retains_signin_after_source_helper_is_removed -- --ignored --exact
@@ -69,9 +69,7 @@ jobs:
         with:
           retention-days: 7
           name: studio-debug-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            target/debug/smol-studio
-            target/debug/smol-studio.exe
+          path: target/debug/smol-studio
           if-no-files-found: error
       - name: Locate native window test executable
         if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'

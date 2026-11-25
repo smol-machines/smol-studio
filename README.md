@@ -38,15 +38,17 @@ VM memory limits for the HTTP test were 4 GiB (Studio), 8 GiB (Docker Desktop), 
 
 ### Application performance
 
-Cold starts use an existing workspace. Compose starts use a cached image. The hash row times the full Compose command, including Python startup.
+Compose starts use a cached image. The hash row times the full Compose command, including Python startup.
 
 | Workload | Smol Studio 1.0.0 | Docker Desktop 4.56.0 | Studio vs. Docker Desktop | OrbStack 2.2.5 | Studio vs. OrbStack |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Cold start** (desktop and engine stopped → `docker info` succeeds) | 1.54 s | 3.09 s | 101% faster | 1.79 s | 16% faster |
 | Compose startup to first HTTP response (engine running) | 0.72 s | 0.79 s | 10% faster | 0.51 s | 29% slower |
-| Clean NGINX image build | 7.66 s | 8.22 s | 7% faster | 8.42 s | 10% faster |
-| Edit one C file, rebuild, and serve the updated page | 5.01 s | 4.33 s | 14% slower | 4.46 s | 11% slower |
 | [Hash 8 GiB (one-CPU limit)](benchmarks/resources/http/hash/refill/README.md) | 4.64 s | 4.68 s | 1% faster | 5.27 s | 14% faster |
+| Build NGINX from source and load the image | 7.53 s | 8.39 s | 11% faster | 8.14 s | 8% faster |
+| Edit one C file, rebuild, and serve the updated page | 4.63 s | 4.45 s | 4% slower | 4.69 s | 1% faster |
+| First HTTP response after NGINX reuses a released port | 18.5 ms | 25 ms | 35% faster | 17 ms | 8% slower |
+
+The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop ran three build trials and six port-reuse checks per trial on the same M4 Max with 14 vCPUs and 8 GiB. [Method and samples](benchmarks/application-performance/results/nginx-1.37.3/README.md)
 
 ### Filesystem performance
 
