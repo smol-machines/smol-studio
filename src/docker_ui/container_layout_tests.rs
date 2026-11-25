@@ -65,6 +65,7 @@ fn builder_header_keeps_actions_visible_and_aligned() {
 #[test]
 fn engine_startup_and_connection_checks_show_distinct_status() {
     let ctx = egui::Context::default();
+    design::theme(&ctx);
     let mut view = DockerView::new(&ctx);
     let runtime = Runtime {
         executable: "unused".into(),
@@ -75,9 +76,10 @@ fn engine_startup_and_connection_checks_show_distinct_status() {
         (Action::Status, "Checking engine connection…"),
     ] {
         view.pending = Some(action);
-        let output = ctx.run_ui(Default::default(), |ui| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
             view.connection_content(ui, &runtime)
         });
+        output.textures_delta.clear();
         assert!(
             output.shapes.iter().any(|shape| {
                 matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == label)
