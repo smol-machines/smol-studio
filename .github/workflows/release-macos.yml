@@ -36,9 +36,7 @@ jobs:
           echo "WORK=$work" >> "$GITHUB_ENV"
           cd "$work"
           export PATH="$PATH:/opt/homebrew/bin"
-          args=()
-          if [[ "$GITHUB_REF_TYPE" != tag ]]; then args+=(--archived-preview); fi
-          bash "$GITHUB_WORKSPACE/packaging/fetch-macos-inputs.sh" "$work" "${args[@]}"
+          bash "$GITHUB_WORKSPACE/packaging/fetch-macos-inputs.sh" "$work"
       - name: Build and verify the app
         run: |
           cd "$WORK"

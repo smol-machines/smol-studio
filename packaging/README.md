@@ -2,7 +2,7 @@
 
 In GitHub, open **Actions → Build Apple Silicon preview → Run workflow**. Download the DMG under **Releases**, open it, and drag **Smol Studio** to **Applications**. The same app is also available as a ZIP. Each download has a SHA-256 checksum. Anyone with read access to the private repo can download it. These builds use an ad hoc signature. On a personal Mac, testers who trust the build can use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
 
-Once upstream inputs are pinned, pushing a version tag matching Cargo.toml, such as `v1.0.0`, attaches the DMG, ZIP, and their checksums to a draft prerelease. The current preview rebuilds from the archived CLI and engine from the private [runtime inputs release](https://github.com/smol-machines/smol-studio/releases/tag/runtime-darwin-arm64-cfs-refill-1) and verifies their [checksums](macos-arm64-inputs.sha256).
+Studio bundles Smol CLI and smolvm v1.37.4 from their upstream releases and verifies their [pinned checksums](macos-arm64-inputs.sha256). A Studio version tag matching Cargo.toml attaches the DMG, ZIP, and their checksums to a draft prerelease.
 
 ## Build locally with the release inputs
 
@@ -12,7 +12,7 @@ In Bash, from a Studio checkout on Apple Silicon, use Rust 1.95+, Xcode Command 
 studio="$PWD"
 work=$(mktemp -d)
 cd "$work"
-bash "$studio/packaging/fetch-macos-inputs.sh" "$work" --archived-preview
+bash "$studio/packaging/fetch-macos-inputs.sh" "$work"
 inputs="$studio/packaging/macos-arm64-inputs.sha256"
 cli=(smol-*-darwin-arm64.tar.gz)
 engine=(smolvm-*-darwin-arm64.tar.gz)
