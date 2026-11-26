@@ -1,0 +1,5 @@
+trial	context	engine	kernel	vcpus	guest_memory_bytes	clean_build_ms	edit_to_response_ms
+D1	desktop-linux	29.9.3	7.0.14-linuxkit	8	4106539008	8144	3819
+S1	smol	29.10.0	6.18.60	8	4129619968	7027	3747
+S2	smol	29.10.0	6.18.60	8	4129619968	6978	3665
+D2	desktop-linux	29.9.3	7.0.14-linuxkit	8	4106539008	7964	3871

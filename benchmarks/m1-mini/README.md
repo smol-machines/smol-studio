@@ -2,6 +2,8 @@
 
 We reran the desktop benchmarks on an eight-core Apple M1 Mac mini with 8 GiB of unified memory and macOS 27.0.1 on AC power. Each desktop ran alone with 8 vCPUs, a 4 GiB VM and Kubernetes off. Docker Desktop was 4.99.0 on this Mac and 4.56.0 on the M4 Max.
 
+[Packaged smolvm 1.37.4 build and port-reuse trials](../application-performance/results/preview-1-upgrade-m1-mini/README.md)
+
 ## Results
 
 Each cell is one observation. The HTTP and hash rows use a fresh desktop launch. Idle memory is the median process footprint during a 30-second window.

@@ -1,6 +1,8 @@
 # Switching a development project to Studio
 
-We tested Studio 1.0.0 on an M4 Max MacBook Pro with macOS 26.1. The macOS package includes Smol CLI and smolvm 1.36.1, Docker CLI 29.10.0, Compose 5.7.1, Buildx 0.39.0, and kubectl 1.37.2. The Docker Desktop and OrbStack controls used the same project, clients and image digests.
+We tested Studio 1.0.0 on an M4 Max MacBook Pro with macOS 26.1. The macOS package in this comparison included Smol CLI and smolvm 1.36.1, Docker CLI 29.10.0, Compose 5.7.1, Buildx 0.39.0, and kubectl 1.37.2. The Docker Desktop and OrbStack controls used the same project, clients and image digests.
+
+We also tested an in-place upgrade from public preview 1 to the packaged 1.37.4 runtime. [Database, Kubernetes, and force-stop recovery checks](results/preview-1-upgrade.md)
 
 | Workload | Smol Studio 1.0.0 | Docker Desktop 4.56.0 | OrbStack 2.2.5 |
 | --- | --- | --- | --- |
