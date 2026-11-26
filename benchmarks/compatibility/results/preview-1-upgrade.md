@@ -1,4 +1,19 @@
-# Apple Silicon preview upgrade to smolvm 1.37.4
+# Apple Silicon preview upgrades
+
+## smolvm 1.37.6
+
+On an M1 Pro running macOS 26.5.1, we upgraded preview 1 in place to the [private Studio DMG](https://github.com/smol-machines/smol-studio/releases/tag/untagged-759620e941466ed87f34) with released smolvm v1.37.6 and the [matching upstream CLI candidate](https://github.com/smol-machines/smol/actions/runs/45737277419). Both packaged tools reported 1.37.6.
+
+| Check | Result |
+| --- | --- |
+| PostgreSQL named volume | All 1,000 rows survived the upgrade and a forced guest stop. The ordered checksum stayed `414b0a63a039b2395abcf4ee981a2d87`, and Docker kept its daemon ID. |
+| Kubernetes | The deployment kept its UID and returned its original log message. New pods served both revisions of a locally built image. |
+| Force stop | The engine rejected a stale PID, accepted the current PID, and rejected it after the VM stopped. |
+| Docker clients | Cached and uncached Buildx builds, a Testcontainers PostgreSQL query, and a Dev Containers workspace write all passed. |
+
+The ad hoc DMG had SHA-256 `c1fdeb3856f4cf215ad9aa67fd5fa6edfcfe519a1a2034192580ed40ac833fd2`. The steps below cover guest restarts.
+
+## smolvm 1.37.4
 
 On an M1 Pro running macOS 26.5.1, we installed [public preview 1](https://github.com/smol-machines/smol-studio-downloads/releases/tag/v1.0.0-preview.1) with an empty Docker configuration and VM data directory. We replaced its app bundle at the same path with the [candidate DMG](https://github.com/smol-machines/smol-studio/releases/tag/preview-45728246499-1), keeping the same user data. Studio, the Smol CLI, and smolvm reported versions 1.0.0, 1.37.4, and 1.37.4, respectively.
 
@@ -27,4 +42,4 @@ SELECT count(*), md5(string_agg(id::text || ':' || payload, ',' ORDER BY id))
 FROM release_check;
 ```
 
-The DMG SHA-256 was `599ac6e833d1ef78986cc83f722bcbe3d1b06c5ea7227710e6aa2f970dfa699a`. The CLI and engine archives matched the digests on their upstream v1.37.4 releases. [Pinned checksums](../../../packaging/macos-arm64-inputs.sha256)
+The DMG SHA-256 was `599ac6e833d1ef78986cc83f722bcbe3d1b06c5ea7227710e6aa2f970dfa699a`. The CLI and engine archives matched the digests on their upstream v1.37.4 releases. [1.37.4 checksums](https://github.com/smol-machines/smol-studio/blob/dfd7537/packaging/macos-arm64-inputs.sha256)

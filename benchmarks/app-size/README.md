@@ -12,7 +12,7 @@ In the earlier M1 mini test, Studio occupied 347 MiB and OrbStack occupied 702 M
 
 The public preview DMG is 164,031,207 bytes (156.4 MiB). The table compares installed bundles. [Preview 1 measurements in KiB](m4-max-preview-1.tsv) · [Earlier M4 Max measurements](m4-max.tsv)
 
-The 1.37.4 runtime candidate occupied 349 MiB on the M1 mini. [Candidate bundle measurements](m1-mini-smolvm-1.37.4.tsv)
+The 1.37.6 runtime candidate occupied 349 MiB on the M1 mini. [1.37.6 measurements](m1-mini-smolvm-1.37.6.tsv) · [1.37.4 measurements](m1-mini-smolvm-1.37.4.tsv)
 
 ## Reproduce
 
