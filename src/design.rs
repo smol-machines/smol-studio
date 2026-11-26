@@ -1,4 +1,4 @@
-//! Shared native UI primitives. Vector icons and bounded rows need no assets or web renderer.
+//! Shared native UI primitives, icons and typography.
 use eframe::egui::{self, Color32, FontId, RichText, Stroke, Vec2};
 
 /// Semantic colors shared by both native system appearances.
@@ -713,10 +713,15 @@ pub fn resource_row(
     let r = response.rect;
     let icon_rect =
         egui::Rect::from_center_size(egui::pos2(r.left() + 25.0, r.center().y), Vec2::splat(30.0));
-    ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
+    let glyph = if matches!(kind, Icon::Machine) {
+        icon_rect
+    } else {
+        ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
+        icon_rect.shrink(6.0)
+    };
     icon(
         ui.painter(),
-        icon_rect.shrink(6.0),
+        glyph,
         kind,
         if selected {
             palette(ui).ink
@@ -769,6 +774,21 @@ pub fn resource_row(
 }
 
 /// A shared identity block keeps machine and container inspectors aligned.
+fn framed_icon(ui: &egui::Ui, rect: egui::Rect, kind: Icon, inset: f32, color: Color32) {
+    if matches!(kind, Icon::Machine) {
+        icon(ui.painter(), rect, kind, color);
+    } else {
+        ui.painter().rect_filled(rect, 0, palette(ui).surface);
+        ui.painter().rect_stroke(
+            rect,
+            0,
+            Stroke::new(1.0, palette(ui).line),
+            egui::StrokeKind::Inside,
+        );
+        icon(ui.painter(), rect.shrink(inset), kind, color);
+    }
+}
+
 pub fn workload_heading(
     ui: &mut egui::Ui,
     kind: Icon,
@@ -779,14 +799,7 @@ pub fn workload_heading(
 ) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, 0, palette(ui).surface);
-        ui.painter().rect_stroke(
-            rect,
-            0,
-            Stroke::new(1.0, palette(ui).line),
-            egui::StrokeKind::Inside,
-        );
-        icon(ui.painter(), rect.shrink(10.0), kind, palette(ui).ink);
+        framed_icon(ui, rect, kind, 10.0, palette(ui).ink);
         ui.add_space(4.0);
         ui.vertical(|ui| {
             ui.add(egui::Label::new(heading(name, 21.0)).truncate())
@@ -874,14 +887,7 @@ fn search_field(
 
 pub fn empty_state(ui: &mut egui::Ui, kind: Icon, title: &str, message: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 0, palette(ui).surface);
-    ui.painter().rect_stroke(
-        rect,
-        0,
-        Stroke::new(1.0, palette(ui).line),
-        egui::StrokeKind::Inside,
-    );
-    icon(ui.painter(), rect.shrink(15.0), kind, palette(ui).muted);
+    framed_icon(ui, rect, kind, 15.0, palette(ui).muted);
     ui.add_space(16.0);
     ui.label(heading(title, 20.0));
     ui.add_space(6.0);
