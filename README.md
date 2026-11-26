@@ -64,15 +64,15 @@ The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop
 | Overwrite 1,000 host-mounted files | 319.5 ms | 242.4 ms | 24% slower | 84.8 ms | 73% slower |
 | Host edit to file watcher acknowledgment | 12.0 ms | 12.3 ms | 3% faster | 100.4 ms | 737% faster |
 
-### App size on macOS
+### Installed app size on the M1 Mac mini
 
 | App | Installed bundle size | Space saved with Studio |
 | --- | ---: | ---: |
-| Smol Studio 1.0.0 | 347 MiB | — |
-| Docker Desktop 4.56.0 | 2,219 MiB | 84% |
-| OrbStack 2.2.5 | 702 MiB | 51% |
+| Smol Studio 1.0.0 (bundled engine) | 450 MiB | — |
+| Docker Desktop 4.99.0 | 2,136 MiB | 79% |
+| OrbStack 2.2.5 | 702 MiB | 36% |
 
-Bundle sizes exclude VM disks, images, and volumes. [Size measurements](benchmarks/app-size/README.md)
+The Studio candidate includes its engine image. VM disks, user images and volumes are stored separately. [Size measurements](benchmarks/app-size/README.md)
 
 ## Migration
 

@@ -15,8 +15,7 @@ use std::{
 pub(crate) const NAME: &str = "smol-studio-containers";
 pub(crate) const LABEL: &str = "studio.smolmachines.com/containers";
 // Multi-platform manifest of the Docker 29 dind distribution.
-const IMAGE: &str =
-    "docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c";
+const IMAGE: &str = include_str!("../packaging/container-engine-image.txt");
 
 pub(crate) fn owns(machine: &Machine) -> bool {
     machine.name == NAME
@@ -99,6 +98,7 @@ pub(crate) fn prepare(
     let machine = machines.iter().find(|m| m.name == NAME);
     let rosetta = cfg!(all(target_os = "macos", target_arch = "aarch64"))
         && Path::new("/Library/Apple/usr/libexec/oah/RosettaLinux/rosetta").is_file();
+    let mut creating_from_archive = false;
     if let Some(machine) = machine {
         if !owns(machine) {
             return Err(format!(
@@ -125,6 +125,14 @@ pub(crate) fn prepare(
             .to_string();
         let memory = memory_mib.to_string();
         let mount = format!("{home}:{home}");
+        let archive = crate::docker_cli::bundled_directory()
+            .map(|directory| directory.join("engine-image.tar"))
+            .filter(|path| path.is_file());
+        creating_from_archive = archive.is_some();
+        let image = match archive.as_deref() {
+            Some(path) => path.to_str().ok_or("Invalid bundled engine image path.")?,
+            None => IMAGE.trim(),
+        };
         let mut args = vec![
             "machine",
             "create",
@@ -133,7 +141,7 @@ pub(crate) fn prepare(
             "--label",
             &label,
             "--image",
-            IMAGE,
+            image,
             "--net",
             "--net-backend",
             "virtio-net",
@@ -185,14 +193,14 @@ pub(crate) fn prepare(
     if !machine.is_some_and(|m| m.state == "running") {
         // The engine otherwise snapshots the entire home tree before guest boot.
         // Studio watches the active Docker bind sources once the daemon is ready.
-        capture(
-            runtime
-                .engine_command(&["machine", "start", "--name", NAME])?
-                .env("SMOL_NO_HOT_RELOAD", "1"),
-            Duration::from_secs(600),
-            8 << 20,
-            stop,
-        )?;
+        let mut start = runtime.engine_command(&["machine", "start", "--name", NAME])?;
+        start.env("SMOL_NO_HOT_RELOAD", "1");
+        // Studio creates one shared daemon. A reusable image seed would boot a
+        // second VM and unpack the same archive before the real VM starts.
+        if creating_from_archive {
+            start.env("SMOLVM_IMAGE_SEEDS", "0");
+        }
+        capture(&mut start, Duration::from_secs(600), 8 << 20, stop)?;
     }
     let deadline = Instant::now() + Duration::from_secs(60);
     let identity = loop {

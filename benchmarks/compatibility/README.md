@@ -4,6 +4,8 @@ We tested Studio 1.0.0 on an M4 Max MacBook Pro with macOS 26.1. The macOS packa
 
 We also tested an in-place upgrade from public preview 1 to the packaged 1.37.4 runtime. [Database, Kubernetes, and force-stop recovery checks](results/preview-1-upgrade.md)
 
+The Apple Silicon candidate also passed [offline first-start and upgrade checks](results/bundled-engine.md).
+
 | Workload | Smol Studio 1.0.0 | Docker Desktop 4.56.0 | OrbStack 2.2.5 |
 | --- | --- | --- | --- |
 | Buildx with a dedicated BuildKit container, uncached Dockerfile COPY and RUN, load the image, run and check its contents | Passed | Passed | Passed |

@@ -1,5 +1,17 @@
 # App size on Apple Silicon
 
+The Apple Silicon candidate includes its Docker engine image for offline setup. The DMG is 258.7 MiB (271,278,302 bytes).
+
+| Installed app on M1 Mac mini | Size |
+| --- | ---: |
+| Smol Studio 1.0.0 (bundled engine) | 450 MiB |
+| Docker Desktop 4.99.0 | 2,136 MiB |
+| OrbStack 2.2.5 | 702 MiB |
+
+[Bundle measurements in KiB](m1-mini-bundled-engine.tsv)
+
+## Public preview 1
+
 We measured the installed Apple Silicon bundles on an M4 Max running macOS 26.1. Studio came from the [public 1.0.0 preview 1 DMG](https://github.com/smol-machines/smol-studio-downloads/releases/tag/v1.0.0-preview.1) and included kubectl v1.37.2. Studio includes its engine, CLI, Docker tools, and guest templates. VM disks, container images, volumes, caches, and any helpers installed outside the app bundle are outside this measurement.
 
 | App | Version | Bundle size |
