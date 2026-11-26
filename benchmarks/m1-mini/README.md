@@ -4,7 +4,9 @@ We reran the desktop benchmarks on an eight-core Apple M1 Mac mini with 8 GiB of
 
 Packaged runtime build and port-reuse trials: [1.37.6](../application-performance/results/smolvm-1.37.6-m1-mini/README.md) · [1.37.4](../application-performance/results/preview-1-upgrade-m1-mini/README.md)
 
-## Results
+With automatic engine startup, the Studio candidate reached Docker readiness in 6.21 s on first launch and 0.92 s with an existing stopped workspace. [Desktop launch trials](../application-performance/results/app-launch-m1-mini/README.md)
+
+## Earlier results
 
 Each cell is one observation. The HTTP and hash rows use a fresh desktop launch. Idle memory is the median process footprint during a 30-second window.
 
