@@ -1,30 +1,4 @@
 use super::*;
-use std::sync::OnceLock;
-
-fn executable() -> &'static Vec<u8> {
-    static COMPILED: OnceLock<Vec<u8>> = OnceLock::new();
-    COMPILED.get_or_init(|| {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join(if cfg!(windows) {
-            "helper.exe"
-        } else {
-            "helper"
-        });
-        let result = std::process::Command::new("rustc")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/registry_helper.rs"))
-            .arg("-o")
-            .arg(&path)
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "fixture compiler failed: {}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        fs::read(&path).unwrap()
-    })
-}
-
 struct Fixture {
     _root: tempfile::TempDir,
     config: PathBuf,
@@ -36,21 +10,31 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let config = root.path().join("config.json");
         fs::write(&config, br#"{"credsStore":"desktop","currentContext":"orbstack","credHelpers":{"custom.invalid":"custom"},"auths":{"untouched.invalid":{"auth":"opaque-fixture"}},"future":{"keep":true}}"#).unwrap();
+        let name = if cfg!(windows) {
+            "helper.exe"
+        } else {
+            "helper"
+        };
+        let compiled = root.path().join(name);
+        let result = std::process::Command::new("rustc")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/registry_helper.rs"))
+            .arg("-o")
+            .arg(&compiled)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "fixture compiler failed: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
         let mut paths = Vec::new();
         for role in ["source", "destination"] {
             let dir = root.path().join(role);
             fs::create_dir(&dir).unwrap();
-            let path = dir.join(if cfg!(windows) {
-                "helper.exe"
-            } else {
-                "helper"
-            });
-            fs::write(&path, executable()).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
-            }
+            let path = dir.join(name);
+            // A parallel fork can inherit a writable file descriptor and make exec fail with ETXTBSY.
+            // Link the finished compiler output so the test process never opens the executable for writing.
+            fs::hard_link(&compiled, &path).unwrap();
             fs::write(
                 dir.join("list.json"),
                 if role == "source" {
@@ -403,7 +387,7 @@ fn real_docker_client_resolves_migrated_credentials_without_desktop() {
         "docker"
     };
     fs::copy(tools.join("bin").join(docker_name), bin.join(docker_name)).unwrap();
-    fs::copy(&f.destination, bin.join(helper_name("fixture-native"))).unwrap();
+    fs::hard_link(&f.destination, bin.join(helper_name("fixture-native"))).unwrap();
     fs::copy(f.target("credential.json"), bin.join("credential.json")).unwrap();
     fs::remove_file(&f.source).unwrap();
     verify_real_docker_uses_migrated_signin(&bundle, &f.config, "registry.invalid");
