@@ -1,4 +1,4 @@
-//! Shared native UI primitives. Vector icons and bounded rows need no assets or web renderer.
+//! Shared native UI primitives, icons and typography.
 use eframe::egui::{self, Color32, FontId, RichText, Stroke, Vec2};
 
 /// Semantic colors shared by both native system appearances.
@@ -202,14 +202,12 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
             painter.circle_filled(point(0.75, 0.7), 1.5, color);
         }
         Icon::Machine => {
-            painter.rect_stroke(
-                egui::Rect::from_min_max(point(0.0, 0.05), point(1.0, 0.75)),
-                2,
-                stroke,
-                egui::StrokeKind::Inside,
+            painter.image(
+                brand_texture(painter.ctx()).id(),
+                rect,
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
             );
-            painter.line_segment([point(0.5, 0.75), point(0.5, 1.0)], stroke);
-            painter.line_segment([point(0.25, 1.0), point(0.75, 1.0)], stroke);
         }
         Icon::Cloud => {
             painter.add(egui::Shape::line(
@@ -715,10 +713,15 @@ pub fn resource_row(
     let r = response.rect;
     let icon_rect =
         egui::Rect::from_center_size(egui::pos2(r.left() + 25.0, r.center().y), Vec2::splat(30.0));
-    ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
+    let glyph = if matches!(kind, Icon::Machine) {
+        icon_rect
+    } else {
+        ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
+        icon_rect.shrink(6.0)
+    };
     icon(
         ui.painter(),
-        icon_rect.shrink(6.0),
+        glyph,
         kind,
         if selected {
             palette(ui).ink
@@ -770,6 +773,21 @@ pub fn resource_row(
     response.on_hover_text(format!("{name}\n{subtitle}"))
 }
 
+fn framed_icon(ui: &egui::Ui, rect: egui::Rect, kind: Icon, inset: f32, color: Color32) {
+    if matches!(kind, Icon::Machine) {
+        icon(ui.painter(), rect, kind, color);
+    } else {
+        ui.painter().rect_filled(rect, 0, palette(ui).surface);
+        ui.painter().rect_stroke(
+            rect,
+            0,
+            Stroke::new(1.0, palette(ui).line),
+            egui::StrokeKind::Inside,
+        );
+        icon(ui.painter(), rect.shrink(inset), kind, color);
+    }
+}
+
 /// A shared identity block keeps machine and container inspectors aligned.
 pub fn workload_heading(
     ui: &mut egui::Ui,
@@ -781,14 +799,7 @@ pub fn workload_heading(
 ) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, 0, palette(ui).surface);
-        ui.painter().rect_stroke(
-            rect,
-            0,
-            Stroke::new(1.0, palette(ui).line),
-            egui::StrokeKind::Inside,
-        );
-        icon(ui.painter(), rect.shrink(10.0), kind, palette(ui).ink);
+        framed_icon(ui, rect, kind, 10.0, palette(ui).ink);
         ui.add_space(4.0);
         ui.vertical(|ui| {
             ui.add(egui::Label::new(heading(name, 21.0)).truncate())
@@ -876,14 +887,7 @@ fn search_field(
 
 pub fn empty_state(ui: &mut egui::Ui, kind: Icon, title: &str, message: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 0, palette(ui).surface);
-    ui.painter().rect_stroke(
-        rect,
-        0,
-        Stroke::new(1.0, palette(ui).line),
-        egui::StrokeKind::Inside,
-    );
-    icon(ui.painter(), rect.shrink(15.0), kind, palette(ui).muted);
+    framed_icon(ui, rect, kind, 15.0, palette(ui).muted);
     ui.add_space(16.0);
     ui.label(heading(title, 20.0));
     ui.add_space(6.0);
@@ -960,16 +964,22 @@ fn fonts(ctx: &egui::Context) {
 }
 
 pub fn brand_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let key = egui::Id::unique("smol-brand");
+    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(key)) {
+        return texture;
+    }
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/brand-mark.png"))
         .expect("bundled brand mark");
-    ctx.load_texture(
+    let texture = ctx.load_texture(
         "smol-brand",
         egui::ColorImage::from_rgba_unmultiplied(
             [icon.width as usize, icon.height as usize],
             &icon.rgba,
         ),
         egui::TextureOptions::LINEAR,
-    )
+    );
+    ctx.data_mut(|data| data.insert_temp(key, texture.clone()));
+    texture
 }
 
 pub fn heading(text: &str, size: f32) -> RichText {
