@@ -47,7 +47,7 @@ impl Studio {
                             ui.label(design::heading("Run a Compose project", 17.0));
                             ui.label("Open your project folder. Studio finds its Compose configuration and runs the services on this computer.");
                             ui.add_space(10.0);
-                            if ui.add_enabled(!self.docker.navigating(), design::primary(ui, "Open project…")).clicked() {
+                            if ui.add_enabled(self.docker.can_navigate(), design::primary(ui, "Open project…")).clicked() {
                                 self.navigate(Destination::Docker(Kind::Containers));
                                 self.docker.open_project(frame, ui.ctx());
                             }
@@ -67,7 +67,7 @@ impl Studio {
                         ui.add_space(22.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new("Already running something?").color(design::palette(ui).muted));
-                            if ui.add_enabled(!self.docker.navigating(), egui::Button::new("Open containers")).clicked() {
+                            if ui.add_enabled(self.docker.can_navigate(), egui::Button::new("Open containers")).clicked() {
                                 self.navigate(Destination::Docker(Kind::Containers));
                             }
                         });

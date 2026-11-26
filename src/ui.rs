@@ -232,6 +232,9 @@ impl Studio {
             console_revision: 0,
             console_snapshot: None,
         };
+        if !cfg!(windows) {
+            app.docker.start_engine(&app.runtime);
+        }
         app.cloud.restore();
         app.refresh_inventory();
         app
@@ -261,7 +264,7 @@ impl Studio {
                 || self.kubernetes.mutating()
                 || self.kubernetes.agent_active()
                 || self.cloud.mutating()
-                || self.docker.mutating()
+                || self.docker.blocks_agent_requests()
                 || self.docker.agent_active()
                 || self.machine_agent.is_some()
                 || self.settings_candidate.is_some()
@@ -594,7 +597,7 @@ impl Studio {
                     self.set_workload_location(kind, location);
                 }
             }
-            Destination::Docker(kind) if !self.docker.navigating() => {
+            Destination::Docker(kind) if self.docker.can_navigate() => {
                 if self.workspace != Workspace::Containers || self.docker.destination() != kind {
                     self.workspace = Workspace::Containers;
                     self.docker.navigate(&self.runtime, kind);
@@ -632,7 +635,7 @@ impl Studio {
     ) {
         let selected = matches!(self.workspace, Workspace::WorkloadInventory(active, _) if active == kind)
             || (self.workspace == Workspace::Containers && self.docker.destination() == kind);
-        ui.add_enabled_ui(!self.docker.navigating(), |ui| {
+        ui.add_enabled_ui(self.docker.can_navigate(), |ui| {
             if design::nav(ui, selected, icon, label)
                 .on_hover_text(description)
                 .clicked()
