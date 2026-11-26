@@ -4,6 +4,8 @@ In GitHub, open **Actions → Build Apple Silicon preview → Run workflow**. Do
 
 Studio verifies both Apple Silicon runtime archives against their [pinned versions and SHA-256 checksums](macos-arm64-inputs.sha256). A Studio version tag matching Cargo.toml attaches the DMG, ZIP, and their checksums to a draft prerelease.
 
+The Apple Silicon package includes the ARM64 [Docker engine image](container-engine-image.txt) so new container workspaces can start offline. The packager downloads the image by digest and checks the archive checksum. Workload images can be pulled, built, or loaded separately.
+
 ## Build locally with the release inputs
 
 In Bash, from a Studio checkout on Apple Silicon, use Rust 1.95+, Xcode Command Line Tools, GitHub CLI, and Python 3.11+.

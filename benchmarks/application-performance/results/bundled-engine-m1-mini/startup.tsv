@@ -1,0 +1,16 @@
+runtime	trial	stage	elapsed_ms
+Docker Desktop	1	existing VM	3644
+registry	1	fresh	12650
+registry	1	restart	1636
+bundled	1	fresh	8379
+bundled	1	restart	1573
+Docker Desktop	2	existing VM	3289
+bundled	2	fresh	7574
+bundled	2	restart	1691
+registry	2	fresh	11687
+registry	2	restart	1648
+Docker Desktop	3	existing VM	3417
+registry	3	fresh	11796
+registry	3	restart	1603
+bundled	3	fresh	7400
+bundled	3	restart	1614
