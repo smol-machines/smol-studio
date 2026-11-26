@@ -5,12 +5,12 @@ use std::{
     net::{Ipv4Addr, Ipv6Addr, TcpListener},
 };
 
-struct Bound {
+struct Bound<S> {
     port: u16,
-    _sockets: Vec<TcpListener>,
+    _sockets: S,
 }
 
-fn bind(port: u16) -> io::Result<Bound> {
+fn bind(port: u16) -> io::Result<Bound<Vec<TcpListener>>> {
     let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).or_else(|error| {
         // Match the engine's privileged-port fallback on macOS: this probe
         // never accepts or relays connections and closes before returning.
@@ -39,6 +39,13 @@ fn bind(port: u16) -> io::Result<Bound> {
 /// Hold successful probes together so fallback ports cannot duplicate another
 /// mapping, and preserve all available preferred ports before allocating any.
 pub(crate) fn suggest(guests: &[u16]) -> Result<Vec<MachinePort>> {
+    suggest_with(guests, bind)
+}
+
+fn suggest_with<S>(
+    guests: &[u16],
+    mut bind: impl FnMut(u16) -> io::Result<Bound<S>>,
+) -> Result<Vec<MachinePort>> {
     let mut bound = Vec::with_capacity(guests.len());
     for &guest in guests {
         let socket = match bind(guest) {
@@ -106,19 +113,42 @@ mod tests {
 
     #[test]
     fn suggestions_avoid_occupied_ports_preserve_guest_identity_and_release_the_probes() {
-        let occupied = bind(0).unwrap();
-        let free = bind(0).unwrap();
-        let preferred = free.port;
-        drop(free);
-        let ports = suggest(&[occupied.port, preferred]).unwrap();
-        assert_eq!(ports[0].guest, occupied.port);
-        assert_ne!(ports[0].host, occupied.port);
-        assert_eq!(ports[1].host, preferred);
-        assert_eq!(ports[1].guest, preferred);
-        assert_ne!(ports[0].host, ports[1].host);
-        check(&ports).unwrap();
-        let _first = bind(ports[0].host).unwrap();
-        let _second = bind(ports[1].host).unwrap();
+        use std::rc::{Rc, Weak};
+
+        let mut preferred = Weak::new();
+        let mut fallback = Weak::new();
+        let ports = suggest_with(&[8080, 8081], |requested| {
+            let owner = Rc::new(());
+            let port = match requested {
+                8080 => return Err(io::ErrorKind::AddrInUse.into()),
+                8081 => {
+                    preferred = Rc::downgrade(&owner);
+                    8081
+                }
+                0 => {
+                    assert!(
+                        preferred.upgrade().is_some(),
+                        "preferred port must still be held"
+                    );
+                    fallback = Rc::downgrade(&owner);
+                    49152
+                }
+                _ => panic!("unexpected port probe: {requested}"),
+            };
+            Ok(Bound {
+                port,
+                _sockets: owner,
+            })
+        })
+        .unwrap();
+
+        let mappings: Vec<_> = ports
+            .iter()
+            .map(|p| (p.guest, p.host, p.protocol.as_str()))
+            .collect();
+        assert_eq!(mappings, [(8080, 49152, "tcp"), (8081, 8081, "tcp")]);
+        assert!(preferred.upgrade().is_none());
+        assert!(fallback.upgrade().is_none());
     }
 
     #[test]

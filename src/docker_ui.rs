@@ -404,12 +404,28 @@ impl DockerView {
         self.network = None;
         self.resource_tab = resources::Tab::Overview;
         self.storage_selected = None;
-        self.details = None;
         self.live_logs.reset();
         self.container_tab = ContainerTab::Overview;
-        self.rows.clear();
-        self.list_entries.invalidate();
-        self.valid = false;
+        if destination == Kind::Containers && self.menu_valid && self.inventory_matches(runtime) {
+            self.show_cached_containers();
+            self.selected = self
+                .selected
+                .take()
+                .filter(|id| self.rows.iter().any(|row| row["ID"].as_str() == Some(id)));
+            if self.details.as_ref().map(|d| &d.id) != self.selected.as_ref() {
+                self.details = None;
+            }
+        } else {
+            self.details = None;
+            self.rows.clear();
+            if destination == Kind::Containers {
+                self.projects.clear();
+                self.projects_valid = false;
+                self.selected = None;
+            }
+            self.list_entries.invalidate();
+            self.valid = false;
+        }
         self.text.clear();
         self.opened = true;
         if !cfg!(windows) {
@@ -1909,6 +1925,11 @@ impl DockerView {
                                 Kind::Volumes => count(self.rows.len(), "volume"),
                                 Kind::Networks => count(self.rows.len(), "network"),
                             }
+                        } else if matches!(
+                            self.pending,
+                            Some(Action::ContainerInventory | Action::Prepare)
+                        ) {
+                            "This computer".into()
                         } else if self.pending.is_some() {
                             "Connecting to the Smol engine…".into()
                         } else {
@@ -2167,14 +2188,16 @@ impl DockerView {
                 ui.add_space(70.0);
                 ui.vertical_centered(|ui| {
                     ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first project"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {"Loading containers…"}else{"Couldn’t load containers"});
-                    ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Open your project folder or run a container to start your app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
+                    if self.valid || self.pending.is_none() {
+                        ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Open your project folder or run a container to start your app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
+                    }
                     ui.add_space(16.0);
                     if self.valid && self.kind == Kind::Containers && query.is_empty() {
                         if ui.add_enabled(self.pending.is_none(),design::primary(ui, "Open project…")).clicked() { self.open_project(frame, &ctx); }
                         if ui.add_enabled(self.pending.is_none(),egui::Button::new("Run a container…")).clicked() { self.open_run_container(runtime,None); }
                     }
                     if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop or OrbStack…")).clicked() { self.open_migration(runtime); }
-                    if !self.valid && ui.add_enabled(self.pending.is_none(),design::primary(ui, "Refresh")).clicked(){self.refresh(runtime);}
+                    if !self.valid && self.pending.is_none() && ui.add(design::primary(ui, "Refresh")).clicked(){self.refresh(runtime);}
                 });
             }
 

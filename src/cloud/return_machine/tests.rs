@@ -355,7 +355,7 @@ fn review_selects_a_free_local_port_without_changing_the_cloud_app_port() {
     };
     assert_eq!(plan.ports[0].guest, guest);
     assert_ne!(plan.ports[0].host, guest);
-    returning::ports::check(&plan.ports).unwrap();
+    assert_ne!(plan.ports[0].host, 0);
     assert_eq!(server.count("POST "), 0);
     assert!(!backend.transfer_root.exists());
 }

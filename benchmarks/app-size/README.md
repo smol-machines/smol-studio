@@ -1,6 +1,6 @@
 # App size on Apple Silicon
 
-We measured disk space allocated to each macOS app bundle on the M4 Max. Studio includes its engine, CLI, Docker tools, and guest templates. VM disks, container images, volumes, caches, and any helpers installed outside the app bundle are outside this measurement.
+We measured the installed Apple Silicon bundles on an M4 Max running macOS 26.1. Studio came from the [public 1.0.0 preview 1 DMG](https://github.com/smol-machines/smol-studio-downloads/releases/tag/v1.0.0-preview.1) and included kubectl v1.37.2. Studio includes its engine, CLI, Docker tools, and guest templates. VM disks, container images, volumes, caches, and any helpers installed outside the app bundle are outside this measurement.
 
 | App | Version | Bundle size |
 | --- | --- | ---: |
@@ -8,9 +8,9 @@ We measured disk space allocated to each macOS app bundle on the M4 Max. Studio 
 | Docker Desktop | 4.56.0 | 2,219 MiB |
 | OrbStack | 2.2.5 | 702 MiB |
 
-On the M1 mini, Studio and OrbStack occupied the same space as on the M4 Max. Docker Desktop 4.99.0 occupied 2,136 MiB, so Studio’s bundle used 84% less space there too. [M1 size measurements](m1-mini.tsv)
+In the earlier M1 mini test, Studio occupied 347 MiB and OrbStack occupied 702 MiB. Docker Desktop 4.99.0 occupied 2,136 MiB, so Studio’s bundle used 84% less space there too. [M1 size measurements](m1-mini.tsv)
 
-Studio’s compressed ZIP was 150,279,505 bytes (143 MiB). The three-way comparison uses the expanded bundles. The exact allocation can vary by filesystem. [Recorded KiB](m4-max.tsv)
+The public preview DMG is 164,031,207 bytes (156.4 MiB). The table compares installed bundles. [Preview 1 measurements in KiB](m4-max-preview-1.tsv) · [Earlier M4 Max measurements](m4-max.tsv)
 
 ## Reproduce
 

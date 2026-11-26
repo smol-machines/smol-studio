@@ -61,3 +61,30 @@ fn builder_header_keeps_actions_visible_and_aligned() {
         }
     }
 }
+
+#[test]
+fn engine_startup_and_connection_checks_show_distinct_status() {
+    let ctx = egui::Context::default();
+    design::theme(&ctx);
+    let mut view = DockerView::new(&ctx);
+    let runtime = Runtime {
+        executable: "unused".into(),
+        state_dir: None,
+    };
+    for (action, label) in [
+        (Action::Prepare, "Starting container engine…"),
+        (Action::Status, "Checking engine connection…"),
+    ] {
+        view.pending = Some(action);
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            view.connection_content(ui, &runtime)
+        });
+        output.textures_delta.clear();
+        assert!(
+            output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == label)
+            }),
+            "missing {label}"
+        );
+    }
+}

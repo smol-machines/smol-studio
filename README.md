@@ -10,15 +10,19 @@
 
 # Smol Studio
 
-A Docker Desktop replacement for containers, Compose, Kubernetes, and Linux VMs on macOS and Linux. In our M4 Max idle web server test, Studio had **61% lower memory usage** and **82% lower CPU utilization** than Docker Desktop.
+Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by smolvm. In our M4 Max idle web server test, Studio had **61% lower memory usage** and **82% lower CPU utilization** than Docker Desktop.
 
 ![Linux VM console in Smol Studio](assets/machine-console.png)
 
 ## Try Studio
 
+[Download the Apple Silicon preview (DMG)](https://github.com/smol-machines/smol-studio-downloads/releases/download/v1.0.0-preview.1/smol-studio-1.0.0-darwin-arm64.dmg). Open the DMG and drag **Smol Studio** to **Applications**. This build is ad hoc signed and has not been notarized by Apple. [First-launch instructions and checksum](https://github.com/smol-machines/smol-studio-downloads#apple-silicon-preview)
+
 Local containers, Compose, Kubernetes, and Linux VMs work without a Smol account. Sign in to use Smol Cloud.
 
-Choose **Home → Open project…**, select your Compose folder, and click **Run project**. Check the services with `docker --context smol compose ps`.
+Docker and Compose use a shared VM that mounts your home directory for project bind mounts. Choose **Home → Open project…**, select your Compose folder, and click **Run project**. Check the services with `docker --context smol compose ps`.
+
+For a separate sandbox, choose **Machines → New machine → On this computer**. Each machine has its own Linux kernel. Host folder sharing is opt-in. To run offline, turn off **Allow outbound network access** and leave published ports empty.
 
 To run from source, use Rust 1.95+ and `cargo run --locked --bin smol-studio`. Containers require the Smol CLI, a compatible smolvm engine, and Docker CLI with Compose. The macOS package bundles them. Local VMs on Linux require access to `/dev/kvm`. [macOS build instructions](packaging/README.md)
 
