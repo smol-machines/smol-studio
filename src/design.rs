@@ -964,7 +964,7 @@ fn fonts(ctx: &egui::Context) {
 }
 
 pub fn brand_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let key = egui::Id::new("smol-brand");
+    let key = egui::Id::unique("smol-brand");
     if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(key)) {
         return texture;
     }
