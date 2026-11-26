@@ -358,6 +358,15 @@ impl DockerView {
         self.pending.is_some()
     }
 
+    pub fn can_navigate(&self) -> bool {
+        self.pending.is_none()
+            || (matches!(self.pending, Some(Action::Prepare)) && self.agent.is_none())
+    }
+
+    pub fn start_engine(&mut self, runtime: &Runtime) {
+        self.submit(runtime, Action::Prepare);
+    }
+
     fn can_choose_project(&self) -> bool {
         self.pending.is_none()
             || matches!(
@@ -384,7 +393,7 @@ impl DockerView {
     }
 
     pub fn navigate(&mut self, runtime: &Runtime, destination: Kind) {
-        if self.pending.is_some() {
+        if !self.can_navigate() {
             return;
         }
         self.migration_after_prepare = false;
@@ -552,7 +561,9 @@ impl DockerView {
     }
     fn refresh(&mut self, runtime: &Runtime) {
         if !self.connected() {
-            if self.pending.is_none() {
+            if matches!(self.pending, Some(Action::Prepare)) {
+                self.refresh_after_check = true;
+            } else if self.pending.is_none() {
                 self.error = None;
                 self.refresh_after_check = true;
                 self.submit(runtime, Action::Prepare);
@@ -1127,7 +1138,9 @@ impl DockerView {
                     {
                         self.valid = false;
                     }
-                    if done.action.mutates() {
+                    if matches!(done.action, Action::Prepare) {
+                        self.refresh_after_check = false;
+                    } else if done.action.mutates() {
                         self.refresh(runtime);
                     }
                     self.error = Some(e);
