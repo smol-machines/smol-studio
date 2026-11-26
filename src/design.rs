@@ -773,7 +773,6 @@ pub fn resource_row(
     response.on_hover_text(format!("{name}\n{subtitle}"))
 }
 
-/// A shared identity block keeps machine and container inspectors aligned.
 fn framed_icon(ui: &egui::Ui, rect: egui::Rect, kind: Icon, inset: f32, color: Color32) {
     if matches!(kind, Icon::Machine) {
         icon(ui.painter(), rect, kind, color);
@@ -789,6 +788,7 @@ fn framed_icon(ui: &egui::Ui, rect: egui::Rect, kind: Icon, inset: f32, color: C
     }
 }
 
+/// A shared identity block keeps machine and container inspectors aligned.
 pub fn workload_heading(
     ui: &mut egui::Ui,
     kind: Icon,
