@@ -45,7 +45,6 @@ pub struct Studio {
     agent_bridge: Option<smol_studio::agents::Bridge>,
     agent_error: Option<String>,
     machine_agent: Option<agents::Pending>,
-    brand: egui::TextureHandle,
     appearance: crate::appearance::Appearance,
     visibility: crate::visibility::Visibility,
     desktop_menu: crate::desktop_menu::DesktopMenu,
@@ -168,7 +167,6 @@ impl Studio {
             agent_bridge: None,
             agent_error: None,
             machine_agent: None,
-            brand: design::brand_texture(&cc.egui_ctx),
             appearance: crate::appearance::Appearance::new(&cc.egui_ctx),
             visibility: crate::visibility::Visibility::new(&cc.egui_ctx),
             desktop_menu: crate::desktop_menu::DesktopMenu::new(&cc.egui_ctx),
@@ -660,7 +658,10 @@ impl Studio {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.add(egui::Image::new((self.brand.id(), Vec2::splat(32.0))));
+                    ui.add(egui::Image::new((
+                        design::brand_texture(ui.ctx()).id(),
+                        Vec2::splat(32.0),
+                    )));
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
                         ui.horizontal(|ui| {

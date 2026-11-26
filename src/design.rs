@@ -202,14 +202,12 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
             painter.circle_filled(point(0.75, 0.7), 1.5, color);
         }
         Icon::Machine => {
-            painter.rect_stroke(
-                egui::Rect::from_min_max(point(0.0, 0.05), point(1.0, 0.75)),
-                2,
-                stroke,
-                egui::StrokeKind::Inside,
+            painter.image(
+                brand_texture(painter.ctx()).id(),
+                rect,
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
             );
-            painter.line_segment([point(0.5, 0.75), point(0.5, 1.0)], stroke);
-            painter.line_segment([point(0.25, 1.0), point(0.75, 1.0)], stroke);
         }
         Icon::Cloud => {
             painter.add(egui::Shape::line(
@@ -960,16 +958,22 @@ fn fonts(ctx: &egui::Context) {
 }
 
 pub fn brand_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let key = egui::Id::new("smol-brand");
+    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(key)) {
+        return texture;
+    }
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/brand-mark.png"))
         .expect("bundled brand mark");
-    ctx.load_texture(
+    let texture = ctx.load_texture(
         "smol-brand",
         egui::ColorImage::from_rgba_unmultiplied(
             [icon.width as usize, icon.height as usize],
             &icon.rgba,
         ),
         egui::TextureOptions::LINEAR,
-    )
+    );
+    ctx.data_mut(|data| data.insert_temp(key, texture.clone()));
+    texture
 }
 
 pub fn heading(text: &str, size: f32) -> RichText {
