@@ -14,6 +14,7 @@ import tomllib
 import zipfile
 from runtime_bundle import validate_gpu_assets, archive_guest_rootfs, pair_cli_engine, select_guest_archive, seal_runtime, share_runtime_assets, validate_disk_templates, validate_matching_runtimes, validate_studio_capabilities, extract_runtime_tar, verify_macos_archive
 from docker_tools import bundle as bundle_docker_tools, target, verify_machine
+from container_engine_image import bundle_engine_image
 from linux_install import write_manifest
 from macos_compatibility import inspect_bundle
 from runtime_firmware import validate_firmware
@@ -118,6 +119,8 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.copytree(cli, resources / 'runtime', symlinks=True)
     shutil.copytree(engine, resources / 'engine', symlinks=True)
     docker_tools = bundle_docker_tools(resources / 'docker', args.tool_cache, system, arch)
+    if (system, arch) == ('darwin', 'arm64'):
+        bundle_engine_image(resources / 'docker' / 'engine-image.tar', args.tool_cache)
     if system in ('darwin', 'linux'):
         pair_cli_engine(resources / 'runtime', resources / 'engine')
         # Guest-only symlinks are invalid host links under strict macOS signing.
