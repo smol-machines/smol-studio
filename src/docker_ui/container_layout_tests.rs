@@ -88,3 +88,22 @@ fn engine_startup_and_connection_checks_show_distinct_status() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn navigation_during_engine_start_waits_for_the_selected_inventory() {
+    let mut view = DockerView::new(&egui::Context::default());
+    let runtime = Runtime {
+        executable: "unused".into(),
+        state_dir: None,
+    };
+    view.pending = Some(Action::Prepare);
+    view.navigate(&runtime, Kind::Images);
+    assert_eq!(view.destination(), Kind::Images);
+    assert!(view.refresh_after_check);
+    assert!(matches!(view.pending, Some(Action::Prepare)));
+
+    view.pending = Some(Action::ContainerInventory);
+    view.navigate(&runtime, Kind::Volumes);
+    assert_eq!(view.destination(), Kind::Images);
+}

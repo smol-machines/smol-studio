@@ -2,6 +2,8 @@
 
 [Current NGINX build and port-reuse results](results/nginx-1.37.3/README.md)
 
+[Desktop launch to Docker readiness on the M1 Mac mini](results/app-launch-m1-mini/README.md)
+
 [First container workspace setup and restart on the M1 Mac mini](results/bundled-engine-m1-mini/README.md)
 
 ## Earlier cold-start and build trials

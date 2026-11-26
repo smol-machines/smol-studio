@@ -12,7 +12,7 @@ impl Studio {
     pub(super) fn set_workload_location(&mut self, kind: Kind, location: Location) {
         self.workload_selection = None;
         if location != Location::Cloud && self.docker.destination() != kind {
-            if self.docker.navigating() {
+            if !self.docker.can_navigate() {
                 return;
             }
             self.docker.navigate(&self.runtime, kind);
