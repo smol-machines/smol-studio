@@ -463,6 +463,11 @@ impl DockerView {
     pub fn mutating(&self) -> bool {
         self.pending.as_ref().is_some_and(Action::mutates) || self.local_apps.setting_up()
     }
+    pub fn blocks_agent_requests(&self) -> bool {
+        self.local_apps.setting_up()
+            || (self.pending.as_ref().is_some_and(Action::mutates)
+                && !matches!(self.pending, Some(Action::Prepare)))
+    }
     pub fn status(&self) -> &str {
         if self.agent_observing() {
             return &self.activity;

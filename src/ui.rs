@@ -264,7 +264,7 @@ impl Studio {
                 || self.kubernetes.mutating()
                 || self.kubernetes.agent_active()
                 || self.cloud.mutating()
-                || self.docker.mutating()
+                || self.docker.blocks_agent_requests()
                 || self.docker.agent_active()
                 || self.machine_agent.is_some()
                 || self.settings_candidate.is_some()
