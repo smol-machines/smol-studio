@@ -85,6 +85,7 @@ impl Operation {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Project {
+            #[serde(default)]
             files: Vec<std::path::PathBuf>,
             name: Option<String>,
             #[serde(default)]
@@ -119,8 +120,16 @@ impl Operation {
             }
             "studio_run_project" => {
                 let project: Project = decode(arguments)?;
+                // Same detection as the desktop's Open project, limited to the given folder.
+                let files = match (&project.project_dir, project.files.is_empty()) {
+                    (Some(directory), true) => Source::from_directory(directory)?.files,
+                    (None, true) => {
+                        return Err("Supply Compose files, or a project_dir containing one.".into());
+                    }
+                    _ => project.files,
+                };
                 let source = Source {
-                    files: project.files,
+                    files,
                     name: project.name,
                     env_files: project.env_files,
                     profiles: project.profiles,
@@ -182,9 +191,9 @@ pub fn tools() -> Value {
         (
             "studio_run_project",
             "Run project",
-            "Build and run a Compose project using Studio's selected engine, automatically preparing local tools and saving the project for the desktop; use studio_container_inspect on the returned containers to get app addresses and published ports.",
+            "Build and run a Compose project using Studio's selected engine, automatically preparing local tools and saving the project for the desktop. Supply files, or only project_dir to use the standard Compose files in that folder; use studio_container_inspect on the returned containers to get app addresses and published ports.",
             json!({"files":strings,"name":string,"env_files":strings,"profiles":strings,"project_dir":string}),
-            json!(["files"]),
+            json!([]),
             false,
         ),
         (
@@ -253,5 +262,25 @@ mod tests {
         assert!(up);
         assert_eq!(source.files, [file]);
         assert_eq!(source.profiles, ["dev"]);
+    }
+
+    #[test]
+    fn project_folder_alone_selects_its_standard_compose_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("compose.yaml");
+        std::fs::write(&file, "services: {}\n").unwrap();
+        let op =
+            Operation::parse("studio_run_project", json!({"project_dir": folder.path()})).unwrap();
+        let Some(Action::Compose { source, .. }) = op.action() else {
+            panic!("wrong operation")
+        };
+        assert_eq!(source.files, [file]);
+        assert_eq!(source.project_dir.as_deref(), Some(folder.path()));
+
+        let empty = tempfile::tempdir().unwrap();
+        assert!(
+            Operation::parse("studio_run_project", json!({"project_dir": empty.path()})).is_err()
+        );
+        assert!(Operation::parse("studio_run_project", json!({})).is_err());
     }
 }

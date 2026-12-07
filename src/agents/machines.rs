@@ -53,7 +53,11 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
     struct Port {
         host: u16,
         guest: u16,
+        #[serde(default = "tcp")]
         protocol: crate::machine_settings::Protocol,
+    }
+    fn tcp() -> crate::machine_settings::Protocol {
+        crate::machine_settings::Protocol::Tcp
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -281,7 +285,7 @@ pub(super) fn tools() -> Vec<Value> {
     [
         ("studio_local_machines", "List local machines", "List fresh local Linux machine state and published ports from Studio's selected runtime; excludes container, builder and Kubernetes infrastructure.", json!({}), json!([]), true),
         ("studio_local_machine", "Control local machine", "Inspect, start, stop, pause, resume, delete, read logs, execute a shell command or obtain a durable private app URL for an existing local machine by its exact inventory name. Delete requires a stopped machine. Exec output includes its exit status and is bounded to 75 seconds; stop and pause preserve storage. Mutations reuse Studio's app-route holds. app_url requires a published TCP guest port, needs no cloud sign-in, and returns an address available while Studio is open without changing the clipboard or browser.", json!({"name":string,"action":{"type":"string","enum":["inspect","start","stop","pause","resume","delete","logs","exec","app_url"]},"command":string,"port":{"type":"integer","minimum":1,"maximum":65535}}), json!(["name","action"]), false),
-        ("studio_create_local_machine", "Create local machine", "Create a local Linux machine through Studio; then start it with studio_local_machine. Defaults: up to 4 CPUs, 8192 MiB RAM, networking enabled, SSH agent disabled. Returns refreshed inventory after completion.", json!({"name":string,"image":string,"cpus":{"type":"integer","minimum":1,"maximum":NewMachine::local_cpu_limit()},"memory_mib":{"type":"integer","minimum":256,"maximum":262144},"rosetta":{"type":"boolean","description":"Run Intel Linux binaries on Apple Silicon"},"gpu":{"type":"boolean","description":"Enable guest Vulkan on macOS or Linux. Use ubuntu:24.04 for bundled drivers."},"gpu_vram_mib":{"type":"integer","minimum":1,"description":"GPU memory in MiB. Requires gpu."},"network":{"type":"boolean"},"ssh_agent":{"type":"boolean"},"init_script":string,"folders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":string,"guest":string,"read_only":{"type":"boolean"}}}},"ports":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest","protocol"],"properties":{"host":{"type":"integer","minimum":1,"maximum":65535},"guest":{"type":"integer","minimum":1,"maximum":65535},"protocol":{"type":"string","enum":["tcp","udp"]}}}}}), json!(["name","image"]), false),
+        ("studio_create_local_machine", "Create local machine", "Create a local Linux machine through Studio; then start it with studio_local_machine. Defaults: up to 4 CPUs, 8192 MiB RAM, networking enabled, SSH agent disabled. Returns refreshed inventory after completion.", json!({"name":string,"image":string,"cpus":{"type":"integer","minimum":1,"maximum":NewMachine::local_cpu_limit()},"memory_mib":{"type":"integer","minimum":256,"maximum":262144},"rosetta":{"type":"boolean","description":"Run Intel Linux binaries on Apple Silicon"},"gpu":{"type":"boolean","description":"Enable guest Vulkan on macOS or Linux. Use ubuntu:24.04 for bundled drivers."},"gpu_vram_mib":{"type":"integer","minimum":1,"description":"GPU memory in MiB. Requires gpu."},"network":{"type":"boolean"},"ssh_agent":{"type":"boolean"},"init_script":string,"folders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":string,"guest":string,"read_only":{"type":"boolean"}}}},"ports":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":{"type":"integer","minimum":1,"maximum":65535},"guest":{"type":"integer","minimum":1,"maximum":65535},"protocol":{"type":"string","enum":["tcp","udp"],"description":"Defaults to tcp."}}}}}), json!(["name","image"]), false),
     ].into_iter().map(|(name,title,description,properties,required,read_only)| json!({
         "name":name,"title":title,"description":description,
         "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
@@ -334,6 +338,21 @@ mod tests {
             args["cpus"] = cpus;
             assert!(parse(tool, args).is_err());
         }
+    }
+
+    #[test]
+    fn published_ports_default_to_tcp() {
+        let args = json!({"name":"vm","image":"alpine","ports":[
+            {"host":8080,"guest":80},
+            {"host":5353,"guest":53,"protocol":"udp"}
+        ]});
+        let LocalMachine::Create(machine) = parse("studio_create_local_machine", args).unwrap()
+        else {
+            panic!("expected a local create request");
+        };
+        use crate::machine_settings::Protocol;
+        let protocols: Vec<_> = machine.ports.iter().map(|p| p.protocol).collect();
+        assert_eq!(protocols, [Protocol::Tcp, Protocol::Udp]);
     }
 
     #[test]
