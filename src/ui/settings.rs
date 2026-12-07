@@ -172,24 +172,29 @@ impl Studio {
             ui.set_width(ui.available_width());
             ui.label(design::heading("Agent tools", 18.0));
             ui.label("Connect an MCP client to the open Studio app.");
-            if let Some(error) = &self.agent_error {
-                ui.label(error);
-            } else if ui.button("Copy agent configuration").clicked() {
-                self.settings_agent_result =
-                    Some(smol_studio::agents::configuration().map(|configuration| {
-                        ui.ctx().copy_text(configuration);
-                    }));
-            }
-            match &self.settings_agent_result {
-                Some(Ok(())) => {
-                    ui.label("Configuration copied. Paste it into your MCP client.");
-                }
-                Some(Err(error)) => {
-                    design::error_notice(ui, "Could not copy agent configuration.", error)
-                }
-                None => {}
-            }
+            self.agent_connection(ui);
         });
+    }
+
+    /// Shared by Home and Settings so both report the same copy result.
+    pub(super) fn agent_connection(&mut self, ui: &mut egui::Ui) {
+        if let Some(error) = &self.agent_error {
+            ui.label(error);
+        } else if ui.button("Copy agent configuration").clicked() {
+            self.settings_agent_result =
+                Some(smol_studio::agents::configuration().map(|configuration| {
+                    ui.ctx().copy_text(configuration);
+                }));
+        }
+        match &self.settings_agent_result {
+            Some(Ok(())) => {
+                ui.label("Configuration copied. Paste it into your MCP client.");
+            }
+            Some(Err(error)) => {
+                design::error_notice(ui, "Could not copy agent configuration.", error)
+            }
+            None => {}
+        }
     }
 
     fn desktop_settings(&mut self, ui: &mut egui::Ui) {

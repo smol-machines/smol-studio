@@ -15,6 +15,32 @@ impl Studio {
                         .color(design::palette(ui).muted));
                     ui.add_space(22.0);
 
+                    design::card(ui.ctx()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(design::heading("Give your agent a machine", 17.0));
+                        ui.label("Connect Claude Code, Codex or another MCP client. Your agent can create machines, run commands in them and move them to the cloud, and you can watch its work here.");
+                        ui.add_space(10.0);
+                        self.agent_connection(ui);
+                    });
+                    ui.add_space(12.0);
+
+                    design::card(ui.ctx()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(design::heading("Virtual Machines", 17.0));
+                        ui.label("Create a machine for your tools, terminal and files, or open an existing local or cloud machine.");
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.add_enabled(self.local_ready(), egui::Button::new("New machine…")).clicked() {
+                                self.workspace = Workspace::Machines;
+                                self.create = Some(crate::new_machine_ui::Editor::default());
+                            }
+                            if ui.button("Open machines").clicked() {
+                                self.navigate(Destination::Machines);
+                            }
+                        });
+                    });
+                    ui.add_space(12.0);
+
                     if !cfg!(windows) {
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -48,21 +74,6 @@ impl Studio {
                         ui.add_space(12.0);
                     }
 
-                    design::card(ui.ctx()).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(design::heading("Virtual Machines", 17.0));
-                        ui.label("Create a machine for your tools, terminal and files, or open an existing local or cloud machine.");
-                        ui.add_space(10.0);
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.add_enabled(self.local_ready(), egui::Button::new("New machine…")).clicked() {
-                                self.workspace = Workspace::Machines;
-                                self.create = Some(crate::new_machine_ui::Editor::default());
-                            }
-                            if ui.button("Open machines").clicked() {
-                                self.navigate(Destination::Machines);
-                            }
-                        });
-                    });
                 });
             });
     }
