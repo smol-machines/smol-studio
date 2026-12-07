@@ -229,8 +229,16 @@ fn install_at(bundle: &Path, config: &Path) -> Result<(), String> {
         .write(true)
         .open(lock_path)
         .map_err(|e| e.to_string())?;
-    fs2::FileExt::try_lock_exclusive(&lock)
-        .map_err(|_| "Docker tools setup is already running.")?;
+    // A child process another thread is spawning can hold a copy of a just-released
+    // lock until it execs, so only a lock that stays held means another setup is running.
+    let mut attempts = 0;
+    while fs2::FileExt::try_lock_exclusive(&lock).is_err() {
+        attempts += 1;
+        if attempts == 50 {
+            return Err("Docker tools setup is already running.".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     for name in names {
         install_owned_tool(&bundle.join("cli-plugins").join(name), &directory)?;
     }

@@ -626,8 +626,19 @@ async fn route_replacement_revokes_old_tls_connections_and_gateway_shutdown_rele
         StatusCode::OK
     );
     drop(fixture.gateway.take());
-    assert!(tokio::net::TcpStream::connect(fixture.https).await.is_err());
-    assert!(tokio::net::TcpStream::connect(fixture.http).await.is_err());
+    assert!(released(fixture.https).await);
+    assert!(released(fixture.http).await);
+}
+
+/// A process another test is spawning can hold a copy of the closed listener until it execs.
+async fn released(address: std::net::SocketAddr) -> bool {
+    for _ in 0..200 {
+        if tokio::net::TcpStream::connect(address).await.is_err() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    false
 }
 
 #[tokio::test(flavor = "current_thread")]

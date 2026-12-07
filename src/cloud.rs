@@ -1207,7 +1207,12 @@ mod tests {
                 let request = String::from_utf8(bytes).unwrap();
                 let body = respond(&request, body);
                 let _ = tx.send(request);
-                write!(socket, "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                // A client that cancelled may already have closed its connection.
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
             }
         });
         (endpoint, rx, join)
