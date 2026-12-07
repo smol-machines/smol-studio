@@ -64,6 +64,21 @@ impl Identity {
     }
 }
 
+/// An older engine rejects options Studio relies on; name the engine instead of relaying its usage text.
+fn explain_outdated_engine(error: String, engine: &std::ffi::OsStr) -> String {
+    let option = error
+        .split("unexpected argument '")
+        .nth(1)
+        .and_then(|rest| rest.split('\'').next());
+    match option {
+        Some(option) => format!(
+            "The smolvm engine at {} does not support {option}, which this version of Studio requires. Update smolvm, or install the Smol CLI and engine that match this Studio.",
+            Path::new(engine).display()
+        ),
+        None => error,
+    }
+}
+
 pub(crate) fn prepare(
     runtime: &Runtime,
     cli: &Path,
@@ -146,7 +161,12 @@ pub(crate) fn prepare(
             "dockerd",
             "--host=unix:///var/run/docker.sock",
         ]);
-        run(&args, 120)?;
+        run(&args, 120).map_err(|error| {
+            let engine = runtime
+                .engine_command(&[])
+                .map(|c| c.get_program().to_owned());
+            explain_outdated_engine(error, engine.as_deref().unwrap_or("smolvm".as_ref()))
+        })?;
     }
     let dir = run(&["machine", "data-dir", "--name", NAME], 15)?;
     let dir = std::str::from_utf8(&dir)
@@ -219,4 +239,21 @@ pub(crate) fn prepare(
         )?;
     }
     crate::docker_tools::prepare_plugins()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::explain_outdated_engine;
+
+    #[test]
+    fn an_engine_that_rejects_a_required_option_is_named_and_other_errors_are_kept() {
+        let usage = "error: unexpected argument '--auto-ports' found\n\n  tip: a similar argument exists: '--auto-graph'\n\nUsage: smolvm machine create --name <NAME>";
+        let message = explain_outdated_engine(usage.into(), "/opt/old/smolvm".as_ref());
+        assert!(message.contains("/opt/old/smolvm") && message.contains("--auto-ports"));
+        assert!(!message.contains("Usage:"));
+        assert_eq!(
+            explain_outdated_engine("image pull failed".into(), "smolvm".as_ref()),
+            "image pull failed"
+        );
+    }
 }
