@@ -152,3 +152,21 @@ fn creation_uses_the_same_request_and_validation_as_the_desktop() {
         .is_err()
     );
 }
+
+#[test]
+fn a_started_machine_runs_commands_before_its_published_port_answers() {
+    let current = snapshot("started", false);
+    let run = parse(
+        "studio_cloud_machine",
+        json!({"account":"t-one","id":"m-one","action":"exec","command":"./serve"}),
+    )
+    .unwrap();
+    assert!(run.prepare(&current).unwrap().is_some());
+    let url = parse(
+        "studio_cloud_machine",
+        json!({"account":"t-one","id":"m-one","action":"app_url","port":8080}),
+    )
+    .unwrap();
+    assert!(url.prepare(&current).err().unwrap().contains("ready: false"));
+    assert!(run.prepare(&snapshot("stopped", false)).is_err());
+}

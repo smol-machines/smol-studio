@@ -145,7 +145,7 @@ impl Console {
             });
             ui.label(
                 RichText::new(if !ready {
-                    "Start this machine and wait for it to be ready."
+                    "Start this machine to run commands in it."
                 } else if !allowed {
                     "Your account does not have permission to run commands."
                 } else {

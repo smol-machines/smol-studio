@@ -224,7 +224,10 @@ impl Cloud {
                         machine.state.as_str(),
                         "created" | "stopped" | "error" | "paused"
                     ),
-                    Action::Exec | Action::AppUrl => machine.is_started() && machine.is_ready(),
+                    // The cloud reports a machine with published ports ready once they answer,
+                    // and a command is how the app behind them gets started.
+                    Action::Exec => machine.is_started(),
+                    Action::AppUrl => machine.is_started() && machine.is_ready(),
                 };
                 if !allowed {
                     return Err(format!(

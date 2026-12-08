@@ -697,7 +697,7 @@ impl CloudView {
         ui.add_space(10.0);
         ui.add_enabled_ui(self.valid && !self.pending, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if machine.is_ready()
+                if machine.is_started()
                     && ui
                         .add_enabled(
                             identity.allows("machine:exec"),
@@ -806,7 +806,7 @@ impl CloudView {
             if let Some(command) = self.console.show(
                 ui,
                 self.valid && !self.pending,
-                machine.is_ready(),
+                machine.is_started(),
                 identity.allows("machine:exec"),
             ) {
                 self.machine(machine.id.clone(), MachineAction::Exec(command));
