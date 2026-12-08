@@ -167,6 +167,11 @@ fn a_started_machine_runs_commands_before_its_published_port_answers() {
         json!({"account":"t-one","id":"m-one","action":"app_url","port":8080}),
     )
     .unwrap();
-    assert!(url.prepare(&current).err().unwrap().contains("ready: false"));
+    assert!(
+        url.prepare(&current)
+            .err()
+            .unwrap()
+            .contains("ready: false")
+    );
     assert!(run.prepare(&snapshot("stopped", false)).is_err());
 }
