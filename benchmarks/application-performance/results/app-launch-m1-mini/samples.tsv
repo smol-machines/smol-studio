@@ -1,0 +1,10 @@
+trial	desktop	workspace	elapsed_ms
+1	Docker Desktop	restart	3465
+1	Studio	fresh	7889
+1	Studio	restart	916
+2	Docker Desktop	restart	3053
+2	Studio	fresh	6208
+2	Studio	restart	1011
+3	Docker Desktop	restart	3004
+3	Studio	fresh	6206
+3	Studio	restart	918
