@@ -98,7 +98,7 @@ pub(crate) fn prepare(
     let machine = machines.iter().find(|m| m.name == NAME);
     let rosetta = cfg!(all(target_os = "macos", target_arch = "aarch64"))
         && Path::new("/Library/Apple/usr/libexec/oah/RosettaLinux/rosetta").is_file();
-    let mut creating_from_archive = false;
+    let mut created = false;
     if let Some(machine) = machine {
         if !owns(machine) {
             return Err(format!(
@@ -128,7 +128,7 @@ pub(crate) fn prepare(
         let archive = crate::docker_cli::bundled_directory()
             .map(|directory| directory.join("engine-image.tar"))
             .filter(|path| path.is_file());
-        creating_from_archive = archive.is_some();
+        created = true;
         let image = match archive.as_deref() {
             Some(path) => path.to_str().ok_or("Invalid bundled engine image path.")?,
             None => IMAGE.trim(),
@@ -196,8 +196,8 @@ pub(crate) fn prepare(
         let mut start = runtime.engine_command(&["machine", "start", "--name", NAME])?;
         start.env("SMOL_NO_HOT_RELOAD", "1");
         // Studio creates one shared daemon. A reusable image seed would boot a
-        // second VM and unpack the same archive before the real VM starts.
-        if creating_from_archive {
+        // second VM and unpack the same image before the real VM starts.
+        if created {
             start.env("SMOLVM_IMAGE_SEEDS", "0");
         }
         capture(&mut start, Duration::from_secs(600), 8 << 20, stop)?;
