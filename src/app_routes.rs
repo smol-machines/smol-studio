@@ -459,8 +459,8 @@ impl Registry {
             let mut random = [0u8; 16];
             getrandom::fill(&mut random).map_err(|_| "Cannot allocate an app identity.")?;
             let id: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-            let listener = Tunnel::bind_http(0, &format!("smol-{id}"))
-                .map_err(|_| "Cannot reserve an app address.")?;
+            let listener =
+                reserve(&format!("smol-{id}")).map_err(|_| "Cannot reserve an app address.")?;
             let row = Saved {
                 id: id.clone(),
                 port: listener.address().port(),
@@ -771,10 +771,20 @@ impl Registry {
     }
 }
 
+/// Reserve a new app address on a free port that the system chooses.
+#[cfg(not(test))]
+fn reserve(name: &str) -> smolmachines::Result<Tunnel> {
+    Tunnel::bind_http(0, name)
+}
+#[cfg(test)]
+use tests::reserve;
+
 impl Drop for Registry {
     fn drop(&mut self) {
         self.named.clear();
         self.named_feed.publish(Vec::new());
+        #[cfg(test)]
+        tests::await_released(self);
     }
 }
 
@@ -1117,6 +1127,42 @@ mod tests {
         assert_eq!(fetch(&url).unwrap(), "app");
         shared.suspend_local(&runtime, "dev").unwrap();
         assert!(fetch(&url).is_err());
+    }
+
+    /// Tests reopen saved addresses as a restarted app would, in a process that
+    /// runs other tests. Between closing and reopening, a port the system chose
+    /// could be given to another test's listener, so reserve test addresses on
+    /// ports the system does not assign.
+    pub(super) fn reserve(name: &str) -> smolmachines::Result<Tunnel> {
+        let mut attempts = 0;
+        loop {
+            match Tunnel::bind_http(crate::test_support::unassigned_port(), name) {
+                Err(_) if attempts < 1_000 => attempts += 1,
+                result => return result,
+            }
+        }
+    }
+
+    /// A test that reopens a registry stands for a restart of the app, after
+    /// which nothing holds the old listeners. Within one test process a child
+    /// that another test is spawning can hold a copy of them until it execs,
+    /// so close them here and wait until nothing listens on their ports.
+    pub(super) fn await_released(registry: &mut Registry) {
+        let ports: Vec<u16> = registry
+            .saved
+            .iter()
+            .filter(|row| registry.listeners.contains_key(&row.id))
+            .map(|row| row.port)
+            .collect();
+        registry.listeners.clear();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        for port in ports {
+            while std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
     }
 
     #[test]

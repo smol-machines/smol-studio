@@ -848,7 +848,8 @@ fn ignored_or_unsupported_idle_pause_preserves_owned_machine_without_starting() 
         let bookmark = b.apps().unwrap().local(&source, 8080, 18080, 17).unwrap();
         let record = finished(b.move_machine(plan, &mut |_| {}).unwrap());
         assert!(!record.complete);
-        assert!(record.error.as_deref().unwrap().contains("save its memory"));
+        let error = record.error.as_deref().unwrap();
+        assert!(error.contains("save its memory"), "{error}");
         let saved = journal(&b.transfer_root);
         assert_eq!(saved.machine_id.as_deref(), Some("mach-owned"));
         assert_eq!(saved.checkpoint_id.as_deref(), Some("ckpt-owned"));

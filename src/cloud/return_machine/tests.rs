@@ -245,9 +245,22 @@ impl Drop for Server {
         self.worker.take().unwrap().join().unwrap();
     }
 }
+/// A free local port that stays free for the whole test: a port the system
+/// chose and the fixture released could be given to a parallel test's listener
+/// before the return checks it.
+fn unassigned_port() -> u16 {
+    for _ in 0..10_000 {
+        let port = crate::test_support::unassigned_port();
+        if TcpListener::bind(("127.0.0.1", port)).is_ok()
+            && !matches!(TcpListener::bind(("::1", port)), Err(e) if e.kind() == std::io::ErrorKind::AddrInUse)
+        {
+            return port;
+        }
+    }
+    panic!("no free local port below the system-assigned range");
+}
 fn plan(root: &Path, endpoint: &str) -> Plan {
-    let port = TcpListener::bind("127.0.0.1:0").unwrap();
-    let host = port.local_addr().unwrap().port();
+    let host = unassigned_port();
     fs::write(root.join("host-port"), host.to_string()).unwrap();
     let executable = root.join("smol");
     crate::test_support::write_executable(&executable, r#"#!/bin/sh

@@ -522,6 +522,25 @@ async fn oversized_event_withdraws_routes_without_buffering_an_unbounded_record(
     let _ = task.await;
 }
 
+/// Listen on an address the gateway has released. A child process that
+/// another test is spawning can hold a copy of the closed listener until it
+/// execs, so only an address that stays in use was not released.
+async fn rebind(address: std::net::SocketAddr) -> std::net::TcpListener {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match std::net::TcpListener::bind(address) {
+            Ok(listener) => return listener,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AddrInUse
+                    && std::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            Err(error) => panic!("gateway did not release {address}: {error}"),
+        }
+    }
+}
+
 #[tokio::test]
 async fn managed_gateway_owns_its_subscription_and_releases_listening_socket_on_drop() {
     let fixture = Fake::new();
@@ -542,7 +561,7 @@ async fn managed_gateway_owns_its_subscription_and_releases_listening_socket_on_
     })
     .await;
     drop(gateway);
-    let _rebound = std::net::TcpListener::bind(address).unwrap();
+    let _rebound = rebind(address).await;
     tokio::time::timeout(Duration::from_secs(2), async {
         while session.changed().await {}
     })
@@ -827,7 +846,7 @@ async fn gateway_drop_does_not_wait_for_an_os_credential_prompt() {
     result
         .expect("gateway shutdown waited for credential store")
         .unwrap();
-    let _rebound = std::net::TcpListener::bind(address).unwrap();
+    let _rebound = rebind(address).await;
     tokio::time::timeout(Duration::from_secs(2), async {
         while Arc::strong_count(&gate) > 2 {
             tokio::time::sleep(Duration::from_millis(1)).await;
