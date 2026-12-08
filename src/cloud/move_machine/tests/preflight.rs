@@ -51,8 +51,9 @@ fn unsupported_cloud_keeps_local_work_and_bookmarks_live_before_review_or_move()
         for message in [prepared, moved] {
             assert!(message.contains("has not been paused"));
             assert_eq!(
-                message.contains("no worker ready to restore"),
-                reply.0 == 503
+                message.contains("cannot accept this move right now: no compatible worker."),
+                reply.0 == 503,
+                "{message}"
             );
             assert_eq!(
                 message.contains("after the cloud service is updated"),

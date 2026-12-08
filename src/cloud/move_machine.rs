@@ -165,8 +165,9 @@ impl Backend {
             .map_err(|error| {
                 let reason = match error.status() {
                     Some(404 | 405 | 501) => "This cloud service does not support checking environment transfers yet. Try again after the cloud service is updated.".to_owned(),
-                    // The cloud answers 503 when no ready worker matches the reader.
-                    Some(503) => format!("Smol Cloud has no worker ready to restore {}. Try again later.", requirements.reader()),
+                    // The cloud explains a refusal in its own words: transfers switched off
+                    // during an update, or no worker that can read this machine.
+                    Some(503) => format!("Smol Cloud cannot accept this move right now: {}.", refusal(error.message())),
                     _ => "Cloud could not confirm it can restore this environment.".to_owned(),
                 };
                 format!("{reason} Local work has not been paused.\n{}", cloud_error(error))
@@ -462,6 +463,21 @@ fn require_move_protocol(identity: &Identity) -> Result<()> {
         return Err("This cloud deployment does not support this version of saved-execution transfers. The local machine has not been paused.".into());
     }
     Ok(())
+}
+
+/// The cloud's one-line reason for refusing the compatibility check, bounded for display.
+fn refusal(message: &str) -> String {
+    let line: String = message
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    // The client prefixes the request and status line; keep the cloud's sentence.
+    let line = line
+        .split_once('→')
+        .and_then(|(_, status)| status.split_once(": "))
+        .map_or(line.as_str(), |(_, sentence)| sentence)
+        .trim_end_matches('.');
+    line.chars().take(240).collect()
 }
 
 pub(super) fn cloud_error(error: smol_cloud::Error) -> String {
