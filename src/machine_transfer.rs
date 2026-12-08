@@ -49,6 +49,10 @@ pub struct CheckpointRequirements {
 }
 
 impl CheckpointRequirements {
+    /// What a cloud worker must match to restore this machine, in words.
+    pub fn reader(&self) -> String {
+        format!("{} machines saved by smolvm {}", self.architecture, self.engine_version)
+    }
     pub fn cloud(&self) -> smol_cloud::types::CheckpointRequirements {
         smol_cloud::types::CheckpointRequirements {
             architecture: self.architecture.clone(),

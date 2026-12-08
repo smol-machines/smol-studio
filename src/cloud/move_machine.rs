@@ -164,8 +164,10 @@ impl Backend {
             .check_checkpoint_format_cancellable(&requirements.cloud(), cancel)
             .map_err(|error| {
                 let reason = match error.status() {
-                    Some(404 | 405 | 501) => "This cloud service does not support checking environment transfers yet. Try again after the cloud service is updated.",
-                    _ => "Cloud could not confirm it can restore this environment.",
+                    Some(404 | 405 | 501) => "This cloud service does not support checking environment transfers yet. Try again after the cloud service is updated.".to_owned(),
+                    // The cloud answers 503 when no ready worker matches the reader.
+                    Some(503) => format!("Smol Cloud has no worker ready to restore {}. Try again later.", requirements.reader()),
+                    _ => "Cloud could not confirm it can restore this environment.".to_owned(),
                 };
                 format!("{reason} Local work has not been paused.\n{}", cloud_error(error))
             })?;
