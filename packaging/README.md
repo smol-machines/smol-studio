@@ -2,7 +2,7 @@
 
 In GitHub, open **Actions → Build Apple Silicon preview → Run workflow**. Download the DMG under **Releases**, open it, and drag **Smol Studio** to **Applications**. The same app is also available as a ZIP. Each download has a SHA-256 checksum. Anyone with read access to the private repo can download it. These builds use an ad hoc signature. On a personal Mac, testers who trust the build can use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
 
-Studio bundles Smol CLI and smolvm v1.37.4 from their upstream releases and verifies their [pinned checksums](macos-arm64-inputs.sha256). A Studio version tag matching Cargo.toml attaches the DMG, ZIP, and their checksums to a draft prerelease.
+Studio bundles Smol CLI and smolvm v1.40.5 from their upstream releases and verifies their [pinned checksums](macos-arm64-inputs.sha256). A Studio version tag matching Cargo.toml attaches the DMG, ZIP, and their checksums to a draft prerelease.
 
 ## Build locally with the release inputs
 
