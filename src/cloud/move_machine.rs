@@ -467,10 +467,7 @@ fn require_move_protocol(identity: &Identity) -> Result<()> {
 
 /// The cloud's one-line reason for refusing the compatibility check, bounded for display.
 fn refusal(message: &str) -> String {
-    let line: String = message
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let line: String = message.split_whitespace().collect::<Vec<_>>().join(" ");
     // The client prefixes the request and status line; keep the cloud's sentence.
     let line = line
         .split_once('→')
