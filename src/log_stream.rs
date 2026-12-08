@@ -612,7 +612,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let directory = tempfile::tempdir().unwrap();
         let executable = directory.path().join("chosen smol");
-        std::fs::write(
+        crate::test_support::write_executable(
             &executable,
             "#!/bin/sh\nprintf '[%s]\\n' \"$@\" \"$SMOLVM_DATA_DIR\" \"$NO_COLOR\" \"$RUST_LOG\"\n",
         )

@@ -1301,7 +1301,7 @@ mod tests {
         };
         let root = PathBuf::from(root);
         let executable = root.join("chosen smol");
-        std::fs::write(&executable, r#"#!/bin/sh
+        crate::test_support::write_executable(&executable, r#"#!/bin/sh
 if [ -n "${SMOLVM+x}${SMOLVM_BOOT_BINARY+x}${SMOLVM_LIB_DIR+x}${SMOLVM_AGENT_ROOTFS+x}${SMOLVM_AGENT_ROOTFS_TAR+x}" ]; then
   echo 'runtime override leaked' >&2; exit 7
 fi
@@ -1818,7 +1818,7 @@ esac
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("runtime fixture");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        crate::test_support::write_executable(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         // Read fixture scripts through a stable interpreter: executing a newly
         // written temporary file is filesystem-dependent on CI runners.
@@ -1905,7 +1905,7 @@ esac
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let cli = dir.path().join("cli");
-        std::fs::write(&cli, "#!/bin/sh\ncd -- \"$(dirname -- \"$0\")\" || exit 2\nprintf 'early stdout\\n'\nprintf 'early stderr\\n' >&2\nwhile test ! -f release; do sleep .01; done\ni=0; while test $i -lt 9000; do printf 'verbose diagnostic abcdefghijklmnopqrstuvwxyz\\n' >&2; i=$((i+1)); done\nprintf 'last diagnostic\\n' >&2\nprintf completed > completed\nexit 7\n").unwrap();
+        crate::test_support::write_executable(&cli, "#!/bin/sh\ncd -- \"$(dirname -- \"$0\")\" || exit 2\nprintf 'early stdout\\n'\nprintf 'early stderr\\n' >&2\nwhile test ! -f release; do sleep .01; done\ni=0; while test $i -lt 9000; do printf 'verbose diagnostic abcdefghijklmnopqrstuvwxyz\\n' >&2; i=$((i+1)); done\nprintf 'last diagnostic\\n' >&2\nprintf completed > completed\nexit 7\n").unwrap();
         std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
         let worker = Worker::new(|| {});
         worker

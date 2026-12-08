@@ -554,7 +554,7 @@ mod tests {
     fn fixture() -> (tempfile::TempDir, Runtime) {
         let dir = tempfile::tempdir().unwrap();
         let engine = dir.path().join("smolvm");
-        std::fs::write(
+        crate::test_support::write_executable(
             &engine,
             r#"#!/bin/sh
 printf '[%s]\n' "$@" > "$SMOLVM_DATA_DIR/args"

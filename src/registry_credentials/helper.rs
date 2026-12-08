@@ -135,7 +135,7 @@ mod tests {
     fn helper(script: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("helper");
-        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        crate::test_support::write_executable(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         (root, path)
     }

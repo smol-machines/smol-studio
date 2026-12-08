@@ -193,7 +193,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let executable = dir.path().join("chosen cli");
-        std::fs::write(
+        crate::test_support::write_executable(
             &executable,
             r#"#!/bin/sh
 echo $$ > "$SMOLVM_DATA_DIR/pid"

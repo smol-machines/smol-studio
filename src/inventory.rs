@@ -25,7 +25,7 @@ mod tests {
     fn fixture() -> (tempfile::TempDir, Runtime) {
         let dir = tempfile::tempdir().unwrap();
         let executable = dir.path().join("test cli");
-        std::fs::write(
+        crate::test_support::write_executable(
             &executable,
             r#"#!/bin/sh
 if [ "$2" = ls ]; then

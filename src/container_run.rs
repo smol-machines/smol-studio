@@ -437,7 +437,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
         let script = root.path().join("docker");
-        std::fs::write(
+        crate::test_support::write_executable(
             &script,
             r#"#!/bin/sh
 [ "$1 $2" = '--context smol' ] || exit 9

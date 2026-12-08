@@ -41,7 +41,7 @@ fn cli_fixture() -> Arc<tempfile::TempDir> {
     let cli = Arc::new(tempfile::tempdir().unwrap());
     for name in ["smol", "smol-upgraded"] {
         let path = cli.path().join(name);
-        fs::write(
+        crate::test_support::write_executable(
             &path,
             r#"#!/bin/sh
 [ "$1" = --fixture-ready ] && exit 0

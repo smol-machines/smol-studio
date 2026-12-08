@@ -211,7 +211,7 @@ else:
 "#,
         data = data.to_string()
     );
-    fs::write(&helper, python).unwrap();
+    crate::test_support::write_executable(&helper, python).unwrap();
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
     let opened = open_with(
         &fixture.runtime,

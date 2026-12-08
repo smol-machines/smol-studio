@@ -92,7 +92,7 @@ fn occlusion_reaps_log_reader_and_preserves_running_command() {
     };
     let root = std::path::PathBuf::from(root);
     let cli = root.join("smol");
-    fs::write(
+    crate::test_support::write_executable(
         &cli,
         r#"#!/bin/sh
 case "$*" in

@@ -64,7 +64,7 @@ fn fixture(root: &Path, endpoint: &str) -> Plan {
     )
     .unwrap();
     let executable = root.join("smol");
-    fs::write(
+    crate::test_support::write_executable(
         &executable,
         r#"#!/bin/sh
 base=$(dirname "$0")

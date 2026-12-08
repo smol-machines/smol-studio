@@ -966,7 +966,7 @@ mod tests {
         }
         let root = tempfile::tempdir().unwrap();
         let cli = root.path().join("test-cli");
-        std::fs::write(&cli, format!("#!/bin/sh\ncd -- \"$(dirname -- \"$0\")\"\nstty raw -echo\nprintf '\\033[?1h\\033[?1049hready\\r\\n'\ndd bs=1 count={} of=input 2>/dev/null\nexec sleep 30\n", expected.len())).unwrap();
+        crate::test_support::write_executable(&cli, format!("#!/bin/sh\ncd -- \"$(dirname -- \"$0\")\"\nstty raw -echo\nprintf '\\033[?1h\\033[?1049hready\\r\\n'\ndd bs=1 count={} of=input 2>/dev/null\nexec sleep 30\n", expected.len())).unwrap();
         std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
         let ctx = egui::Context::default();
         let mut view = TerminalWindow::new(
@@ -1029,7 +1029,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
         let cli = root.path().join("test-cli");
-        std::fs::write(&cli, "#!/bin/sh\ncd -- \"$(dirname -- \"$0\")\"\nstty raw -echo\nprintf 'ready\\r\\n'\ndd bs=1 count=4 of=input 2>/dev/null\nexec sleep 30\n").unwrap();
+        crate::test_support::write_executable(&cli, "#!/bin/sh\ncd -- \"$(dirname -- \"$0\")\"\nstty raw -echo\nprintf 'ready\\r\\n'\ndd bs=1 count=4 of=input 2>/dev/null\nexec sleep 30\n").unwrap();
         std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
@@ -1127,7 +1127,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("test-cli");
-        std::fs::write(&path, "#!/bin/sh\nprintf 'ready\\n'\nwhile IFS= read -r line; do printf 'got:%s\\n' \"$line\"; done\n").unwrap();
+        crate::test_support::write_executable(&path, "#!/bin/sh\nprintf 'ready\\n'\nwhile IFS= read -r line; do printf 'got:%s\\n' \"$line\"; done\n").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         (
             root,

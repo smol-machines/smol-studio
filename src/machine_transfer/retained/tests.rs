@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 fn retained_local_source_requires_recovery_but_replacements_and_other_roots_do_not() {
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("smol");
-    fs::write(&executable, "#!/bin/sh\nbase=$(dirname \"$0\")\nprintf '%s\\n' \"$*\" >> \"$base/commands\"\ncat \"$base/status.json\"\n").unwrap();
+    crate::test_support::write_executable(&executable, "#!/bin/sh\nbase=$(dirname \"$0\")\nprintf '%s\\n' \"$*\" >> \"$base/commands\"\ncat \"$base/status.json\"\n").unwrap();
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
     let state = root.path().join("state");
     fs::create_dir(&state).unwrap();

@@ -419,7 +419,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let runtime = dir.path().join("smolvm");
         let docker = dir.path().join("docker");
-        std::fs::write(
+        crate::test_support::write_executable(
             &runtime,
             r#"#!/bin/sh
 root=${0%/*}
@@ -442,7 +442,7 @@ esac
 "#,
         )
         .unwrap();
-        std::fs::write(&docker, r#"#!/bin/sh
+        crate::test_support::write_executable(&docker, r#"#!/bin/sh
 root=${0%/*}
 [ -z "$DOCKER_HOST" ] && [ -z "$DOCKER_CONTEXT" ] || exit 92
 case "$1 $2 $3" in
@@ -640,7 +640,7 @@ esac
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
         let cli = root.path().join("docker");
-        std::fs::write(&cli, r#"#!/bin/sh
+        crate::test_support::write_executable(&cli, r#"#!/bin/sh
 root=${0%/*}
 case "$1 $2 $3" in
  'buildx inspect smol-studio') [ -f "$root/builder" ] || exit 1; cat "$root/builder" ;;
@@ -710,7 +710,7 @@ esac
         let temp = tempfile::tempdir().unwrap();
         let cli = temp.path().join("docker");
         // Reject extra commands or ambient context/host leakage. No real Docker setup is touched.
-        std::fs::write(
+        crate::test_support::write_executable(
             &cli,
             r#"#!/bin/sh
 [ -z "$DOCKER_HOST" ] && [ -z "$DOCKER_CONTEXT" ] || exit 9

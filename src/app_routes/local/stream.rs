@@ -334,7 +334,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let executable = root.path().join("smol");
         let data = String::from_utf8(frame("dev", 1, json!({"name":"dev","state":"running","pid":42,"created_at":17,"cpus":1,"memory_mib":512,"network":true,"mounts":0,"ports":0,"shared_folders":[],"port_mappings":[]}))).unwrap();
-        fs::write(
+        crate::test_support::write_executable(
             &executable,
             format!("#!/bin/sh\nprintf '%s\\n' '{data}'\nexec sleep 60\n"),
         )
@@ -406,7 +406,7 @@ mod tests {
         let link = root.path().join("selected");
         symlink(&first, &link).unwrap();
         let executable = root.path().join("smol");
-        fs::write(&executable, r#"#!/bin/sh
+        crate::test_support::write_executable(&executable, r#"#!/bin/sh
 sequence=0
 while :; do
  sequence=$((sequence + 1))

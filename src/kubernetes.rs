@@ -1008,7 +1008,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let directory = tempfile::tempdir().unwrap();
         let executable = directory.path().join("smol");
-        std::fs::write(
+        crate::test_support::write_executable(
             &executable,
             br##"#!/bin/sh
 case "$2" in

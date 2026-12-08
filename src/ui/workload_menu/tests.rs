@@ -35,7 +35,7 @@ fn menu_actions_use_the_worker_and_reject_busy_modal_and_replaced_targets() {
     let root = std::path::PathBuf::from(root);
     fs::write(root.join("state"), "stopped").unwrap();
     let cli = root.join("smol");
-    fs::write(&cli, r#"#!/bin/sh
+    crate::test_support::write_executable(&cli, r#"#!/bin/sh
 set -eu
 case "$*" in
 'machine ls --local --json') state=$(cat "$SMOLVM_DATA_DIR/state"); pid=null; if test "$state" = running; then pid=456; fi; printf '[{"name":"menu-a","state":"%s","pid":%s,"cpus":1,"memory_mib":512},{"name":"menu-b","state":"stopped","cpus":1,"memory_mib":512} ]\n' "$state" "$pid" ;;
@@ -46,7 +46,7 @@ esac
 "#).unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
     let engine = root.join("smolvm");
-    fs::write(
+    crate::test_support::write_executable(
         &engine,
         r#"#!/bin/sh
 set -eu

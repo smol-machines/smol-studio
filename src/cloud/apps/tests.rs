@@ -8,7 +8,7 @@ fn opening_a_local_app_verifies_the_current_public_cli_identity_and_keeps_its_ur
     let root = tempfile::tempdir().unwrap();
     let cli = root.path().join("smol");
     let profile = json!({"name":"dev","state":"running","pid":42,"created_at":17,"cpus":1,"memory_mib":512,"network":true,"storage_gb":1,"overlay_gb":1,"mounts":0,"ports":1,"shared_folders":[],"port_mappings":[{"host":12345,"guest":3000,"protocol":"tcp"}]});
-    fs::write(&cli, format!("#!/bin/sh\n[ \"$1 $2 $3 $4 $5 $6\" = \"machine status --local --name dev --json\" ] || exit 91\nprintf '%s\\n' '{profile}'\n")).unwrap();
+    crate::test_support::write_executable(&cli, format!("#!/bin/sh\n[ \"$1 $2 $3 $4 $5 $6\" = \"machine status --local --name dev --json\" ] || exit 91\nprintf '%s\\n' '{profile}'\n")).unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
     let mut backend = crate::cloud::tests::backend("https://cloud.example.invalid");
     backend.transfer_root = root.path().join("transfers");

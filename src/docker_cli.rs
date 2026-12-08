@@ -210,12 +210,13 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let cli = root.path().join("docker");
         let helper = root.path().join("docker-credential-studio-fixture");
-        std::fs::write(
+        crate::test_support::write_executable(
             &cli,
             "#!/bin/sh\nexec docker-credential-studio-fixture get\n",
         )
         .unwrap();
-        std::fs::write(&helper, "#!/bin/sh\nprintf 'helper:%s' \"$1\"\n").unwrap();
+        crate::test_support::write_executable(&helper, "#!/bin/sh\nprintf 'helper:%s' \"$1\"\n")
+            .unwrap();
         for path in [&cli, &helper] {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
         }
@@ -241,7 +242,7 @@ mod tests {
         let cli = root.path().join("docker");
         symlink(actual, &cli).unwrap();
         let helper = root.path().join("docker-credential-studio-fixture");
-        std::fs::write(&helper, "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$STUDIO_HELPER_MARKER\"\ncat >> \"$STUDIO_HELPER_MARKER\"\n").unwrap();
+        crate::test_support::write_executable(&helper, "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$STUDIO_HELPER_MARKER\"\ncat >> \"$STUDIO_HELPER_MARKER\"\n").unwrap();
         std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
         let config = root.path().join("config");
         std::fs::create_dir(&config).unwrap();

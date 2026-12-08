@@ -250,7 +250,7 @@ fn plan(root: &Path, endpoint: &str) -> Plan {
     let host = port.local_addr().unwrap().port();
     fs::write(root.join("host-port"), host.to_string()).unwrap();
     let executable = root.join("smol");
-    fs::write(&executable, r#"#!/bin/sh
+    crate::test_support::write_executable(&executable, r#"#!/bin/sh
 base=$(dirname "$0")
 case "$*" in *--help*) echo --from; exit 0;; esac
 printf '%s\n' "$2" >> "$base/commands"

@@ -62,7 +62,7 @@ fn machine_tools_use_desktop_worker_and_report_applied_changes() {
     fs::write(root.join("app-port"), server.port.to_string()).unwrap();
     fs::write(root.join("status-pid"), "42").unwrap();
     let cli = root.join("smol");
-    fs::write(&cli, r#"#!/bin/sh
+    crate::test_support::write_executable(&cli, r#"#!/bin/sh
 set -eu
 d=$SMOLVM_DATA_DIR
 case "$*" in
@@ -381,7 +381,7 @@ fn kubernetes_tools_use_the_desktop_runtime_and_keep_applied_mutations_successfu
     };
     let root = std::path::PathBuf::from(root);
     let cli = root.join("smol");
-    fs::write(&cli,r#"#!/bin/sh
+    crate::test_support::write_executable(&cli,r#"#!/bin/sh
 set -eu
 d=$SMOLVM_DATA_DIR
 cluster() { printf '{"name":"dev","machine":"smol-k8s-dev","phase":"%s","version":"test"}' "$(cat "$d/state")"; }

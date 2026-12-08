@@ -102,7 +102,7 @@ fn mac_shortcut_preserves_command_arguments() {
     use std::{fs, os::unix::fs::PermissionsExt, process::Command};
     let dir = tempfile::tempdir().unwrap();
     let ssh = dir.path().join("ssh");
-    fs::write(&ssh, r#"#!/bin/sh
+    crate::test_support::write_executable(&ssh, r#"#!/bin/sh
 test "$1" = -o && test "$2" = StrictHostKeyChecking=yes && test "$3" = smol-mac && test "$#" -eq 4 || exit 1
 exec /bin/sh -c "$4"
 "#).unwrap();

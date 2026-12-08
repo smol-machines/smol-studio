@@ -76,7 +76,7 @@ mod tests {
         let destination = destination_dir.join("result");
         std::fs::write(&destination, b"existing").unwrap();
         let cli = root.path().join("cli");
-        std::fs::write(
+        crate::test_support::write_executable(
             &cli,
             r#"#!/bin/sh
 base=$(dirname -- "$0")

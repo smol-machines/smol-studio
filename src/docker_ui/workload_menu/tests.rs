@@ -46,7 +46,7 @@ fn opening_refreshes_once_without_replacing_the_visible_inventory_or_retrying_in
     };
     let root = std::path::PathBuf::from(root);
     let docker = root.join("docker");
-    fs::write(&docker,r#"#!/bin/sh
+    crate::test_support::write_executable(&docker,r#"#!/bin/sh
 set -eu
 case "$1 $2 $3 $4" in
  '--context smol container ls')
