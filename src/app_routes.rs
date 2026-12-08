@@ -20,6 +20,7 @@ pub(crate) mod local;
 type Result<T> = std::result::Result<T, String>;
 const MAX_APPS: usize = 128;
 const MAX_BYTES: u64 = 1024 * 1024;
+const BRIEF_LOCK: std::time::Duration = std::time::Duration::from_millis(200);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -220,6 +221,23 @@ impl Shared {
     pub fn named_apps(&self) -> Feed {
         self.named.clone()
     }
+    /// The observer and registrations take this lock for an instant many times
+    /// a second, so a machine action waits that out. Only a holder that keeps
+    /// it, such as cloud I/O or a settings write, asks the user to retry.
+    fn lock_briefly(&self) -> Result<MutexGuard<'_, State>> {
+        let deadline = std::time::Instant::now() + BRIEF_LOCK;
+        loop {
+            match self.inner.try_lock() {
+                Ok(state) => return Ok(state),
+                Err(std::sync::TryLockError::WouldBlock)
+                    if std::time::Instant::now() < deadline =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(_) => return Err("App access is updating. Retry this machine action.".into()),
+            }
+        }
+    }
     pub fn set_local_runtime(&self, runtime: crate::runtime::Runtime) -> Result<()> {
         let mut state = self
             .inner
@@ -239,10 +257,7 @@ impl Shared {
 
     pub fn hold_local(&self, runtime: &crate::runtime::Runtime, name: &str) -> Result<LocalHold> {
         let scope = Resource::local(runtime, name, 0)?;
-        let mut state = self
-            .inner
-            .try_lock()
-            .map_err(|_| "App access is updating. Retry this machine action.")?;
+        let mut state = self.lock_briefly()?;
         state.epoch = state.epoch.wrapping_add(1);
         if let Some(registry) = state.registry.as_mut() {
             registry.suspend_matching(|row, _| same_local_machine(&row.resource, &scope))?;
@@ -290,12 +305,9 @@ impl Shared {
         }
         Ok(())
     }
-    /// UI lifecycle changes never wait behind cloud I/O or a settings write.
+    /// UI lifecycle changes wait out a momentary holder, never cloud I/O or a settings write.
     pub fn suspend_local(&self, runtime: &crate::runtime::Runtime, name: &str) -> Result<()> {
-        let mut guard = self
-            .inner
-            .try_lock()
-            .map_err(|_| "App access is updating. Retry this machine action.")?;
+        let mut guard = self.lock_briefly()?;
         guard.epoch = guard.epoch.wrapping_add(1);
         if let Some(registry) = guard.registry.as_mut() {
             let scope = Resource::local(runtime, name, 0)?;
@@ -1105,6 +1117,40 @@ mod tests {
         assert_eq!(fetch(&url).unwrap(), "app");
         shared.suspend_local(&runtime, "dev").unwrap();
         assert!(fetch(&url).is_err());
+    }
+
+    #[test]
+    fn machine_actions_wait_out_a_momentary_lock_but_not_a_lasting_one() {
+        let shared = Shared::default();
+        let runtime = crate::runtime::Runtime {
+            executable: "unused-cli".into(),
+            state_dir: None,
+        };
+        let (held, is_held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let state = shared.inner.clone();
+        let holder = std::thread::spawn(move || {
+            let guard = state.lock().unwrap();
+            held.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            drop(guard);
+            released.recv().unwrap();
+            let _guard = state.lock().unwrap();
+            held.send(()).unwrap();
+            let _ = released.recv();
+        });
+        is_held.recv().unwrap();
+        shared.suspend_local(&runtime, "dev").unwrap();
+        drop(shared.hold_local(&runtime, "dev").unwrap());
+        release.send(()).unwrap();
+        is_held.recv().unwrap();
+        let start = std::time::Instant::now();
+        let error = shared.hold_local(&runtime, "dev").err().unwrap();
+        assert!(error.contains("Retry this machine action"), "{error}");
+        assert!(shared.suspend_local(&runtime, "dev").is_err());
+        assert!(start.elapsed() < Duration::from_secs(2));
+        release.send(()).unwrap();
+        holder.join().unwrap();
     }
 
     #[test]
