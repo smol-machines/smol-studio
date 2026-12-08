@@ -138,7 +138,7 @@ impl Backend {
     }
     pub(super) fn apps(&self) -> Result<crate::app_routes::Guard<'_>> {
         self.apps
-            .load(self.transfer_root.with_file_name("app-routes.json"))
+            .load_lasting(self.transfer_root.with_file_name("app-routes.json"))
     }
 
     pub(super) fn open_app(&mut self, request: AppRequest, copy: bool) -> Result<Event> {

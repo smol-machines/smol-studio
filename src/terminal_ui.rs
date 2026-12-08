@@ -1209,14 +1209,12 @@ mod tests {
             .terminal
             .input(b"hidden-output\n".to_vec())
             .unwrap();
+        // The reply's line ending can arrive after its text. Wait for it too, so it
+        // is not counted below as a repaint requested by the other tab.
         wait_until(|| {
-            second
-                .lock()
-                .unwrap()
-                .parser
-                .screen()
-                .contents()
-                .contains("got:hidden-output")
+            let state = second.lock().unwrap();
+            let screen = state.parser.screen();
+            screen.contents().contains("got:hidden-output") && screen.cursor_position().1 == 0
         });
         assert_eq!(
             requests.load(Ordering::SeqCst),
