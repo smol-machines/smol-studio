@@ -92,9 +92,8 @@ impl Studio {
                 self.submit_machine_agent_operation(Operation::Refresh);
             }
             (Stage::Run, Ok(Payload::Logs { name, text } | Payload::Output { name, text })) => {
-                pending
-                    .request
-                    .complete(Ok(json!({"name":name,"location":"local","text":text})));
+                let result = operation.result(name, text);
+                pending.request.complete(result);
             }
             (Stage::Observe, Ok(Payload::Machines(machines))) => {
                 let mut value = operation.inventory(machines);

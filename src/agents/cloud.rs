@@ -19,6 +19,9 @@ pub enum Cloud {
         action: Action,
         command: Option<String>,
         port: Option<u16>,
+        /// The job a job action is about; made here for start_job.
+        job: Option<String>,
+        offset: Option<u64>,
     },
 }
 
@@ -33,6 +36,21 @@ pub enum Action {
     Logs,
     Exec,
     AppUrl,
+    StartJob,
+    Job,
+    StopJob,
+}
+
+impl Action {
+    pub(super) fn job_kind(self) -> Option<super::jobs::Kind> {
+        use super::jobs::Kind;
+        match self {
+            Self::StartJob => Some(Kind::Start),
+            Self::Job => Some(Kind::Read),
+            Self::StopJob => Some(Kind::Stop),
+            _ => None,
+        }
+    }
 }
 
 fn resource_id(id: &str) -> Result<(), String> {
@@ -61,6 +79,8 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<Cloud, String> {
         action: Action,
         command: Option<String>,
         port: Option<u16>,
+        job: Option<String>,
+        offset: Option<u64>,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -112,7 +132,7 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<Cloud, String> {
             let c: Machine = decode(arguments)?;
             resource_id(&c.account)?;
             resource_id(&c.id)?;
-            if c.action == Action::Exec {
+            if matches!(c.action, Action::Exec | Action::StartJob) {
                 let command = c.command.as_deref().unwrap_or("");
                 if command.trim().is_empty() || command.len() > 16 * 1024 || command.contains('\0')
                 {
@@ -122,7 +142,20 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<Cloud, String> {
                     );
                 }
             } else if c.command.is_some() {
-                return Err("Only exec accepts a command.".into());
+                return Err("Only exec and start_job accept a command.".into());
+            }
+            let job = match c.action {
+                Action::StartJob if c.job.is_none() => Some(super::jobs::new_id()?),
+                Action::Job | Action::StopJob => {
+                    let job = c.job.ok_or("Supply the job id that start_job returned.")?;
+                    super::jobs::validate_id(&job)?;
+                    Some(job)
+                }
+                _ if c.job.is_some() => return Err("Only job and stop_job accept a job id.".into()),
+                _ => None,
+            };
+            if c.offset.is_some() && c.action != Action::Job {
+                return Err("Only the job action accepts an offset.".into());
             }
             if c.action == Action::AppUrl {
                 if c.port.is_none_or(|p| p == 0) {
@@ -137,6 +170,8 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<Cloud, String> {
                 action: c.action,
                 command: c.command,
                 port: c.port,
+                job,
+                offset: c.offset,
             })
         }
         _ => Err("Unknown cloud tool.".into()),
@@ -198,6 +233,8 @@ impl Cloud {
                 action,
                 command,
                 port,
+                job,
+                offset,
                 ..
             } => {
                 let machine =
@@ -206,7 +243,11 @@ impl Cloud {
                     )?;
                 let scope = match action {
                     Action::Inspect | Action::Logs => "machine:read",
-                    Action::Exec | Action::AppUrl => "machine:exec",
+                    Action::Exec
+                    | Action::AppUrl
+                    | Action::StartJob
+                    | Action::Job
+                    | Action::StopJob => "machine:exec",
                     Action::Delete => "machine:delete",
                     _ => "machine:create",
                 };
@@ -226,7 +267,9 @@ impl Cloud {
                     ),
                     // The cloud reports a machine with published ports ready once they answer,
                     // and a command is how the app behind them gets started.
-                    Action::Exec => machine.is_started(),
+                    Action::Exec | Action::StartJob | Action::Job | Action::StopJob => {
+                        machine.is_started()
+                    }
                     Action::AppUrl => machine.is_started() && machine.is_ready(),
                 };
                 if !allowed {
@@ -264,12 +307,42 @@ impl Cloud {
                             Action::Exec => cloud::MachineAction::Exec(
                                 command.clone().ok_or("Missing command.")?,
                             ),
+                            Action::StartJob | Action::Job | Action::StopJob => {
+                                cloud::MachineAction::Exec(super::jobs::script(
+                                    action.job_kind().ok_or("Not a job action.")?,
+                                    job.as_deref(),
+                                    command.as_deref(),
+                                    offset.unwrap_or(0),
+                                )?)
+                            }
                             _ => unreachable!(),
                         },
                     },
                 }))
             }
         }
+    }
+
+    /// For a job action, the tool result from its exec's stdout and exit code;
+    /// `None` for any other action.
+    pub fn job_result(&self, stdout: &str, exit_code: i64) -> Option<Result<Value, String>> {
+        let Self::Machine {
+            action,
+            job: Some(job),
+            offset,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let kind = action.job_kind()?;
+        Some(super::jobs::result(
+            kind,
+            job,
+            offset.unwrap_or(0),
+            stdout,
+            exit_code,
+        ))
     }
 
     pub fn inventory(&self, snapshot: &Snapshot, created: Option<&str>) -> Value {
@@ -307,7 +380,7 @@ pub(super) fn tools() -> Vec<Value> {
     [
         ("studio_cloud_machines","List cloud machines","List machines in Studio's selected signed-in account and return its account ID; does not switch accounts or sign in.",json!({}),json!([]),true),
         ("studio_create_cloud_machine","Create cloud machine","Create a stopped cloud machine in the explicit account; cloud resources are billed to that account. Uses the same settings as Studio's create dialog.",json!({"account":string,"name":string,"image":string,"cpus":{"type":"integer","minimum":1,"maximum":64},"memory_mib":{"type":"integer","minimum":256,"maximum":262144},"network":{"type":"boolean"},"ports":{"type":"array","items":{"type":"integer","minimum":1,"maximum":65535},"maxItems":32,"uniqueItems":true}}),json!(["account","name","image"]),false),
-        ("studio_cloud_machine","Control cloud machine","Inspect, start, stop, resume, delete, read bounded logs, execute a command (60-second limit, 128 KiB per output stream with truncation flags) or obtain a private app URL for an exact machine ID and account from studio_cloud_machines. Delete requires a stopped or paused machine. app_url requires its published guest port; the URL works on this computer while Studio is open and does not open a browser or copy to the clipboard.",json!({"account":string,"id":string,"action":{"type":"string","enum":["inspect","start","stop","resume","delete","logs","exec","app_url"]},"command":string,"port":{"type":"integer","minimum":1,"maximum":65535}}),json!(["account","id","action"]),false),
+        ("studio_cloud_machine","Control cloud machine","Inspect, start, stop, resume, delete, read bounded logs, execute a command (60-second limit, 128 KiB per output stream with truncation flags), run a longer command as a job (start_job returns a job id at once; read its output with job, passing offset as the previous next_offset until state is exited and more_output is false; end it with stop_job; jobs keep running between calls and stop when the machine stops) or obtain a private app URL for an exact machine ID and account from studio_cloud_machines. Delete requires a stopped or paused machine. app_url requires its published guest port; the URL works on this computer while Studio is open and does not open a browser or copy to the clipboard.",json!({"account":string,"id":string,"action":{"type":"string","enum":["inspect","start","stop","resume","delete","logs","exec","app_url","start_job","job","stop_job"]},"command":string,"port":{"type":"integer","minimum":1,"maximum":65535},"job":{"type":"string","description":"The id start_job returned. For job and stop_job."},"offset":{"type":"integer","minimum":0,"description":"For job: read output from this byte offset, the previous next_offset. Defaults to 0."}}),json!(["account","id","action"]),false),
     ].into_iter().map(|(name,title,description,properties,required,read_only)|json!({"name":name,"title":title,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},"annotations":{"readOnlyHint":read_only,"destructiveHint":!read_only,"openWorldHint":true}})).collect()
 }
 

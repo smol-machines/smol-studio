@@ -188,12 +188,18 @@ impl CloudView {
                 );
             }
             (Stage::Run, Event::CommandFinished { tenant, id, result }) => {
-                let value = result.map(|output| {
+                let value = result.and_then(|output| {
+                    if let Some(job) = operation.job_result(
+                        &String::from_utf8_lossy(&output.stdout_bytes()),
+                        output.exit_code.map_or(-1, i64::from),
+                    ) {
+                        return job;
+                    }
                     let (stdout,out_cut) = bounded_text(&String::from_utf8_lossy(&output.stdout_bytes()));
                     let (stderr,err_cut) = bounded_text(&String::from_utf8_lossy(&output.stderr_bytes()));
-                    json!({"exit_code":output.exit_code,"stdout":stdout,"stderr":stderr,
+                    Ok(json!({"exit_code":output.exit_code,"stdout":stdout,"stderr":stderr,
                         "stdout_truncated":out_cut || (output.stdout_b64.is_none() && output.stdout_truncated == Some(true)),
-                        "stderr_truncated":err_cut || (output.stderr_b64.is_none() && output.stderr_truncated == Some(true))})
+                        "stderr_truncated":err_cut || (output.stderr_b64.is_none() && output.stderr_truncated == Some(true))}))
                 });
                 complete_machine(pending, tenant, id, value);
                 // Keep the desktop inventory fresh after an arbitrary command.

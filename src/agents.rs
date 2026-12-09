@@ -3,6 +3,7 @@
 mod cloud;
 mod containers;
 pub use containers::inspect as container_inspect;
+mod jobs;
 mod kubernetes;
 mod machines;
 pub use kubernetes::Kubernetes;
@@ -47,14 +48,18 @@ impl Operation {
                 | Self::LocalMachine(
                     LocalMachine::List
                         | LocalMachine::Selected {
-                            action: machines::Action::Inspect | machines::Action::Logs,
+                            action: machines::Action::Inspect
+                                | machines::Action::Logs
+                                | machines::Action::Job,
                             ..
                         }
                 )
                 | Self::Cloud(
                     Cloud::List
                         | Cloud::Machine {
-                            action: cloud::Action::Inspect | cloud::Action::Logs,
+                            action: cloud::Action::Inspect
+                                | cloud::Action::Logs
+                                | cloud::Action::Job,
                             ..
                         }
                 )

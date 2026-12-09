@@ -11,6 +11,9 @@ pub enum LocalMachine {
         action: Action,
         command: Option<String>,
         port: Option<u16>,
+        /// The job a job action is about; made here for start_job.
+        job: Option<String>,
+        offset: Option<u64>,
     },
 }
 
@@ -26,6 +29,21 @@ pub enum Action {
     Logs,
     Exec,
     AppUrl,
+    StartJob,
+    Job,
+    StopJob,
+}
+
+impl Action {
+    pub(super) fn job_kind(self) -> Option<super::jobs::Kind> {
+        use super::jobs::Kind;
+        match self {
+            Self::StartJob => Some(Kind::Start),
+            Self::Job => Some(Kind::Read),
+            Self::StopJob => Some(Kind::Stop),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String> {
@@ -39,6 +57,8 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
         action: Action,
         command: Option<String>,
         port: Option<u16>,
+        job: Option<String>,
+        offset: Option<u64>,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -133,7 +153,7 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
                 ..Default::default()
             }
             .validate_local()?;
-            if c.action == Action::Exec {
+            if matches!(c.action, Action::Exec | Action::StartJob) {
                 let command = c.command.as_deref().unwrap_or("");
                 if command.trim().is_empty() || command.len() > 16 * 1024 || command.contains('\0')
                 {
@@ -143,7 +163,20 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
                     );
                 }
             } else if c.command.is_some() {
-                return Err("Only the exec action accepts a command.".into());
+                return Err("Only exec and start_job accept a command.".into());
+            }
+            let job = match c.action {
+                Action::StartJob if c.job.is_none() => Some(super::jobs::new_id()?),
+                Action::Job | Action::StopJob => {
+                    let job = c.job.ok_or("Supply the job id that start_job returned.")?;
+                    super::jobs::validate_id(&job)?;
+                    Some(job)
+                }
+                _ if c.job.is_some() => return Err("Only job and stop_job accept a job id.".into()),
+                _ => None,
+            };
+            if c.offset.is_some() && c.action != Action::Job {
+                return Err("Only the job action accepts an offset.".into());
             }
             if c.action == Action::AppUrl {
                 if c.port.is_none_or(|p| p == 0) {
@@ -157,6 +190,8 @@ pub(super) fn parse(tool: &str, arguments: Value) -> Result<LocalMachine, String
                 action: c.action,
                 command: c.command,
                 port: c.port,
+                job,
+                offset: c.offset,
             })
         }
         _ => Err("Unknown local machine tool.".into()),
@@ -180,6 +215,8 @@ impl LocalMachine {
                 action,
                 command,
                 port,
+                job,
+                offset,
             } => {
                 let m = machines.iter().find(|m| &m.name == name)
                     .ok_or("Machine is not in Studio's local Machines inventory; list local machines again.")?;
@@ -188,7 +225,12 @@ impl LocalMachine {
                     Action::Start => m.can_start(),
                     Action::Stop => m.can_stop(),
                     Action::Delete => m.can_delete(),
-                    Action::Pause | Action::Exec | Action::AppUrl => m.state == "running",
+                    Action::Pause
+                    | Action::Exec
+                    | Action::AppUrl
+                    | Action::StartJob
+                    | Action::Job
+                    | Action::StopJob => m.state == "running",
                     Action::Resume => m.state == "paused",
                 };
                 if !allowed {
@@ -227,6 +269,15 @@ impl LocalMachine {
                         name: name.clone(),
                         command: command.clone().ok_or("Missing command.")?,
                     },
+                    Action::StartJob | Action::Job | Action::StopJob => Operation::ConsoleExec {
+                        name: name.clone(),
+                        command: super::jobs::script(
+                            action.job_kind().ok_or("Not a job action.")?,
+                            job.as_deref(),
+                            command.as_deref(),
+                            offset.unwrap_or(0),
+                        )?,
+                    },
                 }))
             }
         }
@@ -261,6 +312,26 @@ impl LocalMachine {
         }))
     }
 
+    /// The tool result for what an exec printed: the text as it is, or for a
+    /// job action, the job's state and output.
+    pub fn result(&self, name: &str, text: &str) -> Result<Value, String> {
+        if let Self::Selected {
+            action,
+            job: Some(job),
+            offset,
+            ..
+        } = self
+            && let Some(kind) = action.job_kind()
+        {
+            let (stdout, code) = super::jobs::split_local(text)?;
+            let mut value = super::jobs::result(kind, job, offset.unwrap_or(0), stdout, code)?;
+            value["name"] = json!(name);
+            value["location"] = json!("local");
+            return Ok(value);
+        }
+        Ok(json!({"name":name,"location":"local","text":text}))
+    }
+
     pub fn inventory(&self, machines: &[Machine]) -> Value {
         fn value(m: &Machine) -> Value {
             json!({"name":m.name,"location":"local","state":m.state,"state_reason":m.state_reason,
@@ -284,7 +355,7 @@ pub(super) fn tools() -> Vec<Value> {
     let string = json!({"type":"string"});
     [
         ("studio_local_machines", "List local machines", "List fresh local Linux machine state and published ports from Studio's selected runtime; excludes container, builder and Kubernetes infrastructure.", json!({}), json!([]), true),
-        ("studio_local_machine", "Control local machine", "Inspect, start, stop, pause, resume, delete, read logs, execute a shell command or obtain a durable private app URL for an existing local machine by its exact inventory name. Delete requires a stopped machine. Exec output includes its exit status and is bounded to 75 seconds; stop and pause preserve storage. Mutations reuse Studio's app-route holds. app_url requires a published TCP guest port, needs no cloud sign-in, and returns an address available while Studio is open without changing the clipboard or browser.", json!({"name":string,"action":{"type":"string","enum":["inspect","start","stop","pause","resume","delete","logs","exec","app_url"]},"command":string,"port":{"type":"integer","minimum":1,"maximum":65535}}), json!(["name","action"]), false),
+        ("studio_local_machine", "Control local machine", "Inspect, start, stop, pause, resume, delete, read logs, execute a shell command or obtain a durable private app URL for an existing local machine by its exact inventory name. Delete requires a stopped machine. Exec output includes its exit status and is bounded to 60 seconds; for anything longer (installs, builds, test suites, dev servers) use start_job, which returns a job id at once, then read its output with job (pass offset as the previous next_offset until state is exited and more_output is false) and end it with stop_job. Jobs keep running between calls and stop when the machine stops. Stop and pause preserve storage. Mutations reuse Studio's app-route holds. app_url requires a published TCP guest port, needs no cloud sign-in, and returns an address available while Studio is open without changing the clipboard or browser.", json!({"name":string,"action":{"type":"string","enum":["inspect","start","stop","pause","resume","delete","logs","exec","app_url","start_job","job","stop_job"]},"command":string,"port":{"type":"integer","minimum":1,"maximum":65535},"job":{"type":"string","description":"The id start_job returned. For job and stop_job."},"offset":{"type":"integer","minimum":0,"description":"For job: read output from this byte offset, the previous next_offset. Defaults to 0."}}), json!(["name","action"]), false),
         ("studio_create_local_machine", "Create local machine", "Create a local Linux machine through Studio; then start it with studio_local_machine. Defaults: up to 4 CPUs, 8192 MiB RAM, networking enabled, SSH agent disabled. Returns refreshed inventory after completion.", json!({"name":string,"image":string,"cpus":{"type":"integer","minimum":1,"maximum":NewMachine::local_cpu_limit()},"memory_mib":{"type":"integer","minimum":256,"maximum":262144},"rosetta":{"type":"boolean","description":"Run Intel Linux binaries on Apple Silicon"},"gpu":{"type":"boolean","description":"Enable guest Vulkan on macOS or Linux. Use ubuntu:24.04 for bundled drivers."},"gpu_vram_mib":{"type":"integer","minimum":1,"description":"GPU memory in MiB. Requires gpu."},"network":{"type":"boolean"},"ssh_agent":{"type":"boolean"},"init_script":string,"folders":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":string,"guest":string,"read_only":{"type":"boolean"}}}},"ports":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["host","guest"],"properties":{"host":{"type":"integer","minimum":1,"maximum":65535},"guest":{"type":"integer","minimum":1,"maximum":65535},"protocol":{"type":"string","enum":["tcp","udp"],"description":"Defaults to tcp."}}}}}), json!(["name","image"]), false),
     ].into_iter().map(|(name,title,description,properties,required,read_only)| json!({
         "name":name,"title":title,"description":description,
