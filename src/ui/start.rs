@@ -17,7 +17,7 @@ impl Studio {
 
                     design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(design::heading("Give your agent a machine", 17.0));
+                        ui.label(design::heading("Give your agent a sandboxed machine", 17.0));
                         ui.label("Connect Claude Code, Codex or another MCP client. Your agent can create machines, run commands in them and move them to the cloud, and you can watch its work here.");
                         ui.add_space(10.0);
                         self.agent_connection(ui);
