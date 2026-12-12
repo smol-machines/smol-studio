@@ -744,10 +744,19 @@ fn execute_with_progress(
             Ok(Output::Rows(kind, rows))
         }
         Action::Inspect(id) => {
-            let details = crate::container_details::ContainerDetails::parse(&bytes)?;
+            let mut details = crate::container_details::ContainerDetails::parse(&bytes)?;
             if !details.id.starts_with(id) {
                 return Err("Docker returned details for a different container.".into());
             }
+            details.skipped_ports = crate::shared_containers::skipped_ports(runtime, shutdown)
+                .into_iter()
+                .filter(|(port, _)| {
+                    details
+                        .ports
+                        .iter()
+                        .any(|p| p.host_port == port.to_string())
+                })
+                .collect();
             Ok(Output::Details(Box::new(details)))
         }
         Action::Stats(id) => {

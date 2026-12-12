@@ -38,6 +38,26 @@ impl DockerView {
             design::error_notice(ui, "The engine reported a container error.", &details.error);
             ui.add_space(16.0);
         }
+        if !details.skipped_ports.is_empty() {
+            let mut lines: Vec<_> = details
+                .skipped_ports
+                .iter()
+                .map(|(port, reason)| format!("Port {port}: {reason}"))
+                .collect();
+            if details
+                .skipped_ports
+                .iter()
+                .any(|(_, reason)| reason.starts_with("host port unavailable"))
+            {
+                lines.push("Requests to a port another program holds reach that program. Free the port, then restart the container.".into());
+            }
+            design::error_notice(
+                ui,
+                "A published port is not open on this computer.",
+                &lines.join("\n"),
+            );
+            ui.add_space(16.0);
+        }
         if let Some(health) = &details.health {
             design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());

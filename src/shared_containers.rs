@@ -249,9 +249,55 @@ pub(crate) fn prepare(
     crate::docker_tools::prepare_plugins()
 }
 
+/// Ports the engine's `--auto-ports` left unpublished on this computer, and why, as its
+/// machine list reports them. A failed read reports none: this only explains, never blocks.
+pub(crate) fn skipped_ports(runtime: &Runtime, stop: &AtomicBool) -> Vec<(u16, String)> {
+    runtime
+        .engine_command(&["machine", "ls", "--json"])
+        .and_then(|mut command| capture(&mut command, Duration::from_secs(4), 8 << 20, stop))
+        .map(|inventory| skipped_in(&inventory))
+        .unwrap_or_default()
+}
+
+fn skipped_in(inventory: &[u8]) -> Vec<(u16, String)> {
+    let machines: Vec<serde_json::Value> = serde_json::from_slice(inventory).unwrap_or_default();
+    machines
+        .iter()
+        .find(|m| m["name"] == NAME && m["labels"][LABEL] == "1")
+        .and_then(|m| m["auto_ports"]["skipped"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|s| {
+            Some((
+                s["port"].as_u64()?.try_into().ok()?,
+                s["reason"].as_str()?.into(),
+            ))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::explain_outdated_engine;
+    use super::{explain_outdated_engine, skipped_in};
+
+    #[test]
+    fn only_the_shared_engines_skipped_ports_are_reported() {
+        let taken = "host port unavailable: Address already in use (os error 48)";
+        let inventory = serde_json::json!([
+            {"name":"dev","labels":{},"auto_ports":{"skipped":[{"port":3000,"reason":taken}]}},
+            {"name":"smol-studio-containers","labels":{"studio.smolmachines.com/containers":"1"},
+             "auto_ports":{"exclude":[],"ports":[],"skipped":[
+                {"port":18086,"reason":taken},
+                {"port":80,"reason":"below 1024; publish it with -p HOST:80"}]}}
+        ]);
+        assert_eq!(
+            skipped_in(&serde_json::to_vec(&inventory).unwrap()),
+            [
+                (18086, taken.to_owned()),
+                (80, "below 1024; publish it with -p HOST:80".to_owned())
+            ]
+        );
+    }
 
     #[test]
     fn an_engine_that_rejects_a_required_option_is_named_and_other_errors_are_kept() {

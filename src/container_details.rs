@@ -70,6 +70,8 @@ pub struct ContainerDetails {
     pub oom_killed: bool,
     pub restarts: u64,
     pub ports: Vec<PublishedPort>,
+    /// Published ports the engine could not open on this computer, and why.
+    pub skipped_ports: Vec<(u16, String)>,
     pub mounts: Vec<Mount>,
     pub project: Option<String>,
     pub service: Option<String>,
@@ -207,6 +209,7 @@ impl ContainerDetails {
             oom_killed: v["State"]["OOMKilled"].as_bool().unwrap_or(false),
             restarts: v["RestartCount"].as_u64().unwrap_or(0),
             ports,
+            skipped_ports: vec![],
             mounts,
             project: v["Config"]["Labels"]["com.docker.compose.project"]
                 .as_str()
