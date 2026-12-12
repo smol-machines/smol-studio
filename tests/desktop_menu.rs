@@ -98,24 +98,32 @@ fn main() {
     let app = NSApplication::sharedApplication(mtm);
     let delegate = native_editor::ApplicationDelegate::new(mtm);
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
-    // The same app-menu shape winit supplies before Studio is constructed.
+    // The same app-menu shape winit supplies before Studio is constructed,
+    // titled with the executable name.
     let bar = NSMenu::new(mtm);
     let app_menu = NSMenu::new(mtm);
     let heading = NSMenuItem::new(mtm);
     heading.setSubmenu(Some(&app_menu));
     bar.addItem(&heading);
-    let about = NSMenuItem::new(mtm);
-    about.setTitle(ns_string!("About Smol Studio"));
-    app_menu.addItem(&about);
-    // SAFETY: terminate: is the standard NSApplication action; the test never invokes it.
-    let quit = unsafe {
-        NSMenuItem::initWithTitle_action_keyEquivalent(
-            mtm.alloc(),
-            ns_string!("Quit Smol Studio"),
-            Some(sel!(terminate:)),
+    // SAFETY: These are standard NSApplication actions; the test never invokes them.
+    let [about, hide, quit] = [
+        (
+            ns_string!("About smol-studio"),
+            sel!(orderFrontStandardAboutPanel:),
+            ns_string!(""),
+        ),
+        (ns_string!("Hide smol-studio"), sel!(hide:), ns_string!("h")),
+        (
+            ns_string!("Quit smol-studio"),
+            sel!(terminate:),
             ns_string!("q"),
-        )
-    };
+        ),
+    ]
+    .map(|(title, action, key)| unsafe {
+        NSMenuItem::initWithTitle_action_keyEquivalent(mtm.alloc(), title, Some(action), key)
+    });
+    app_menu.addItem(&about);
+    app_menu.addItem(&hide);
     app_menu.addItem(&quit);
     app.setMainMenu(Some(&bar));
     let ctx = egui::Context::default();
@@ -200,10 +208,14 @@ fn main() {
     }
 
     assert_eq!(bar.numberOfItems(), 4);
-    assert_eq!(
-        app_menu.itemAtIndex(0).unwrap().title().to_string(),
-        "About Smol Studio"
-    );
+    // The app menu names the product as the bundle and the menu-bar item do.
+    for (item, title) in [
+        (&about, "About Smol Studio"),
+        (&hide, "Hide Smol Studio"),
+        (&quit, "Quit Smol Studio"),
+    ] {
+        assert_eq!(item.title().to_string(), title);
+    }
     let settings = app_menu.itemAtIndex(1).unwrap();
     assert_eq!(settings.title().to_string(), "Settings…");
     assert_eq!(settings.keyEquivalent().to_string(), ",");

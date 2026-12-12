@@ -348,6 +348,16 @@ impl DesktopMenu {
         // exits the event loop before an in-flight operation can finish.
         for index in 0..app_menu.numberOfItems() {
             let entry = app_menu.itemAtIndex(index).unwrap();
+            // Winit titles these with the executable name, not the bundle's product name.
+            for (action, title) in [
+                (sel!(orderFrontStandardAboutPanel:), "About Smol Studio"),
+                (sel!(hide:), "Hide Smol Studio"),
+                (sel!(terminate:), "Quit Smol Studio"),
+            ] {
+                if entry.action() == Some(action) {
+                    entry.setTitle(&NSString::from_str(title));
+                }
+            }
             if entry.action() == Some(sel!(terminate:)) {
                 // SAFETY: The receiver below implements studioMenuAction: for NSMenuItem.
                 unsafe { entry.setAction(Some(sel!(studioMenuAction:))) };
