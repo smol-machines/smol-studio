@@ -170,6 +170,22 @@ pub fn resolved_name(bytes: &[u8]) -> Result<String, String> {
     Ok(identity.name)
 }
 
+/// Bind sources in a resolved project that its containers will see as empty folders.
+pub fn unshared_binds(config: &[u8], home: &Path) -> Vec<String> {
+    let config: serde_json::Value = serde_json::from_slice(config).unwrap_or_default();
+    let services = config["services"].as_object().into_iter().flatten();
+    let volumes = services.flat_map(|(_, s)| s["volumes"].as_array().into_iter().flatten());
+    let binds = volumes
+        .filter(|v| v["type"] == "bind")
+        .filter_map(|v| v["source"].as_str());
+    let unshared = binds.filter(|source| crate::container_details::unshared_folder(source, home));
+    unshared
+        .map(str::to_owned)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 pub(crate) fn source_store(runtime: &crate::runtime::Runtime) -> Result<PathBuf, String> {
     Ok(match &runtime.state_dir {
         Some(path) => path.join("studio-compose-projects.json"),
@@ -437,6 +453,30 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Project>, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_binds_from_outside_the_home_folder_are_unshared() {
+        let config = json!({"name": "site", "services": {
+            "web": {"volumes": [
+                {"type": "bind", "source": "/private/tmp/x/site", "target": "/usr/share/nginx/html"},
+                {"type": "bind", "source": "/Users/me/site", "target": "/srv"},
+                {"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"},
+                {"type": "volume", "source": "data", "target": "/data"}]},
+            "worker": {"volumes": [{"type": "bind", "source": "/private/tmp/x/site", "target": "/in"}]}}});
+        let config = serde_json::to_vec(&config).unwrap();
+        assert_eq!(
+            unshared_binds(&config, Path::new("/Users/me")),
+            ["/private/tmp/x/site"]
+        );
+        let mount = |source: &str| crate::container_details::Mount {
+            source: source.into(),
+            target: "/data".into(),
+            kind: "bind".into(),
+            writable: true,
+        };
+        assert!(mount("/private/tmp/x/site").unshared(Path::new("/Users/me")));
+        assert!(!mount("/Users/me/site").unshared(Path::new("/Users/me")));
+    }
 
     #[test]
     fn folder_detection_preserves_compose_precedence_and_default_override() {

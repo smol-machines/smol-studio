@@ -1,7 +1,7 @@
 //! Display-only projection of Docker inspect; environment variables and registry
 //! credentials are deliberately not retained in the desktop model.
 use serde_json::Value;
-use std::net::IpAddr;
+use std::{net::IpAddr, path::Path};
 
 #[derive(Clone, Debug)]
 pub struct PublishedPort {
@@ -35,6 +35,21 @@ pub struct Mount {
     pub target: String,
     pub kind: String,
     pub writable: bool,
+}
+impl Mount {
+    /// A bind of a host folder the engine cannot see, which the container gets as an empty folder.
+    pub fn unshared(&self, home: &Path) -> bool {
+        self.kind == "bind" && unshared_folder(&self.source, home)
+    }
+}
+
+/// The engine shares only the home folder; Linux system paths name the engine's own on purpose.
+pub fn unshared_folder(source: &str, home: &Path) -> bool {
+    let source = Path::new(source);
+    !source.starts_with(home)
+        && !["/proc", "/sys", "/dev", "/run", "/var/run", "/etc", "/lib"]
+            .iter()
+            .any(|system| source.starts_with(system))
 }
 #[derive(Clone, Debug)]
 pub struct HealthProbe {

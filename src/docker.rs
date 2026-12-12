@@ -796,7 +796,8 @@ fn apply_compose(
     progress: &crate::command_progress::Progress,
 ) -> Result<Output, String> {
     let mut source = source.clone();
-    if source.name.is_none() {
+    let mut unshared = vec![];
+    if source.name.is_none() || up {
         let mut command = compose_command(&source)?;
         command.args(["config", "--format", "json"]);
         let bytes = capture(
@@ -805,8 +806,13 @@ fn apply_compose(
             4 * 1024 * 1024,
             shutdown,
         )?;
-        // Deserialize only identity, never retain or display expanded environment.
-        source.name = Some(crate::compose::resolved_name(&bytes)?);
+        // Deserialize only identity and bind sources, never retain or display expanded environment.
+        if source.name.is_none() {
+            source.name = Some(crate::compose::resolved_name(&bytes)?);
+        }
+        if let Some(home) = directories::BaseDirs::new() {
+            unshared = crate::compose::unshared_binds(&bytes, home.home_dir());
+        }
     }
     let name = source.name.clone().unwrap();
     let mut command = compose_command(&source)?;
@@ -821,7 +827,7 @@ fn apply_compose(
         command.arg("down");
     }
     progress.capture(command, Duration::from_secs(600), shutdown)?;
-    let warning = crate::compose::source_store(runtime)
+    let saved = crate::compose::source_store(runtime)
         .and_then(|path| crate::compose::save_source(&path, &name, Some(source)))
         .err()
         .map(|e| {
@@ -830,6 +836,14 @@ fn apply_compose(
                 if up { "applied" } else { "removed" }
             )
         });
+    let empty = (!unshared.is_empty()).then(|| format!(
+        "Project {name} is running, but these folders are outside your home folder, so its containers see them empty: {}. Move them into your home folder, then run the project again.",
+        unshared.join(", ")
+    ));
+    let warning = [saved, empty]
+        .into_iter()
+        .flatten()
+        .reduce(|a, b| format!("{a}\n{b}"));
     Ok(Output::ComposeApplied { name, warning })
 }
 

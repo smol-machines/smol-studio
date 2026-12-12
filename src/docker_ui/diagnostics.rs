@@ -13,6 +13,30 @@ impl DockerView {
         details: &smol_studio::container_details::ContainerDetails,
         enabled: bool,
     ) {
+        let unshared: Vec<_> = directories::BaseDirs::new()
+            .map(|home| {
+                details
+                    .mounts
+                    .iter()
+                    .filter(|m| m.unshared(home.home_dir()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !unshared.is_empty() {
+            let lines: Vec<_> = unshared
+                .iter()
+                .map(|m| format!("{} is empty at {} in this container.", m.source, m.target))
+                .collect();
+            design::error_notice(
+                ui,
+                "A shared folder is outside your home folder.",
+                &format!(
+                    "{}\nOnly your home folder is shared with containers. Move the folder into it, then recreate the container.",
+                    lines.join("\n")
+                ),
+            );
+            ui.add_space(16.0);
+        }
         if let Some(summary) = details.exit_summary() {
             design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
