@@ -333,7 +333,7 @@ impl Backend {
                         .ok_or("Missing restore recovery key.")?,
                     smol_cloud::types::IdleAction::Pause,
                 )
-                .map_err(cloud_error)?;
+                .map_err(restore_error)?;
             record.machine_id = Some(machine.id);
             journal.save(record)?;
             require_move_idle_pause(machine.idle_action.as_deref())?;

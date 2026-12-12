@@ -388,7 +388,7 @@ impl Backend {
                     .ok_or("Missing restore recovery key.")?,
                 smol_cloud::types::IdleAction::Pause,
             )
-            .map_err(cloud_error)?;
+            .map_err(restore_error)?;
         record.machine_id = Some(machine.id.clone());
         // Save ownership before any port mutation, including its progress event.
         journal.save(record)?;
@@ -465,7 +465,7 @@ fn require_move_protocol(identity: &Identity) -> Result<()> {
     Ok(())
 }
 
-/// The cloud's one-line reason for refusing the compatibility check, bounded for display.
+/// The cloud's one-line reason for a refusal, bounded for display.
 fn refusal(message: &str) -> String {
     let line: String = message.split_whitespace().collect::<Vec<_>>().join(" ");
     // The client prefixes the request and status line; keep the cloud's sentence.
@@ -475,6 +475,19 @@ fn refusal(message: &str) -> String {
         .map_or(line.as_str(), |(_, sentence)| sentence)
         .trim_end_matches('.');
     line.chars().take(240).collect()
+}
+
+/// The restore request is a control-plane call, not an object-store one, so its refusal (such
+/// as the account's machine limit) carries the cloud's own reason and no presigned URL.
+fn restore_error(error: smol_cloud::Error) -> String {
+    match error.status() {
+        Some(422) => format!(
+            "Smol Cloud refused to restore this machine: {}.\n{}",
+            refusal(error.message()),
+            cloud_error(error)
+        ),
+        _ => cloud_error(error),
+    }
 }
 
 pub(super) fn cloud_error(error: smol_cloud::Error) -> String {

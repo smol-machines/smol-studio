@@ -442,6 +442,52 @@ fn validated_checkpoint_continues_once_and_records_new_machine_before_start() {
 }
 
 #[test]
+fn refused_restore_shows_the_clouds_reason_on_move_and_continue() {
+    let reason = "machine count quota exceeded: your free plan allows 20 machines";
+    let refused = (422, json!({"status":422,"detail":reason}).to_string());
+    for continuing in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let record = if continuing {
+            let (url, _, join) = server(vec![
+                (200, identity("t-team")),
+                (200, checkpoint().to_string()),
+                (200, "[]".into()),
+                refused.clone(),
+            ]);
+            let (mut b, record) = owned(root.path(), &url, "Validating cloud checkpoint", false);
+            let record = finished(b.continue_move(&record.id, &mut |_| {}).unwrap());
+            join.join().unwrap();
+            record
+        } else {
+            let (objects, _, object_join) = server(vec![(200, String::new())]);
+            let (url, _, join) = server(vec![
+                (200, identity("t-team")),
+                format_supported(),
+                (200, "[]".into()),
+                (201, upload(&objects)),
+                (200, checkpoint().to_string()),
+                refused.clone(),
+            ]);
+            let mut b = backend(&url);
+            b.transfer_root = root.path().join("journal");
+            let record = finished(
+                b.move_machine(fixture(root.path(), &url), &mut |_| {})
+                    .unwrap(),
+            );
+            join.join().unwrap();
+            object_join.join().unwrap();
+            record
+        };
+        let error = record.error.unwrap();
+        assert!(
+            error.contains(&format!("refused to restore this machine: {reason}.")),
+            "{error}"
+        );
+        assert!(record.machine_id.is_none());
+    }
+}
+
+#[test]
 fn continue_rechecks_local_state_instead_of_using_stale_inspection() {
     let root = tempfile::tempdir().unwrap();
     let (url, requests, join) = server(vec![
