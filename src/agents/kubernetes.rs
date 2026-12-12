@@ -34,6 +34,21 @@ pub enum Action {
     ImportImage,
 }
 
+impl Action {
+    /// The action in plain words, as a refusal names it.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Inspect => "inspect",
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Delete => "delete",
+            Self::HostAccess => "set up host access to",
+            Self::Logs => "read the logs of",
+            Self::ImportImage => "import an image into",
+        }
+    }
+}
+
 pub(super) fn parse(tool: &str, arguments: Value) -> Result<Kubernetes, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -186,7 +201,8 @@ impl Kubernetes {
                 };
                 if !allowed {
                     return Err(format!(
-                        "Cannot {action:?} a cluster in state {}.",
+                        "Cannot {} a cluster in state {}.",
+                        action.words(),
                         cluster.phase
                     ));
                 }
@@ -315,7 +331,12 @@ mod tests {
             .unwrap()
         };
         assert!(operation("another", "delete").prepare(&clusters).is_err());
-        assert!(operation("dev", "host_access").prepare(&clusters).is_err());
+        assert_eq!(
+            operation("dev", "host_access")
+                .prepare(&clusters)
+                .unwrap_err(),
+            "Cannot set up host access to a cluster in state stopped."
+        );
         assert!(matches!(
             operation("dev", "start").prepare(&clusters).unwrap(),
             Some(backend::Action::Start(_))

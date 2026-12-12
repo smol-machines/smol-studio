@@ -94,7 +94,10 @@ fn rejects_unscoped_or_invalid_arguments_and_unpublished_apps() {
         json!({"account":"t-one","id":"m-one","action":"app_url","port":8080}),
     )
     .unwrap();
-    assert!(app.prepare(&snapshot("started", false)).is_err());
+    assert_eq!(
+        app.prepare(&snapshot("started", false)).err().as_deref(),
+        Some("Cannot get the app URL of a cloud machine in state started (ready: false).")
+    );
     assert!(app.prepare(&snapshot("stopped", true)).is_err());
     let mut current = snapshot("started", true);
     assert!(matches!(

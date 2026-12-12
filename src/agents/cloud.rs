@@ -42,6 +42,22 @@ pub enum Action {
 }
 
 impl Action {
+    /// The action in plain words, as a refusal names it.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Inspect => "inspect",
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Resume => "resume",
+            Self::Delete => "delete",
+            Self::Logs => "read the logs of",
+            Self::Exec => "run a command in",
+            Self::AppUrl => "get the app URL of",
+            Self::StartJob => "start a job in",
+            Self::Job => "read a job's output in",
+            Self::StopJob => "stop a job in",
+        }
+    }
     pub(super) fn job_kind(self) -> Option<super::jobs::Kind> {
         use super::jobs::Kind;
         match self {
@@ -274,7 +290,8 @@ impl Cloud {
                 };
                 if !allowed {
                     return Err(format!(
-                        "Cannot {action:?} a cloud machine in state {} (ready: {}).",
+                        "Cannot {} a cloud machine in state {} (ready: {}).",
+                        action.words(),
                         machine.state,
                         machine.is_ready()
                     ));

@@ -35,6 +35,23 @@ pub enum Action {
 }
 
 impl Action {
+    /// The action in plain words, as a refusal names it.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Inspect => "inspect",
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+            Self::Delete => "delete",
+            Self::Logs => "read the logs of",
+            Self::Exec => "run a command in",
+            Self::AppUrl => "get the app URL of",
+            Self::StartJob => "start a job in",
+            Self::Job => "read a job's output in",
+            Self::StopJob => "stop a job in",
+        }
+    }
     pub(super) fn job_kind(self) -> Option<super::jobs::Kind> {
         use super::jobs::Kind;
         match self {
@@ -234,7 +251,11 @@ impl LocalMachine {
                     Action::Resume => m.state == "paused",
                 };
                 if !allowed {
-                    return Err(format!("Cannot {action:?} a machine in state {}.", m.state));
+                    return Err(format!(
+                        "Cannot {} a machine in state {}.",
+                        action.words(),
+                        m.state
+                    ));
                 }
                 if *action == Action::AppUrl {
                     let guest = port.ok_or("Missing app port.")?;
@@ -454,7 +475,10 @@ mod tests {
         assert!(op.app_request(&runtime, &rows).is_err());
         rows[0].pid = Some(42);
         rows[0].state = "paused".into();
-        assert!(op.app_request(&runtime, &rows).is_err());
+        assert_eq!(
+            op.app_request(&runtime, &rows).unwrap_err(),
+            "Cannot get the app URL of a machine in state paused."
+        );
         assert!(op.app_request(&runtime, &[]).is_err());
     }
     #[test]
