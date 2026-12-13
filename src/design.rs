@@ -569,6 +569,49 @@ pub fn eyebrow(ui: &mut egui::Ui, text: &str) {
     );
 }
 
+/// Space between a page panel's edge and its content.
+pub const PAGE_MARGIN: i8 = 24;
+/// A page column fills the window up to this width, then stops growing.
+pub const READABLE_WIDTH: f32 = 960.0;
+/// Width of the navigation sidebar, its divider included.
+pub const SIDEBAR_WIDTH: f32 = 184.0;
+
+/// A page that scrolls as a whole: the bar runs the panel's full height on its
+/// right edge, and the margin scrolls with the content instead of framing the bar.
+pub fn page<R>(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(palette(ui).base))
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(id)
+                .auto_shrink([false, false])
+                .content_margin(PAGE_MARGIN)
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width().min(READABLE_WIDTH));
+                    body(ui)
+                })
+                .inner
+        })
+        .inner
+}
+
+/// Space between a list panel's edge and its content.
+pub const LIST_MARGIN: i8 = 12;
+
+/// Lets the scroll area that fills the rest of a panel framed with
+/// `panel_margin` reach the panel's right and bottom edges, so its bar sits on
+/// the edge; the returned margin keeps the content where the frame put it.
+pub fn reach_panel_edge(ui: &mut egui::Ui, panel_margin: i8) -> egui::Margin {
+    let edge = ui.available_rect_before_wrap().max + Vec2::splat(f32::from(panel_margin));
+    ui.expand_to_include_x(edge.x);
+    ui.expand_to_include_y(edge.y);
+    egui::Margin {
+        right: panel_margin,
+        bottom: panel_margin,
+        ..egui::Margin::ZERO
+    }
+}
+
 pub fn card(ctx: &egui::Context) -> egui::Frame {
     let colors = Palette::for_theme(ctx.theme());
     egui::Frame::new()
@@ -604,7 +647,7 @@ pub(crate) fn inventory_panel(ui: &egui::Ui, id: &'static str) -> egui::Panel {
         .frame(
             egui::Frame::new()
                 .fill(palette(ui).surface)
-                .inner_margin(12),
+                .inner_margin(LIST_MARGIN),
         )
 }
 
@@ -1070,6 +1113,8 @@ pub fn theme(ctx: &egui::Context) {
             style.spacing.button_padding = Vec2::new(11.0, 6.0);
             style.spacing.interact_size.y = 30.0;
             style.spacing.window_margin = egui::Margin::same(16);
+            // A trackpad scroll stops at the content's edge instead of stretching past it.
+            style.spacing.scroll.kinetic.rubber_band = false;
             style.visuals.override_text_color = Some(colors.ink);
             style.visuals.hyperlink_color = colors.ink;
             style.visuals.panel_fill = colors.base;

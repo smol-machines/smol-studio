@@ -108,8 +108,11 @@ impl CloudView {
         let mut selected = None;
         let mut launch = None;
         let can_create = self.can_create();
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::vertical()
             .id_salt(("cloud-workloads", kind.label(), &self.tenant))
+            .auto_shrink([false, false])
+            .content_margin(edge)
             .show(ui, |ui| {
                 for (reference, machines) in groups {
                     if images && selected_id != Some(reference) {

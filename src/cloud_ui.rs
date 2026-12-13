@@ -813,9 +813,11 @@ impl CloudView {
             }
             return;
         }
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::vertical()
             .id_salt(("cloud-detail", &self.tenant, &machine.id, self.tab))
             .auto_shrink([false, false])
+            .content_margin(edge)
             .show(ui, |ui| {
                 if self.tab == Tab::Overview {
                     let requests = machine

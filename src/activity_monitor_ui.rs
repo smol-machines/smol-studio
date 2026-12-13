@@ -27,17 +27,19 @@ enum Column {
     Network,
 }
 
+/// Each width holds the column's longest value and its header with the sort
+/// arrow, so only the process name is ever cut short.
 const COLUMNS: &[(Column, &str, f32)] = &[
     (Column::Process, "Process", 0.0),
-    (Column::Group, "Group", 110.0),
-    (Column::Pid, "PID", 60.0),
-    (Column::Cpu, "CPU", 76.0),
-    (Column::Uptime, "Uptime", 85.0),
-    (Column::Battery, "Battery equiv.", 112.0),
-    (Column::Memory, "Memory", 88.0),
-    (Column::Read, "Read/s", 84.0),
-    (Column::Write, "Write/s", 84.0),
-    (Column::Network, "Network/s", 96.0),
+    (Column::Group, "Group", 96.0),
+    (Column::Pid, "PID", 54.0),
+    (Column::Cpu, "CPU", 54.0),
+    (Column::Uptime, "Uptime", 62.0),
+    (Column::Battery, "Battery equiv.", 92.0),
+    (Column::Memory, "Memory", 76.0),
+    (Column::Read, "Read/s", 76.0),
+    (Column::Write, "Write/s", 76.0),
+    (Column::Network, "Network/s", 76.0),
 ];
 
 impl Column {
@@ -306,14 +308,14 @@ impl View {
             });
             return;
         }
-        let gap = 12.0;
+        let gap = 6.0;
         let columns = COLUMNS.iter().copied().filter(|(column, _, _)| {
             *column != Column::Battery || cfg!(all(target_os = "macos", target_arch = "aarch64"))
         });
         let fixed_width = columns.clone().map(|(_, _, width)| width).sum::<f32>()
             + gap * (columns.clone().count() - 1) as f32
             + 20.0;
-        let name_width = (ui.available_width() - fixed_width).max(140.0);
+        let name_width = (ui.available_width() - fixed_width).max(64.0);
         let table_width = name_width + fixed_width;
         let columns = columns.map(|(column, name, width)| {
             (
@@ -472,7 +474,7 @@ impl View {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(22),
+                    .inner_margin(design::PAGE_MARGIN),
             )
             .show(ui, |ui| {
                 ui.label(design::heading(
@@ -534,8 +536,11 @@ impl View {
                 }
                 let last = monitor.history.back();
                 ui.add_space(12.0);
+                let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt("resources-page")
+                    .auto_shrink([false, false])
+                    .content_margin(edge)
                     .show(ui, |ui| {
                         let columns = match ui.available_width() {
                             w if w >= 900.0 => 4,
@@ -697,6 +702,88 @@ mod tests {
                 "{header} at {}, {value} at {}",
                 left(header),
                 left(value)
+            );
+        }
+    }
+
+    #[test]
+    fn utilization_columns_fit_the_default_window_and_never_cut_a_number() {
+        let row = Attribution {
+            totals: Some(smol_studio::resource_monitor::ProcessTotals {
+                identity: 1,
+                uptime: Some(Duration::from_secs(999 * 86400 + 23 * 3600)),
+                cpu_time: Duration::ZERO,
+                bytes_read: None,
+                bytes_written: None,
+            }),
+            group: ProcessGroup::VirtualMachines,
+            name: "com.apple.Virtualization.VirtualMachine".into(),
+            kind: "Machine".into(),
+            pid: 4194304,
+            cpu: Some(1600.0),
+            memory: Some(1023 * 1024 * 1024 * 1024),
+            read: Some(1023.96 * 1024.0),
+            write: Some(1023.96 * 1024.0 * 1024.0),
+            network: Some(38.3 * 1024.0),
+            battery_percent: Some(100.0),
+        };
+        let mut monitor = Monitor::new(|| {});
+        monitor.history.push_back(Sample {
+            sampled_at: time::OffsetDateTime::now_utc(),
+            at: Instant::now(),
+            usage: Default::default(),
+            rows: vec![row.clone()],
+            inventory_error: None,
+        });
+        let cells: Vec<_> = COLUMNS
+            .iter()
+            .map(|(column, _, _)| column.value(&row))
+            .collect();
+        // The default window less the sidebar and the 26 point status bar, then a narrower one.
+        for (size, fits) in [
+            (
+                crate::DEFAULT_WINDOW_SIZE - egui::vec2(design::SIDEBAR_WIDTH, 26.0),
+                true,
+            ),
+            (egui::vec2(640.0, 694.0), false),
+        ] {
+            let ctx = egui::Context::default();
+            design::theme(&ctx);
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                },
+                |ui| View::default().show(ui, &mut monitor),
+            );
+            output.textures_delta.clear();
+            let mut drawn = 0;
+            for shape in &output.shapes {
+                let egui::Shape::Text(text) = &shape.shape else {
+                    continue;
+                };
+                let label = text.galley.job.text.as_str();
+                let header = COLUMNS.iter().any(|(_, name, _)| label.starts_with(name));
+                if !header && !cells.iter().any(|cell| cell == label) {
+                    continue;
+                }
+                drawn += 1;
+                if label != row.name {
+                    assert!(!text.galley.elided, "{label} cut short at {size:?}");
+                }
+                if fits {
+                    assert!(
+                        text.visual_bounding_rect().right() <= shape.clip_rect.right(),
+                        "{label} past {:?} at {size:?}",
+                        shape.clip_rect
+                    );
+                }
+            }
+            // Nine columns on every platform, ten with Battery; a narrow page scrolls to the rest.
+            let least = if fits { 18 } else { 8 };
+            assert!(
+                drawn >= least,
+                "{drawn} headers and cells drawn at {size:?}"
             );
         }
     }

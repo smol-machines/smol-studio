@@ -263,7 +263,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Smol Studio")
             .with_app_id("com.smolmachines.studio")
-            .with_inner_size([1180.0, 860.0])
+            .with_inner_size(DEFAULT_WINDOW_SIZE)
             .with_min_inner_size([960.0, 640.0])
             .with_icon(window_icon()),
         renderer: eframe::Renderer::Wgpu,
@@ -282,6 +282,9 @@ fn main() -> eframe::Result {
         }),
     )
 }
+
+/// Size the window opens at.
+pub(crate) const DEFAULT_WINDOW_SIZE: egui::Vec2 = egui::vec2(1080.0, 720.0);
 
 /// eframe replaces the macOS application icon with any non-empty icon, so the
 /// bundle's `SmolStudio.icns` stays the Dock icon only when this one is empty.
