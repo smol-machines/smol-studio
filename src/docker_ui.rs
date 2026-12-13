@@ -86,6 +86,7 @@ pub struct DockerView {
     run_container: Option<run_container::Form>,
     rename_container: Option<rename_container::Form>,
     run_warning: Option<(String, String)>,
+    project_warning: Option<(String, String)>,
     resource_input: String,
     resource_platform: smol_studio::storage::ImagePlatform,
     resource_error: Option<String>,
@@ -282,6 +283,7 @@ impl DockerView {
             run_container: None,
             rename_container: None,
             run_warning: None,
+            project_warning: None,
             resource_input: String::new(),
             resource_platform: smol_studio::storage::ImagePlatform::Default,
             resource_error: None,
@@ -946,6 +948,8 @@ impl DockerView {
                     }
                 }
                 Ok(Output::ComposeApplied { name, warning }) => {
+                    // Kept apart from `error`, which every refresh clears and replaces.
+                    self.project_warning = warning.map(|warning| (name.clone(), warning));
                     self.project_selected = Some(name);
                     self.compose_import = false;
                     self.query.clear();
@@ -957,9 +961,6 @@ impl DockerView {
                     .into();
                     self.text.clear();
                     self.refresh(runtime);
-                    if let Some(warning) = warning {
-                        self.error = Some(warning);
-                    }
                 }
                 Ok(Output::Completed) => {
                     if let Action::Rename { id, .. } = &done.action {
@@ -1576,6 +1577,15 @@ impl DockerView {
         }
         let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::vertical().id_salt("compose-project-detail").auto_shrink([false, false]).content_margin(edge).show(ui, |ui| {
+            if let Some((name, warning)) = &self.project_warning
+                && name == &project.name
+            {
+                design::error_notice(ui, "This project needs attention.", warning);
+                if ui.small_button("Dismiss notice").clicked() {
+                    self.project_warning = None;
+                }
+                ui.add_space(12.0);
+            }
             ui.horizontal(|ui| { design::badge(ui, project.state()); });
             ui.add_space(12.0);
             ui.horizontal_wrapped(|ui| {
@@ -2553,5 +2563,119 @@ mod project_start_tests {
         view.select_compose_files(std::slice::from_ref(&file));
         assert!(view.file_error.is_none());
         assert!(view.compose_source().args().is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn apply_warning_stays_visible_through_later_inventory_refreshes() {
+        const CHILD: &str = "SMOL_STUDIO_APPLY_WARNING_TEST";
+        // The engine CLI is found on `PATH`, so the test reruns itself with the fake first on it.
+        let Some(root) = std::env::var_os(CHILD) else {
+            let root = tempfile::tempdir().unwrap();
+            let inherited = std::env::var_os("PATH").unwrap_or_default();
+            let path =
+                std::iter::once(root.path().to_path_buf()).chain(std::env::split_paths(&inherited));
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "docker_ui::project_start_tests::apply_warning_stays_visible_through_later_inventory_refreshes"])
+                .env(CHILD, root.path())
+                .env("PATH", std::env::join_paths(path).unwrap())
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        };
+        let root = std::path::PathBuf::from(root);
+        let docker = root.join("docker");
+        crate::test_support::write_executable(
+            &docker,
+            format!(
+                "#!/bin/sh\n[ \"$3 $4\" = 'container ls' ] && echo '{}' || exit 9\n",
+                serde_json::json!({"id":"a".repeat(64),"name":"site-web-1","image":"fixture","state":"running","project":"site","service":"web","one_off":"False"})
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&docker, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .unwrap();
+        let runtime = Runtime {
+            executable: root.join("smol"),
+            state_dir: Some(root.clone()),
+        };
+        let ctx = egui::Context::default();
+        let mut view = DockerView::new(&ctx);
+        view.connection = Some(smol_studio::docker_connection::Connection {
+            shared_vm: false,
+            state: smol_studio::docker_connection::State::Ready,
+            terminal_tools_installed: false,
+            cli: docker.display().to_string(),
+            endpoint: Some("unix:///owned-test/engine.sock".into()),
+            engine: None,
+            api: None,
+            detail: None,
+        });
+        view.compose = true;
+        view.opened = true;
+        // Deliver one apply result, then give the worker its channel back for the refresh it starts.
+        let (sender, events) = std::sync::mpsc::channel();
+        let worker_events = std::mem::replace(&mut view.worker.events, events);
+        sender
+            .send(smol_studio::docker::Completion {
+                action: Action::Compose {
+                    source: Default::default(),
+                    up: true,
+                },
+                result: Ok(Output::ComposeApplied {
+                    name: "site".into(),
+                    warning: Some("/private/tmp/site is outside your home folder.".into()),
+                }),
+                cancelled: false,
+            })
+            .unwrap();
+        view.logic(&runtime);
+        view.worker.events = worker_events;
+        let frame = eframe::Frame::_new_kittest();
+        let shown = |view: &mut DockerView, title: &str| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while view.pending.is_some() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "refresh did not settle"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                view.logic(&runtime);
+            }
+            let mut found = false;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| view.ui(ui, &runtime, &frame));
+                output.textures_delta.clear();
+                found = output.shapes.iter().any(|shape| {
+                    matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == title)
+                });
+            }
+            found
+        };
+        // The apply's own refresh, then one an engine event requests.
+        assert!(
+            shown(&mut view, "This project needs attention."),
+            "{}",
+            view.status()
+        );
+        view.refresh(&runtime);
+        assert!(shown(&mut view, "This project needs attention."));
+        // An inventory warning shows beside it, not instead of it.
+        std::fs::write(root.join("studio-compose-projects.json"), "not json").unwrap();
+        view.refresh(&runtime);
+        assert!(shown(&mut view, "This project needs attention."));
+        assert!(
+            shown(
+                &mut view,
+                "The container engine couldn’t complete this request."
+            ),
+            "{:?}",
+            view.error
+        );
     }
 }
