@@ -222,7 +222,7 @@ impl DockerView {
             {
                 self.select_resource(runtime, rows.first().map(|r| text(r, key(self.kind))));
             }
-            if rows.is_empty() {
+            if rows.is_empty() && !self.loading_quietly() {
                 ui.label(
                     RichText::new(if !self.valid && self.pending.is_some() {
                         "Loading resources…"
@@ -237,7 +237,7 @@ impl DockerView {
                     .color(design::palette(ui).muted),
                 );
             }
-            ui.add_enabled_ui(self.pending.is_none(), |ui| {
+            ui.add_enabled_ui(self.looks_idle(), |ui| {
                 let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt(("storage-list-scroll", self.kind.label()))
@@ -326,8 +326,12 @@ impl DockerView {
             ui.add_space((ui.available_height() * 0.16).min(64.0));
             ui.vertical_centered(|ui| {
                 if self.pending.is_some() {
-                    ui.spinner();
-                    ui.label(RichText::new("Loading resources…").color(design::palette(ui).muted));
+                    if !self.loading_quietly() {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new("Loading resources…").color(design::palette(ui).muted),
+                        );
+                    }
                     return;
                 }
                 let empty = self.valid && self.rows.is_empty();

@@ -23,6 +23,7 @@ use smol_studio::{
     docker::{Action, DockerWorker, Kind, Output, ProjectAction},
     runtime::Runtime,
 };
+use std::time::Duration;
 
 #[derive(Clone, Copy)]
 enum PickMode {
@@ -41,6 +42,9 @@ enum ContainerTab {
     Files,
     Mounts,
 }
+
+/// How long a read-only load may run before the page shows that it is busy.
+const QUIET_LOAD: Duration = Duration::from_millis(400);
 
 pub struct DockerView {
     agent: Option<agents::Pending>,
@@ -85,6 +89,8 @@ pub struct DockerView {
     resource_platform: smol_studio::storage::ImagePlatform,
     resource_error: Option<String>,
     pending: Option<Action>,
+    pending_since: std::time::Instant,
+    subtitles: Vec<(Kind, String)>,
     queued_kill: Option<Action>,
     error: Option<String>,
     text: String,
@@ -274,6 +280,8 @@ impl DockerView {
             resource_platform: smol_studio::storage::ImagePlatform::Default,
             resource_error: None,
             pending: None,
+            pending_since: std::time::Instant::now(),
+            subtitles: Vec::new(),
             queued_kill: None,
             error: None,
             text: String::new(),
@@ -368,6 +376,58 @@ impl DockerView {
 
     pub fn navigating(&self) -> bool {
         self.pending.is_some()
+    }
+
+    /// While a list reloads, the header keeps the subtitle the page last loaded
+    /// with, so switching pages does not flash a connection message.
+    fn header_subtitle(&mut self) -> String {
+        if self.valid {
+            let status = match self.kind {
+                Kind::Containers => format!(
+                    "Local Smol machines · {} of {} running",
+                    self.rows
+                        .iter()
+                        .filter(|row| text(row, "State") == "running")
+                        .count(),
+                    self.rows.len()
+                ),
+                Kind::Images => format!("This computer · {}", count(self.rows.len(), "image")),
+                Kind::Volumes => count(self.rows.len(), "volume"),
+                Kind::Networks => count(self.rows.len(), "network"),
+            };
+            self.subtitles.retain(|(kind, _)| *kind != self.kind);
+            self.subtitles.push((self.kind, status.clone()));
+            status
+        } else if self.connected() && self.pending.as_ref().is_some_and(|a| !a.mutates()) {
+            match self.subtitles.iter().find(|(kind, _)| *kind == self.kind) {
+                Some((_, status)) => status.clone(),
+                None if self.kind == Kind::Containers => "Local Smol machines".into(),
+                None => "This computer".into(),
+            }
+        } else if matches!(
+            self.pending,
+            Some(Action::ContainerInventory | Action::Prepare)
+        ) {
+            "This computer".into()
+        } else if self.pending.is_some() {
+            "Connecting to the Smol engine…".into()
+        } else {
+            "Check the Smol engine connection".into()
+        }
+    }
+
+    /// A read-only load younger than `QUIET_LOAD`: it blocks input but draws nothing,
+    /// so a page switch that loads quickly does not dim the window.
+    pub fn loading_quietly(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|action| !action.mutates())
+            && self.pending_since.elapsed() < QUIET_LOAD
+    }
+
+    /// Whether controls draw as available: idle, or only loading quietly.
+    fn looks_idle(&self) -> bool {
+        self.pending.is_none() || self.loading_quietly()
     }
 
     pub fn can_navigate(&self) -> bool {
@@ -481,7 +541,7 @@ impl DockerView {
                 && !matches!(self.pending, Some(Action::Prepare)))
     }
     pub fn status(&self) -> &str {
-        if self.agent_observing() {
+        if self.agent_observing() || self.loading_quietly() {
             return &self.activity;
         }
         match &self.pending {
@@ -568,6 +628,7 @@ impl DockerView {
                 }
                 let menu_refresh = matches!(action, Action::MenuInventory);
                 self.pending = Some(action);
+                self.pending_since = std::time::Instant::now();
                 if !menu_refresh && self.error.take().is_some() {
                     self.activity = "Local workloads".into();
                 }
@@ -1916,6 +1977,10 @@ impl DockerView {
             self.opened = true;
             self.refresh(runtime);
         }
+        if self.loading_quietly() {
+            design::disable_dialog_background(ui);
+            ctx.request_repaint_after(QUIET_LOAD);
+        }
         if self.migration.is_some()
             || self.registry_signins.is_some()
             || self.confirm.is_some()
@@ -1926,6 +1991,7 @@ impl DockerView {
         {
             design::disable_dialog_background(ui);
         }
+        let status = self.header_subtitle();
         design::page_header(ui, |ui| {
             ui.horizontal(|ui| {
                 if self.compose_import {
@@ -1933,32 +1999,6 @@ impl DockerView {
                     return;
                 }
                 ui.vertical(|ui| {
-                    let status = if self.valid {
-                        match self.kind {
-                            Kind::Containers => format!(
-                                "Local Smol machines · {} of {} running",
-                                self.rows
-                                    .iter()
-                                    .filter(|row| text(row, "State") == "running")
-                                    .count(),
-                                self.rows.len()
-                            ),
-                            Kind::Images => {
-                                format!("This computer · {}", count(self.rows.len(), "image"))
-                            }
-                            Kind::Volumes => count(self.rows.len(), "volume"),
-                            Kind::Networks => count(self.rows.len(), "network"),
-                        }
-                    } else if matches!(
-                        self.pending,
-                        Some(Action::ContainerInventory | Action::Prepare)
-                    ) {
-                        "This computer".into()
-                    } else if self.pending.is_some() {
-                        "Connecting to the Smol engine…".into()
-                    } else {
-                        "Check the Smol engine connection".into()
-                    };
                     if self.kind == Kind::Networks {
                         ui.label(&status);
                     } else {
@@ -1968,7 +2008,7 @@ impl DockerView {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.menu_button("More", |ui| {
                         if ui
-                            .add_enabled(self.pending.is_none(), egui::Button::new("Refresh"))
+                            .add_enabled(self.looks_idle(), egui::Button::new("Refresh"))
                             .clicked()
                         {
                             self.refresh(runtime);
@@ -1978,7 +2018,7 @@ impl DockerView {
                             && !cfg!(windows)
                             && ui
                                 .add_enabled(
-                                    self.pending.is_none(),
+                                    self.looks_idle(),
                                     egui::Button::new("Import from Docker Desktop or OrbStack"),
                                 )
                                 .clicked()
@@ -1990,7 +2030,7 @@ impl DockerView {
                             && !cfg!(windows)
                             && ui
                                 .add_enabled(
-                                    self.pending.is_none() && self.connected(),
+                                    self.looks_idle() && self.connected(),
                                     egui::Button::new("Import images"),
                                 )
                                 .clicked()
@@ -2009,7 +2049,7 @@ impl DockerView {
                         && !cfg!(windows)
                         && ui
                             .add_enabled(
-                                self.pending.is_none() && self.connected(),
+                                self.looks_idle() && self.connected(),
                                 egui::Button::new("Run container"),
                             )
                             .clicked()
@@ -2030,7 +2070,7 @@ impl DockerView {
                         && !cfg!(windows)
                         && ui
                             .add_enabled(
-                                self.pending.is_none() && self.connected(),
+                                self.looks_idle() && self.connected(),
                                 design::primary(
                                     ui,
                                     if self.kind == Kind::Images {
@@ -2052,7 +2092,7 @@ impl DockerView {
                         && !cfg!(windows)
                         && ui
                             .add_enabled(
-                                self.pending.is_none() && self.connected(),
+                                self.looks_idle() && self.connected(),
                                 egui::Button::new("Build image"),
                             )
                             .clicked()
@@ -2198,7 +2238,7 @@ impl DockerView {
             if visible.is_empty() {
                 ui.add_space(70.0);
                 ui.vertical_centered(|ui| {
-                    ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first project"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {"Loading containers…"}else{"Couldn’t load containers"});
+                    ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first project"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {if self.loading_quietly() {return;} "Loading containers…"}else{"Couldn’t load containers"});
                     if self.valid || self.pending.is_none() {
                         ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Open your project folder or run a container to start your app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
                     }

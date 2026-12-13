@@ -107,7 +107,7 @@ impl DockerView {
                     .color(design::palette(ui).muted),
                 );
             }
-            if self.pending.is_some() {
+            if !self.looks_idle() {
                 ui.disable();
             }
             let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);

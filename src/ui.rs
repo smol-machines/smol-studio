@@ -51,6 +51,8 @@ pub struct Studio {
     visibility: crate::visibility::Visibility,
     desktop_menu: crate::desktop_menu::DesktopMenu,
     switcher: crate::navigation_ui::Switcher,
+    /// A container page chosen while a quiet load ran; opened when it ends.
+    queued_destination: Option<Destination>,
     cloud: crate::cloud_ui::CloudView,
     workspace: Workspace,
     workload_selection: Option<(bool, String)>,
@@ -286,6 +288,7 @@ impl Studio {
             visibility: crate::visibility::Visibility::new(&cc.egui_ctx),
             desktop_menu: crate::desktop_menu::DesktopMenu::new(&cc.egui_ctx),
             switcher: crate::navigation_ui::Switcher::default(),
+            queued_destination: None,
             cloud,
             workspace: Workspace::Home,
             workload_selection: None,
@@ -783,6 +786,9 @@ impl Studio {
                     self.docker.navigate(&self.runtime, kind);
                 }
             }
+            Destination::Docker(_) if self.docker.loading_quietly() => {
+                self.queued_destination = Some(destination);
+            }
             Destination::Docker(_) => {}
         }
     }
@@ -827,7 +833,9 @@ impl Studio {
         let click = sidebar_panel(ui, |destination| {
             (
                 self.nav_selected(destination),
-                !matches!(destination, Destination::Docker(_)) || self.docker.can_navigate(),
+                !matches!(destination, Destination::Docker(_))
+                    || self.docker.can_navigate()
+                    || self.docker.loading_quietly(),
             )
         });
         match click {
@@ -1516,6 +1524,11 @@ impl eframe::App for Studio {
                 && visible,
         );
         self.docker.logic(&self.runtime);
+        if self.docker.can_navigate()
+            && let Some(destination) = self.queued_destination.take()
+        {
+            self.navigate(destination);
+        }
         self.receive_agents(ctx);
         self.receive_workload_menu(ctx);
         self.kubernetes.logic(

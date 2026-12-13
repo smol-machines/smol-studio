@@ -140,3 +140,33 @@ fn navigation_during_engine_start_waits_for_the_selected_inventory() {
     view.navigate(&runtime, Kind::Volumes);
     assert_eq!(view.destination(), Kind::Images);
 }
+
+#[test]
+fn reloading_a_list_keeps_the_header_subtitle_it_last_loaded_with() {
+    let mut view = DockerView::new(&egui::Context::default());
+    view.connection = Some(smol_studio::docker_connection::Connection {
+        shared_vm: false,
+        state: smol_studio::docker_connection::State::Ready,
+        terminal_tools_installed: false,
+        cli: String::new(),
+        endpoint: None,
+        engine: None,
+        api: None,
+        detail: None,
+    });
+    view.kind = Kind::Images;
+    view.pending = Some(Action::List(Kind::Images));
+    assert_eq!(view.header_subtitle(), "This computer");
+    view.kind = Kind::Volumes;
+    view.valid = true;
+    view.rows = vec![serde_json::json!({}), serde_json::json!({})];
+    view.pending = None;
+    assert_eq!(view.header_subtitle(), "2 volumes");
+    view.valid = false;
+    view.rows.clear();
+    view.pending = Some(Action::List(Kind::Volumes));
+    view.pending_since = std::time::Instant::now();
+    view.activity = "Connected to Smol".into();
+    assert_eq!(view.header_subtitle(), "2 volumes");
+    assert_eq!(view.status(), "Connected to Smol");
+}
