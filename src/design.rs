@@ -561,20 +561,27 @@ pub(crate) fn location_filter(
     ui.add_space(12.0);
 }
 
+/// Space around a segmented control's segments, on every side and between them.
+const SEGMENT_INSET: i8 = 4;
+
 pub fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, options: &[(T, &str)]) {
+    let inset = f32::from(SEGMENT_INSET);
     egui::Frame::new()
         .fill(palette(ui).selected.gamma_multiply(0.5))
-        .inner_margin(3)
+        .inner_margin(SEGMENT_INSET)
         .show(ui, |ui| {
-            let width =
-                (ui.available_width() - 4.0 * (options.len() - 1) as f32) / options.len() as f32;
-            ui.spacing_mut().item_spacing.x = 4.0;
+            let count = options.len() as f32;
+            let width = (ui.available_width() - inset * (count - 1.0)) / count;
+            let height = BUTTON_HEIGHT - 2.0 * inset;
+            // The row is exactly as tall as a segment, so none sits lower than its frame's inset.
+            ui.spacing_mut().item_spacing.x = inset;
+            ui.spacing_mut().interact_size.y = height;
             ui.horizontal(|ui| {
                 for (candidate, label) in options {
                     let selected = *value == *candidate;
                     if ui
                         .add_sized(
-                            [width, 26.0],
+                            [width, height],
                             egui::Button::selectable(
                                 selected,
                                 RichText::new(*label).size(11.5).color(if selected {
@@ -1160,6 +1167,52 @@ mod appearance_tests {
             assert!(button.height() >= spacing.interact_size.y, "{button:?}");
         }
         assert!(copy.top() - bounds(&output, "engine detail").bottom() >= spacing.item_spacing.y);
+    }
+
+    #[test]
+    fn a_segment_sits_the_same_distance_from_every_edge_of_its_control() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        ctx.enable_accesskit();
+        let mut frame = egui::Rect::NOTHING;
+        let mut value = 0;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            ui.set_width(300.0);
+            frame = ui
+                .scope(|ui| segmented(ui, &mut value, &[(0, "All"), (1, "Local"), (2, "Cloud")]))
+                .response
+                .rect;
+        });
+        output.textures_delta.clear();
+        let update = output.platform_output.accesskit_update.unwrap();
+        let segment = |name: &str| {
+            let (_, node) = update
+                .nodes
+                .iter()
+                .find(|(_, n)| n.label() == Some(name))
+                .unwrap_or_else(|| panic!("{name} missing"));
+            let b = node.bounds().unwrap();
+            egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            )
+        };
+        let (all, local, cloud) = (segment("All"), segment("Local"), segment("Cloud"));
+        let inset = f32::from(SEGMENT_INSET);
+        for gap in [
+            all.left() - frame.left(),
+            all.top() - frame.top(),
+            frame.bottom() - all.bottom(),
+            local.left() - all.right(),
+            cloud.left() - local.right(),
+            frame.right() - cloud.right(),
+        ] {
+            assert!(
+                (gap - inset).abs() < 0.01,
+                "{gap} in {frame:?}: {all:?} {cloud:?}"
+            );
+        }
+        assert_eq!(frame.height(), BUTTON_HEIGHT);
     }
 
     #[test]
