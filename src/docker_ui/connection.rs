@@ -49,7 +49,7 @@ impl DockerView {
                     if let Some(report) = &self.connection {
                         ui.add(egui::Label::new(report.diagnostics()).wrap());
                     }
-                    if ui.button("Tools & diagnostics…").clicked() {
+                    if ui.button("Tools & diagnostics").clicked() {
                         self.connection_open = true;
                     }
                 });
@@ -121,7 +121,7 @@ impl DockerView {
                 && ui
                     .add_enabled(
                         self.pending.is_none(),
-                        egui::Button::new("Import from Docker Desktop or OrbStack…"),
+                        egui::Button::new("Import from Docker Desktop or OrbStack"),
                     )
                     .clicked()
             {
@@ -137,9 +137,9 @@ impl DockerView {
                                 .as_ref()
                                 .is_some_and(|report| !report.terminal_tools_installed)
                             {
-                                "Install terminal tools…"
+                                "Install terminal tools"
                             } else {
-                                "Remove terminal tools…"
+                                "Remove terminal tools"
                             },
                         ),
                     )
@@ -211,7 +211,7 @@ impl DockerView {
         }
         ui.collapsing("Connection details", |ui| {
             ui.add_space(6.0);
-            if ui.small_button("Copy diagnostics").clicked() {
+            if design::small_button(ui, "Copy diagnostics").clicked() {
                 ui.ctx().copy_text(report.diagnostics());
             }
             ui.add_space(6.0);
@@ -270,8 +270,7 @@ fn command_row(ui: &mut egui::Ui, label: &str, command: &str) {
     ui.add_space(5.0);
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .small_button("Copy")
+            if design::small_button(ui, "Copy")
                 .on_hover_text(format!("Copy {command}"))
                 .clicked()
             {

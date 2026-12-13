@@ -45,7 +45,7 @@ impl DockerView {
             ui.label("Folder containing Dockerfile");
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Choose folder…").clicked() {
+                    if ui.button("Choose folder").clicked() {
                         form.picker.open_folder(frame, &form.folder, &ctx);
                     }
                     ui.add(
@@ -187,7 +187,7 @@ mod tests {
         draw(&mut view, click(all));
         assert_eq!(view.requested_location.take(), Some(design::Location::All));
 
-        draw(&mut view, click(pos(&rows, "Build image…")));
+        draw(&mut view, click(pos(&rows, "Build image")));
         let rows = draw(&mut view, vec![]);
         pos(&rows, "Build and load");
         assert!(view.kind == Kind::Images && view.build_image.is_some());

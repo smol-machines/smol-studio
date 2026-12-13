@@ -292,7 +292,7 @@ impl Editor {
                                                     )
                                                     .hint_text("Choose a folder…"),
                                             );
-                                            if ui.button("Choose…").clicked() {
+                                            if ui.button("Choose").clicked() {
                                                 pick = Some(index);
                                             }
                                         });
@@ -311,7 +311,7 @@ impl Editor {
                                             ui.with_layout(
                                                 egui::Layout::right_to_left(egui::Align::Center),
                                                 |ui| {
-                                                    if ui.small_button("Remove").clicked() {
+                                                    if design::small_button(ui, "Remove").clicked() {
                                                         remove = Some(index);
                                                     }
                                                 },
@@ -377,7 +377,7 @@ impl Editor {
                                                     "UDP",
                                                 );
                                             });
-                                        if ui.small_button("Remove").clicked() {
+                                        if design::small_button(ui, "Remove").clicked() {
                                             remove = Some(index);
                                         }
                                     });

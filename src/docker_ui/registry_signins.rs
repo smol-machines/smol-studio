@@ -70,7 +70,7 @@ impl DockerView {
                     ui.spinner(); ui.label(self.status());
                     if let Some(stop) = self.worker.transfer_cancellation() {
                         let stopping = stop.load(Ordering::Acquire);
-                        if ui.add_enabled(!stopping, egui::Button::new(if stopping { "Stopping…" } else { "Stop" })).clicked() { stop.store(true, Ordering::Release); }
+                        if ui.add_enabled(!stopping, egui::Button::new(if stopping { "Stopping" } else { "Stop" })).clicked() { stop.store(true, Ordering::Release); }
                     }
                 } else {
                     if let Some(plan) = &form.plan && plan.needed() && ui.add(design::primary(ui, "Migrate sign-ins")).clicked() { apply = Some(plan.clone()); }

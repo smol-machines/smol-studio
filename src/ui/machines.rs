@@ -116,7 +116,7 @@ impl Studio {
                         self.cloud.begin_create();
                         ui.close();
                     }
-                    if !self.cloud.signed_in() && ui.button("Connect your account…").clicked() {
+                    if !self.cloud.signed_in() && ui.button("Connect your account").clicked() {
                         self.open_settings_section(settings::Section::Account);
                         ui.close();
                     }
@@ -252,7 +252,7 @@ impl Studio {
                     .small()
                     .color(design::palette(ui).muted),
             );
-            if ui.button("Connect account…").clicked() {
+            if ui.button("Connect account").clicked() {
                 self.open_settings_section(settings::Section::Account);
             }
             ui.add_space(8.0);

@@ -289,12 +289,12 @@ impl FilesView {
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_enabled_ui(self.listing.is_some() && self.error.is_none(), |ui| {
-                        ui.menu_button("Upload…", |ui| {
-                            if ui.button("File…").clicked() {
+                        ui.menu_button("Upload", |ui| {
+                            if ui.button("File").clicked() {
                                 self.pick_upload(frame, ui.ctx(), false);
                                 ui.close();
                             }
-                            if ui.button("Folder…").clicked() {
+                            if ui.button("Folder").clicked() {
                                 self.pick_upload(frame, ui.ctx(), true);
                                 ui.close();
                             }
@@ -451,7 +451,7 @@ impl FilesView {
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if entry.kind == "file" || entry.kind == "dir" {
-                                                if ui.small_button("Save…").clicked() {
+                                                if design::small_button(ui, "Save").clicked() {
                                                     self.picking = Some(Pick {
                                                         folder: entry.kind == "dir",
                                                         name: self.machine.clone(),

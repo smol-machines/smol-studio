@@ -147,7 +147,7 @@ impl View {
         if rows.is_empty() {
             if !history.records.is_empty() {
                 ui.label("No matching builds.");
-                if ui.small_button("Clear filters").clicked() {
+                if design::small_button(ui, "Clear filters").clicked() {
                     self.query.clear();
                     self.failures_only = false;
                 }

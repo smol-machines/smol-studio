@@ -26,7 +26,7 @@ impl Studio {
                 ui.horizontal_wrapped(|ui| {
                     let command = "docker --context smol ps -a";
                     ui.code(command);
-                    if ui.small_button("Copy").clicked() {
+                    if design::small_button(ui, "Copy").clicked() {
                         ui.ctx().copy_text(command.into());
                     }
                 });

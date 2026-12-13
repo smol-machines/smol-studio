@@ -123,7 +123,7 @@ impl DockerView {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     browse = ui
-                                        .add_enabled(!busy, egui::Button::new("Choose…"))
+                                        .add_enabled(!busy, egui::Button::new("Choose"))
                                         .clicked();
                                     let response = ui.add_enabled(
                                         !busy,

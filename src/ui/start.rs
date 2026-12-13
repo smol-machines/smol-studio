@@ -28,7 +28,7 @@ impl Studio {
                         ui.label("Create a machine for your tools, terminal and files, or open an existing local or cloud machine.");
                         ui.add_space(10.0);
                         ui.horizontal_wrapped(|ui| {
-                            if ui.add_enabled(self.local_ready(), egui::Button::new("New machine…")).clicked() {
+                            if ui.add_enabled(self.local_ready(), egui::Button::new("New machine")).clicked() {
                                 self.workspace = Workspace::Machines;
                                 self.create = Some(crate::new_machine_ui::Editor::default());
                             }
@@ -45,7 +45,7 @@ impl Studio {
                             ui.label(design::heading("Run a Compose project", 17.0));
                             ui.label("Open your project folder. Studio finds its Compose configuration and runs the services on this computer.");
                             ui.add_space(10.0);
-                            if ui.add_enabled(self.docker.can_navigate(), design::primary(ui, "Open project…")).clicked() {
+                            if ui.add_enabled(self.docker.can_navigate(), design::primary(ui, "Open project")).clicked() {
                                 self.navigate(Destination::Docker(Kind::Containers));
                                 self.docker.open_project(frame, ui.ctx());
                             }
@@ -57,7 +57,7 @@ impl Studio {
                             ui.label(design::heading("Bring your work from Docker Desktop", 17.0));
                             ui.label("Choose containers and their data to copy into Smol. Review the import before anything changes.");
                             ui.add_space(10.0);
-                            if ui.add_enabled(!self.docker.navigating(), egui::Button::new("Import from Docker Desktop or OrbStack…")).clicked() {
+                            if ui.add_enabled(!self.docker.navigating(), egui::Button::new("Import from Docker Desktop or OrbStack")).clicked() {
                                 self.workspace = Workspace::Containers;
                                 self.docker.import_desktop(&self.runtime);
                             }

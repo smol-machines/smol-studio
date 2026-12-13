@@ -200,7 +200,7 @@ impl CloudView {
                                             if ui.button("Keep upload").clicked() { view.confirm_remove = false; }
                                         });
                                     });
-                                } else if ui.add_enabled(!self.pending && self.signed_in(), egui::Button::new("Remove upload…")).clicked() {
+                                } else if ui.add_enabled(!self.pending && self.signed_in(), egui::Button::new("Remove upload")).clicked() {
                                     view.confirm_remove = true;
                                 }
                             }
@@ -529,7 +529,7 @@ fn backup_recovery_controls(
             });
         });
     } else if ui
-        .add_enabled(enabled, egui::Button::new("Recover local backup…"))
+        .add_enabled(enabled, egui::Button::new("Recover local backup"))
         .clicked()
     {
         *confirm = true;
@@ -749,7 +749,7 @@ mod tests {
         let (_, rows) = frame(&mut confirm, true, vec![]);
         let initial = rows
             .iter()
-            .find(|(text, _)| text == "Recover local backup…")
+            .find(|(text, _)| text == "Recover local backup")
             .unwrap()
             .1;
         assert!(frame(&mut confirm, true, click(initial)).0.is_none());

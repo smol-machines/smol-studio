@@ -106,7 +106,7 @@ impl Output {
                         ui.monospace(line);
                     }
                     ui.label(reason);
-                    if ui.small_button("Copy failure").clicked() {
+                    if design::small_button(ui, "Copy failure").clicked() {
                         let mut report = vec![display_name(build).to_owned()];
                         if !location.is_empty() {
                             report.push(location.to_owned());
@@ -122,7 +122,7 @@ impl Output {
         ui.horizontal_wrapped(|ui| {
             design::segmented(ui, raw, &[(false, "Steps"), (true, "Full log")]);
             if *raw {
-                if !self.raw.is_empty() && ui.small_button("Copy log").clicked() {
+                if !self.raw.is_empty() && design::small_button(ui, "Copy log").clicked() {
                     ui.ctx().copy_text(self.raw.clone());
                 }
             } else {
