@@ -94,6 +94,7 @@ pub struct DockerView {
     subtitles: Vec<(Kind, String)>,
     queued_kill: Option<Action>,
     error: Option<String>,
+    action_error: Option<String>,
     text: String,
     activity: String,
     compose_files: Vec<String>,
@@ -290,6 +291,7 @@ impl DockerView {
             subtitles: Vec::new(),
             queued_kill: None,
             error: None,
+            action_error: None,
             text: String::new(),
             activity: "Local workloads".into(),
             compose_files: vec![String::new()],
@@ -632,6 +634,7 @@ impl DockerView {
                 }
                 if action.mutates() {
                     self.menu_valid = false;
+                    self.action_error = None;
                 }
                 let menu_refresh = matches!(action, Action::MenuInventory);
                 self.pending = Some(action);
@@ -1227,6 +1230,9 @@ impl DockerView {
                         self.refresh_after_check = false;
                     } else if done.action.mutates() {
                         self.refresh(runtime);
+                        // Kept apart from `error`, which every refresh clears and replaces.
+                        self.action_error = Some(e);
+                        continue;
                     }
                     self.error = Some(e);
                 }
@@ -2165,6 +2171,20 @@ impl DockerView {
                         });
                     },
                 );
+            }
+            if let Some(error) = &self.action_error
+                && self.connected()
+            {
+                ui.add_space(10.0);
+                design::error_notice(
+                    ui,
+                    "The container engine couldn’t complete this request.",
+                    error,
+                );
+                if ui.small_button("Dismiss notice").clicked() {
+                    self.action_error = None;
+                    self.activity = "Local workloads".into();
+                }
             }
             if let Some(error) = &self.error
                 && self.connected()
