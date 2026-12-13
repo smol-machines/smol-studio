@@ -347,25 +347,7 @@ impl Editor {
                                         ui.add(
                                             egui::DragValue::new(&mut port.guest).range(1..=65535),
                                         );
-                                        egui::ComboBox::from_id_salt("protocol")
-                                            .selected_text(if port.protocol == Protocol::Tcp {
-                                                "TCP"
-                                            } else {
-                                                "UDP"
-                                            })
-                                            .width(64.0)
-                                            .show_ui(ui, |ui| {
-                                                ui.selectable_value(
-                                                    &mut port.protocol,
-                                                    Protocol::Tcp,
-                                                    "TCP",
-                                                );
-                                                ui.selectable_value(
-                                                    &mut port.protocol,
-                                                    Protocol::Udp,
-                                                    "UDP",
-                                                );
-                                            });
+                                        protocol_picker(ui, &mut port.protocol);
                                         if ui.button("Remove").clicked() {
                                             remove = Some(index);
                                         }
@@ -452,6 +434,21 @@ impl Editor {
             });
         ((!open || close) && enabled, action)
     }
+}
+
+/// The TCP or UDP choice for a published port.
+pub(crate) fn protocol_picker(ui: &mut egui::Ui, protocol: &mut Protocol) {
+    egui::ComboBox::from_id_salt("protocol")
+        .selected_text(if *protocol == Protocol::Tcp {
+            "TCP"
+        } else {
+            "UDP"
+        })
+        .width(64.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(protocol, Protocol::Tcp, "TCP");
+            ui.selectable_value(protocol, Protocol::Udp, "UDP");
+        });
 }
 
 #[cfg(test)]

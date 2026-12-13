@@ -390,17 +390,7 @@ impl Editor {
                         label(&mut columns[1], "Inside the machine");
                         columns[1].add(egui::DragValue::new(&mut port.guest).range(1..=65535));
                         label(&mut columns[2], "Protocol");
-                        egui::ComboBox::from_id_salt("protocol")
-                            .selected_text(if port.protocol == Protocol::Tcp {
-                                "TCP"
-                            } else {
-                                "UDP"
-                            })
-                            .width(70.0)
-                            .show_ui(&mut columns[2], |ui| {
-                                ui.selectable_value(&mut port.protocol, Protocol::Tcp, "TCP");
-                                ui.selectable_value(&mut port.protocol, Protocol::Udp, "UDP");
-                            });
+                        crate::new_machine_ui::protocol_picker(&mut columns[2], &mut port.protocol);
                     });
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
