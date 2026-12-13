@@ -1738,7 +1738,6 @@ impl DockerView {
         let heading = |ui: &mut egui::Ui| {
             design::workload_heading(
                 ui,
-                design::Icon::Containers,
                 &details.name,
                 &details.image,
                 &details.state,

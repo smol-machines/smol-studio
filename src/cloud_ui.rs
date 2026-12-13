@@ -680,7 +680,6 @@ impl CloudView {
             .unwrap_or("Virtual machine");
         design::workload_heading(
             ui,
-            design::Icon::Machine,
             machine.display_name(),
             &format!("Cloud VM · {} · {source}", self.account_label()),
             if machine.is_started() {

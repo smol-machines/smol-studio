@@ -926,48 +926,32 @@ pub fn resource_row(
     response.on_hover_text(format!("{name}\n{subtitle}"))
 }
 
-fn framed_icon(ui: &egui::Ui, rect: egui::Rect, kind: Icon, inset: f32, color: Color32) {
-    ui.painter().rect_filled(rect, 0, palette(ui).surface);
-    ui.painter().rect_stroke(
-        rect,
-        0,
-        Stroke::new(1.0, palette(ui).line),
-        egui::StrokeKind::Inside,
-    );
-    icon(ui.painter(), rect.shrink(inset), kind, color);
-}
-
 /// A shared identity block keeps machine and container inspectors aligned.
 pub fn workload_heading(
     ui: &mut egui::Ui,
-    kind: Icon,
     name: &str,
     image: &str,
     state: &str,
     health: Option<&str>,
 ) {
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), egui::Sense::hover());
-        framed_icon(ui, rect, kind, 10.0, palette(ui).ink);
-        ui.add_space(4.0);
-        ui.vertical(|ui| {
-            ui.add(egui::Label::new(heading(name, 21.0)).truncate())
-                .on_hover_text(name);
-            ui.horizontal(|ui| {
-                badge(ui, state);
-                if let Some(health) = health {
-                    badge(ui, health);
-                }
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(image_label(image))
-                            .size(12.0)
-                            .color(palette(ui).muted),
-                    )
-                    .truncate(),
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.add(egui::Label::new(heading(name, 21.0)).truncate())
+            .on_hover_text(name);
+        ui.horizontal(|ui| {
+            badge(ui, state);
+            if let Some(health) = health {
+                badge(ui, health);
+            }
+            ui.add(
+                egui::Label::new(
+                    RichText::new(image_label(image))
+                        .size(12.0)
+                        .color(palette(ui).muted),
                 )
-                .on_hover_text(image);
-            });
+                .truncate(),
+            )
+            .on_hover_text(image);
         });
     });
 }
@@ -1040,7 +1024,14 @@ fn search_field(
 
 pub fn empty_state(ui: &mut egui::Ui, kind: Icon, title: &str, message: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), egui::Sense::hover());
-    framed_icon(ui, rect, kind, 15.0, palette(ui).muted);
+    ui.painter().rect_filled(rect, 0, palette(ui).surface);
+    ui.painter().rect_stroke(
+        rect,
+        0,
+        Stroke::new(1.0, palette(ui).line),
+        egui::StrokeKind::Inside,
+    );
+    icon(ui.painter(), rect.shrink(15.0), kind, palette(ui).muted);
     ui.add_space(16.0);
     ui.label(heading(title, 20.0));
     ui.add_space(6.0);

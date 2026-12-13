@@ -948,7 +948,6 @@ impl Studio {
         self.live_access.select(&self.runtime, &m);
         design::workload_heading(
             ui,
-            Icon::Machine,
             &m.name,
             &format!("Local VM · {}", m.workspace_label()),
             &m.state,
