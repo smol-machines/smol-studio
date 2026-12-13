@@ -116,6 +116,7 @@ with tempfile.TemporaryDirectory() as temporary:
     resources = contents / 'Resources' if system == 'darwin' else binaries
     (resources / 'licenses').mkdir(parents=True, exist_ok=True)
     shutil.copy2(app / 'assets/Inter-LICENSE.txt', resources / 'licenses/Inter.txt')
+    shutil.copy2(app / 'assets/Lucide-LICENSE.txt', resources / 'licenses/Lucide.txt')
     shutil.copytree(cli, resources / 'runtime', symlinks=True)
     shutil.copytree(engine, resources / 'engine', symlinks=True)
     docker_tools = bundle_docker_tools(resources / 'docker', args.tool_cache, system, arch)
