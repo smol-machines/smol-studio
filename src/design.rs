@@ -67,6 +67,34 @@ pub fn palette(ui: &egui::Ui) -> Palette {
     Palette::for_theme(egui::Theme::from_dark_mode(ui.visuals().dark_mode))
 }
 
+/// Label color for text on a filled control: white or near black, whichever reads better on `fill`.
+pub fn on_fill(fill: Color32) -> Color32 {
+    let (light, dark) = (Color32::WHITE, Color32::from_rgb(17, 17, 17));
+    if contrast(light, fill) >= contrast(dark, fill) {
+        light
+    } else {
+        dark
+    }
+}
+
+fn luminance(color: Color32) -> f64 {
+    let linear = |value: u8| {
+        let s = f64::from(value) / 255.0;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+}
+
+/// WCAG contrast ratio between two opaque colors.
+fn contrast(a: Color32, b: Color32) -> f64 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 /// Block input behind a dialog while preserving the workspace's painted colors.
 pub fn disable_dialog_background(ui: &mut egui::Ui) {
     let opacity = ui.painter().opacity();
@@ -1111,21 +1139,6 @@ mod appearance_tests {
         }
     }
 
-    fn luminance(color: Color32) -> f64 {
-        let linear = |value: u8| {
-            let s = f64::from(value) / 255.0;
-            if s <= 0.04045 {
-                s / 12.92
-            } else {
-                ((s + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
-    }
-    fn contrast(a: Color32, b: Color32) -> f64 {
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
     #[test]
     fn text_and_action_colors_remain_readable_in_both_appearances() {
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -1138,9 +1151,19 @@ mod appearance_tests {
                     );
                 }
             }
-            assert!(contrast(p.accent, p.on_accent) >= 4.5);
             assert!(contrast(p.red, p.error_background) >= 4.5);
-            assert!(contrast(Color32::WHITE, p.danger_fill) >= 4.5);
+            // Every filled button's label against its fill, danger ones included.
+            for (label, fill) in [
+                (p.on_accent, p.accent),
+                (p.on_accent, p.red),
+                (on_fill(p.red), p.red),
+                (on_fill(p.danger_fill), p.danger_fill),
+            ] {
+                assert!(
+                    contrast(label, fill) >= 4.5,
+                    "{theme:?}: {label:?} on {fill:?}"
+                );
+            }
         }
     }
 }

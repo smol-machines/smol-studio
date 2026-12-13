@@ -8,7 +8,7 @@ mod workload_location;
 mod workload_menu;
 use crate::design::Location;
 
-use eframe::egui::{self, Color32, Margin, RichText, Vec2};
+use eframe::egui::{self, Margin, RichText, Vec2};
 use smol_studio::{
     inventory::Inventory,
     model::{Machine, Operation},
@@ -1374,7 +1374,11 @@ impl Studio {
                         if ui
                             .add_enabled(
                                 allowed,
-                                egui::Button::new("Force stop").fill(design::palette(ui).red),
+                                egui::Button::new(
+                                    RichText::new("Force stop")
+                                        .color(design::on_fill(design::palette(ui).red)),
+                                )
+                                .fill(design::palette(ui).red),
                             )
                             .clicked()
                         {
@@ -1397,7 +1401,7 @@ impl Studio {
                 ui.add_space(16.0);
                 let allowed = self.local_ready() && self.machines.iter().any(|m| m.name == name && m.can_delete());
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(allowed, egui::Button::new(RichText::new("Delete machine").color(Color32::WHITE)).fill(design::palette(ui).danger_fill)).clicked() {
+                    if ui.add_enabled(allowed, egui::Button::new(RichText::new("Delete machine").color(design::on_fill(design::palette(ui).danger_fill))).fill(design::palette(ui).danger_fill)).clicked() {
                         self.submit(Operation::Delete(name)); self.delete = None;
                     }
                     if ui.button("Cancel").clicked() { self.delete = None; }

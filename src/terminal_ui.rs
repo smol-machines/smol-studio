@@ -346,7 +346,7 @@ impl TerminalWindow {
         );
         ui.add_space(6.0);
         if let Some(error) = &self.error {
-            ui.colored_label(Color32::DARK_RED, error);
+            ui.colored_label(design::palette(ui).red, error);
         }
         let font = FontId::monospace(14.0);
         let cell = egui::vec2(ui.fonts_mut(|f| f.glyph_width(&font, 'M')), 18.0);

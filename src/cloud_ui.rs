@@ -10,7 +10,7 @@ mod workload_menu;
 mod workloads;
 
 use crate::design;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use smol_studio::{
     cloud::{Action, CloudWorker, Event, MachineAction, OutputKind, Snapshot},
     model::NewMachine,
@@ -1077,7 +1077,9 @@ impl CloudView {
                                 .add_enabled(
                                     self.valid && !self.pending,
                                     egui::Button::new(
-                                        RichText::new("Delete machine").color(Color32::WHITE),
+                                        RichText::new("Delete machine").color(design::on_fill(
+                                            design::palette(ui).danger_fill,
+                                        )),
                                     )
                                     .fill(design::palette(ui).danger_fill),
                                 )

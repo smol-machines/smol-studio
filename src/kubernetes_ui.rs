@@ -1177,7 +1177,7 @@ impl KubernetesView {
                 ui.text_edit_singleline(&mut self.confirmation);
                 if let Some(error) = &self.error { ui.colored_label(design::palette(ui).red,error); }
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(self.pending.is_none() && self.confirmation == name, egui::Button::new("Delete cluster").fill(design::palette(ui).danger_fill)).clicked() {
+                    if ui.add_enabled(self.pending.is_none() && self.confirmation == name, egui::Button::new(RichText::new("Delete cluster").color(design::on_fill(design::palette(ui).danger_fill))).fill(design::palette(ui).danger_fill)).clicked() {
                         self.submit(ctx,runtime,Action::Delete(name.clone()));
                     }
                     if ui.add_enabled(self.pending.is_none(),egui::Button::new("Cancel")).clicked() { self.delete = None; }
