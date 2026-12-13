@@ -6,7 +6,7 @@ impl DockerView {
         details: &smol_studio::container_details::ContainerDetails,
     ) {
         if details.state != "running" {
-            design::card(ui.ctx()).inner_margin(14).show(ui, |ui| {
+            design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
                     RichText::new(match details.state.as_str() {
@@ -21,7 +21,7 @@ impl DockerView {
             return;
         }
         let sample = self.usage.sample.as_ref();
-        design::card(ui.ctx()).inner_margin(14).show(ui, |ui| {
+        design::card(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(design::heading("Resource usage", 14.0))

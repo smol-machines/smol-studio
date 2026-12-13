@@ -1920,7 +1920,7 @@ impl DockerView {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(egui::Margin::symmetric(22, 14)),
+                    .inner_margin(design::HEADER_MARGIN),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -2111,7 +2111,7 @@ impl DockerView {
                 .frame(
                     egui::Frame::new()
                         .fill(design::palette(ui).base)
-                        .inner_margin(18),
+                        .inner_margin(16),
                 )
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {

@@ -266,7 +266,7 @@ impl Studio {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(egui::Margin::symmetric(20, 10)),
+                    .inner_margin(design::HEADER_MARGIN),
             )
             .show(ui, |ui| {
                 ui.label(design::heading("Networking", 24.0));

@@ -487,6 +487,8 @@ pub fn page<R>(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui) -> 
 
 /// Space between a list panel's edge and its content.
 pub const LIST_MARGIN: i8 = 12;
+/// Padding of the header bar above a list and its detail.
+pub const HEADER_MARGIN: egui::Margin = egui::Margin::symmetric(PAGE_MARGIN, 12);
 
 /// Lets the scroll area that fills the rest of a panel framed with
 /// `panel_margin` reach the panel's right and bottom edges, so its bar sits on
@@ -999,7 +1001,7 @@ pub fn theme(ctx: &egui::Context) {
                 egui::TextStyle::Heading,
                 FontId::new(18.0, egui::FontFamily::Name("studio-heading".into())),
             );
-            style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+            style.spacing.item_spacing = Vec2::splat(8.0);
             style.spacing.button_padding = Vec2::new(12.0, 4.0);
             style.spacing.interact_size.y = BUTTON_HEIGHT;
             style.spacing.window_margin = egui::Margin::same(16);
