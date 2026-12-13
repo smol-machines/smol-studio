@@ -149,10 +149,12 @@ with tempfile.TemporaryDirectory() as temporary:
     if system == 'darwin':
         iconset = temporary / 'SmolStudio.iconset'
         iconset.mkdir()
+        # macOS 26 draws a greyscale icon on a grey plate, so every size is written in sRGB.
+        srgb = '/System/Library/ColorSync/Profiles/sRGB Profile.icc'
         for size in (16, 32, 128, 256, 512):
             for scale in (1, 2):
                 label = f'icon_{size}x{size}' + ('@2x' if scale == 2 else '') + '.png'
-                subprocess.run(['sips', '-z', str(size * scale), str(size * scale),
+                subprocess.run(['sips', '-z', str(size * scale), str(size * scale), '-m', srgb,
                                 str(app / 'packaging/smol-studio.png'), '--out', str(iconset / label)],
                                check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['iconutil', '-c', 'icns', str(iconset), '-o', str(resources / 'SmolStudio.icns')], check=True)
