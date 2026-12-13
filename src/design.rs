@@ -938,6 +938,32 @@ pub fn empty_state(ui: &mut egui::Ui, kind: Icon, title: &str, message: &str) {
     ui.add(egui::Label::new(RichText::new(message).size(13.0).color(palette(ui).muted)).wrap());
 }
 
+/// Widest an empty page's message runs before it wraps.
+const EMPTY_PAGE_WIDTH: f32 = 440.0;
+
+/// A page with nothing to show yet: one column centred in the panel, its icon,
+/// text and actions aligned on the column's left edge.
+pub fn empty_page(
+    ui: &mut egui::Ui,
+    kind: Icon,
+    title: &str,
+    message: &str,
+    actions: impl FnOnce(&mut egui::Ui),
+) {
+    // A fixed column width puts every empty page's text on the same edge.
+    let width = ui.available_width().min(EMPTY_PAGE_WIDTH);
+    ui.add_space((ui.available_height() * 0.16).min(64.0));
+    ui.horizontal(|ui| {
+        ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            empty_state(ui, kind, title, message);
+            ui.add_space(16.0);
+            actions(ui);
+        });
+    });
+}
+
 pub fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
     ui.allocate_ui_with_layout(
         egui::vec2(230.0_f32.min(ui.available_width()), 44.0),
@@ -1309,6 +1335,45 @@ mod appearance_tests {
             );
         }
         assert_eq!(frame.height(), BUTTON_HEIGHT);
+    }
+
+    #[test]
+    fn every_empty_page_starts_its_column_on_one_centred_edge() {
+        let page_edges = |title: &str, message: &str| {
+            let ctx = egui::Context::default();
+            theme(&ctx);
+            ctx.enable_accesskit();
+            let mut page = egui::Rect::NOTHING;
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                ui.set_width(800.0);
+                page = ui.max_rect();
+                ui.vertical_centered(|ui| {
+                    empty_page(ui, Icon::Containers, title, message, |ui| {
+                        let _ = ui.button("Create");
+                    });
+                });
+            });
+            output.textures_delta.clear();
+            let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+            let left = |text: &str| {
+                let (_, node) = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.value().or(n.label()) == Some(text))
+                    .unwrap_or_else(|| panic!("{text} missing"));
+                node.bounds().unwrap().x0 - f64::from(page.left())
+            };
+            [left(title), left(message), left("Create")]
+        };
+        let short = page_edges("No volumes yet", "Create a volume to store files.");
+        let long = page_edges(
+            "No local clusters",
+            "A cluster runs your apps together on a dedicated Smol machine.",
+        );
+        let edge = f64::from(800.0 - EMPTY_PAGE_WIDTH) / 2.0;
+        for left in short.into_iter().chain(long) {
+            assert!((left - edge).abs() < 0.5, "{short:?} {long:?} {edge}");
+        }
     }
 
     #[test]

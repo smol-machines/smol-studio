@@ -1865,41 +1865,38 @@ impl eframe::App for Studio {
                         } else if self.selected.is_some() && !self.selected_cloud {
                             self.details(ui, frame);
                         } else if !self.machines.is_empty() || !self.cloud.inventory().is_empty() {
-                            ui.add_space(100.0);
-                            ui.vertical_centered(|ui| {
-                                design::empty_state(
-                                    ui,
-                                    Icon::Machine,
-                                    "No matching machines",
-                                    "Try a different name or clear your filters.",
-                                );
-                                ui.add_space(16.0);
-                                if ui.button("Clear filters").clicked() {
-                                    self.query.clear();
-                                    self.state_filter = None;
-                                    self.location = Location::All;
-                                }
-                            });
+                            design::empty_page(
+                                ui,
+                                Icon::Machine,
+                                "No matching machines",
+                                "Try a different name or clear your filters.",
+                                |ui| {
+                                    if ui.button("Clear filters").clicked() {
+                                        self.query.clear();
+                                        self.state_filter = None;
+                                        self.location = Location::All;
+                                    }
+                                },
+                            );
                         } else {
-                            ui.add_space(100.0);
-                            ui.vertical_centered(|ui| {
-                                design::empty_state(
-                                    ui,
-                                    Icon::Machine,
-                                    "Your workspace starts here",
-                                    "Create a virtual machine, open a terminal, and get to work.",
-                                );
-                                ui.add_space(20.0);
-                                if ui
-                                    .add_enabled(
-                                        self.local_ready(),
-                                        design::primary(ui, "+  New machine"),
-                                    )
-                                    .clicked()
-                                {
-                                    self.create = Some(crate::new_machine_ui::Editor::default());
-                                }
-                            });
+                            design::empty_page(
+                                ui,
+                                Icon::Machine,
+                                "Your workspace starts here",
+                                "Create a virtual machine, open a terminal, and get to work.",
+                                |ui| {
+                                    if ui
+                                        .add_enabled(
+                                            self.local_ready(),
+                                            design::primary(ui, "+  New machine"),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.create =
+                                            Some(crate::new_machine_ui::Editor::default());
+                                    }
+                                },
+                            );
                         }
                     });
             }

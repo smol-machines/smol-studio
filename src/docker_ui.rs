@@ -2235,20 +2235,18 @@ impl DockerView {
             }
             let query=self.query.to_lowercase();
             let visible: Vec<usize>=self.rows.iter().enumerate().filter(|(_,r)|["Names","Name","Repository","Image","ID"].iter().any(|key|text(r,key).to_lowercase().contains(&query))).map(|(i,_)|i).collect();
-            if visible.is_empty() {
-                ui.add_space(70.0);
-                ui.vertical_centered(|ui| {
-                    ui.heading(if !query.is_empty() && self.valid {"No matching resources"}else if self.valid && self.kind == Kind::Containers {"Run your first project"}else if self.valid {"Nothing here yet"}else if self.pending.is_some() {if self.loading_quietly() {return;} "Loading containers…"}else{"Couldn’t load containers"});
-                    if self.valid || self.pending.is_none() {
-                        ui.label(RichText::new(if !query.is_empty() && self.valid {"Try a different name or clear your search."}else if self.valid {"Open your project folder or run a container to start your app."}else{"Check the connection details above, then refresh to try again."}).color(design::palette(ui).muted));
-                    }
-                    ui.add_space(16.0);
-                    if self.valid && self.kind == Kind::Containers && query.is_empty() {
-                        if ui.add_enabled(self.pending.is_none(),design::primary(ui, "Open project")).clicked() { self.open_project(frame, &ctx); }
-                        if ui.add_enabled(self.pending.is_none(),egui::Button::new("Run a container")).clicked() { self.open_run_container(runtime,None); }
-                    }
-                    if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop or OrbStack")).clicked() { self.open_migration(runtime); }
-                    if !self.valid && self.pending.is_none() && ui.add(design::primary(ui, "Refresh")).clicked(){self.refresh(runtime);}
+            if visible.is_empty() && !self.loading_quietly() {
+                let title = if !query.is_empty() && self.valid {"No matching resources"} else if self.valid && self.kind == Kind::Containers {"Run your first project"} else if self.valid {"Nothing here yet"} else if self.pending.is_some() {"Loading containers…"} else {"Couldn’t load containers"};
+                let message = if !self.valid && self.pending.is_some() {""} else if !query.is_empty() && self.valid {"Try a different name or clear your search."} else if self.valid {"Open your project folder or run a container to start your app."} else {"Check the connection details above, then refresh to try again."};
+                design::empty_page(ui, design::Icon::Containers, title, message, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if self.valid && self.kind == Kind::Containers && query.is_empty() {
+                            if ui.add_enabled(self.pending.is_none(),design::primary(ui, "Open project")).clicked() { self.open_project(frame, &ctx); }
+                            if ui.add_enabled(self.pending.is_none(),egui::Button::new("Run a container")).clicked() { self.open_run_container(runtime,None); }
+                            if ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop or OrbStack")).clicked() { self.open_migration(runtime); }
+                        }
+                        if !self.valid && self.pending.is_none() && ui.add(design::primary(ui, "Refresh")).clicked(){self.refresh(runtime);}
+                    });
                 });
             }
 

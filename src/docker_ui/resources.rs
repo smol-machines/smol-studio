@@ -323,54 +323,54 @@ impl DockerView {
     }
     pub(super) fn resource_details(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
         if self.storage.is_none() && self.network.is_none() {
-            ui.add_space((ui.available_height() * 0.16).min(64.0));
-            ui.vertical_centered(|ui| {
-                if self.pending.is_some() {
-                    if !self.loading_quietly() {
+            if self.pending.is_some() {
+                if !self.loading_quietly() {
+                    ui.add_space((ui.available_height() * 0.16).min(64.0));
+                    ui.vertical_centered(|ui| {
                         ui.spinner();
                         ui.label(
                             RichText::new("Loading resources…").color(design::palette(ui).muted),
                         );
-                    }
-                    return;
+                    });
                 }
-                let empty = self.valid && self.rows.is_empty();
-                let unavailable = !self.valid || self.storage_selected.is_some();
-                let filtered = !unavailable && !self.query.is_empty();
-                let (title, message) = if unavailable {
-                    (
-                        "Resources unavailable",
-                        "Refresh to try loading this workspace again.",
-                    )
-                } else if filtered {
-                    ("No matching resources", "Try another name, tag, or ID.")
-                } else if empty {
-                    match self.kind {
-                        Kind::Images => (
-                            "Pull your first image",
-                            "Images provide the filesystem and tools for your containers.",
-                        ),
-                        Kind::Volumes => (
-                            "No volumes yet",
-                            "Create a volume to store files on this computer.",
-                        ),
-                        _ => (
-                            "No networks yet",
-                            "Networks created by Docker or Compose appear here.",
-                        ),
-                    }
-                } else {
-                    (
-                        "Select a resource",
-                        if self.kind == Kind::Volumes {
-                            "Choose a volume to see its files and attachments."
-                        } else {
-                            "Choose an item to see its configuration and containers."
-                        },
-                    )
-                };
-                design::empty_state(ui, icon(self.kind), title, message);
-                ui.add_space(16.0);
+                return;
+            }
+            let empty = self.valid && self.rows.is_empty();
+            let unavailable = !self.valid || self.storage_selected.is_some();
+            let filtered = !unavailable && !self.query.is_empty();
+            let (title, message) = if unavailable {
+                (
+                    "Resources unavailable",
+                    "Refresh to try loading this workspace again.",
+                )
+            } else if filtered {
+                ("No matching resources", "Try another name, tag, or ID.")
+            } else if empty {
+                match self.kind {
+                    Kind::Images => (
+                        "Pull your first image",
+                        "Images provide the filesystem and tools for your containers.",
+                    ),
+                    Kind::Volumes => (
+                        "No volumes yet",
+                        "Create a volume to store files on this computer.",
+                    ),
+                    _ => (
+                        "No networks yet",
+                        "Networks created by Docker or Compose appear here.",
+                    ),
+                }
+            } else {
+                (
+                    "Select a resource",
+                    if self.kind == Kind::Volumes {
+                        "Choose a volume to see its files and attachments."
+                    } else {
+                        "Choose an item to see its configuration and containers."
+                    },
+                )
+            };
+            design::empty_page(ui, icon(self.kind), title, message, |ui| {
                 if filtered && ui.button("Clear search").clicked() {
                     self.query.clear();
                 }

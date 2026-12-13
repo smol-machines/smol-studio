@@ -518,48 +518,53 @@ impl KubernetesView {
                 if let Some(details) = self.details.clone() {
                     self.details_ui(ui, runtime, &details);
                 } else if !self.valid {
-                    ui.add_space(70.0);
                     if self.error.is_some() {
-                        design::empty_state(
+                        design::empty_page(
                             ui,
                             Icon::Kubernetes,
                             "Kubernetes is unavailable",
                             "Check the selected runtime.",
+                            |ui| {
+                                open_settings = ui.button("Runtime settings").clicked();
+                                ui.collapsing("Connection details", |ui| {
+                                    ui.label("Runtime used by Studio");
+                                    ui.monospace(runtime.executable.display().to_string());
+                                });
+                            },
                         );
-                        ui.add_space(16.0);
-                        open_settings = ui.button("Runtime settings").clicked();
-                        ui.collapsing("Connection details", |ui| {
-                            ui.label("Runtime used by Studio");
-                            ui.monospace(runtime.executable.display().to_string());
-                        });
                     } else {
-                        design::empty_state(
+                        design::empty_page(
                             ui,
                             Icon::Kubernetes,
                             "Loading clusters",
                             "Reading local cluster status…",
+                            |ui| {
+                                ui.spinner();
+                            },
                         );
-                        ui.spinner();
                     }
                 } else if !self.clusters.is_empty() {
                     ui.label("Loading cluster details…");
                 } else {
-                    ui.add_space(70.0);
-                    design::empty_state(
+                    design::empty_page(
                         ui,
                         Icon::Kubernetes,
                         "No local clusters",
                         "A cluster runs your apps together on a dedicated Smol machine.",
+                        |ui| {
+                            if ui
+                                .add_enabled(
+                                    self.can_create(),
+                                    design::primary(ui, "Create cluster"),
+                                )
+                                .clicked()
+                            {
+                                self.pending = None;
+                                self.create = Some(Form::default());
+                                self.error = None;
+                            }
+                        },
                     );
-                    ui.add_space(16.0);
-                    if ui
-                        .add_enabled(self.can_create(), design::primary(ui, "Create cluster"))
-                        .clicked()
-                    {
-                        self.pending = None;
-                        self.create = Some(Form::default());
-                        self.error = None;
-                    }
                 }
             });
         self.dialogs(&ctx, runtime);
