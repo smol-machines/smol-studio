@@ -75,6 +75,19 @@ fn rows(
     (rows, states)
 }
 
+/// The scroll offset that brings a row into view, or none when it is already
+/// visible: an offset past the end is only clamped a frame later, so the list
+/// would draw one frame scrolled out of place.
+fn reveal(top: f32, height: f32, offset: f32, viewport: f32) -> Option<f32> {
+    if top < offset {
+        Some(top)
+    } else if top + height > offset + viewport {
+        Some(top + height - viewport)
+    } else {
+        None
+    }
+}
+
 fn reconcile_selection(
     current: Option<Target>,
     rows: &[Row],
@@ -275,7 +288,16 @@ impl Studio {
         if position != self.selected_row_position
             && let Some(index) = position
         {
-            list = list.vertical_scroll_offset(index as f32 * (60.0 + ui.spacing().item_spacing.y));
+            let offset = egui::scroll_area::State::load(
+                ui.ctx(),
+                ui.make_persistent_id("machine_inventory"),
+            )
+            .map_or(0.0, |state| state.clamped_offset().y);
+            let top = index as f32 * (60.0 + ui.spacing().item_spacing.y);
+            let viewport = ui.available_height() - f32::from(edge.bottom);
+            if let Some(offset) = reveal(top, 60.0, offset, viewport) {
+                list = list.vertical_scroll_offset(offset);
+            }
         }
         self.selected_row_position = position;
         list.show_rows(ui, 60.0, rows.len(), |ui, range| {
@@ -298,6 +320,14 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn selecting_a_machine_scrolls_the_list_only_to_bring_its_row_into_view() {
+        // The rows at 0, 68 and 136 are in a 300 point list scrolled to 0.
+        assert_eq!(super::reveal(68.0, 60.0, 0.0, 300.0), None);
+        assert_eq!(super::reveal(408.0, 60.0, 0.0, 300.0), Some(168.0));
+        assert_eq!(super::reveal(68.0, 60.0, 200.0, 300.0), Some(68.0));
+    }
+
     use super::*;
     #[test]
     fn creation_keeps_the_returned_id_while_inventory_and_search_are_stale() {
