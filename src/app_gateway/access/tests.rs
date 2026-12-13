@@ -140,3 +140,25 @@ fn discovery_and_failure_states_do_not_fabricate_an_address() {
     assert_eq!(access.status, Status::Failed);
     assert_eq!(access.message.as_deref(), Some("Port selection is invalid"));
 }
+
+#[test]
+fn a_port_the_engine_skipped_carries_its_reason_instead_of_a_url() {
+    let mut details = ContainerDetails::parse(&serde_json::to_vec(&json!({
+        "Id":"a".repeat(64), "Name":"/web", "State":{"Status":"running","StartedAt":"generation-2"},
+        "Config":{"Image":"test"},
+        "NetworkSettings":{"Ports":{
+            "8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"18080"}],
+            "9090/tcp":[{"HostIp":"127.0.0.1","HostPort":"18090"}]}},
+    })).unwrap()).unwrap();
+    let reason = "host port unavailable: Address already in use (os error 48)";
+    details.skipped_ports = vec![(18080, reason.into())];
+    // A URL for a port another program holds would send the agent to that program.
+    let response = crate::agents::container_inspect(&details, Access::from_session(&details, None));
+    assert_eq!(
+        response["ports"],
+        json!([
+            {"container":"8080/tcp","host_ip":"127.0.0.1","host_port":"18080","url":null,"skipped":reason},
+            {"container":"9090/tcp","host_ip":"127.0.0.1","host_port":"18090","url":"http://127.0.0.1:18090/"},
+        ])
+    );
+}
