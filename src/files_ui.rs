@@ -233,8 +233,8 @@ impl FilesView {
                 let back = self.history.back().map(|(i, p)| (i, p.to_owned()));
                 let forward = self.history.forward().map(|(i, p)| (i, p.to_owned()));
                 for (icon, hint, target) in [
-                    (design::ToolbarIcon::Back, "Back", back),
-                    (design::ToolbarIcon::Forward, "Forward", forward),
+                    (design::Icon::Back, "Back", back),
+                    (design::Icon::Forward, "Forward", forward),
                 ] {
                     if design::icon_button(ui, icon, hint, target.is_some()).clicked()
                         && let Some((index, path)) = target
@@ -245,13 +245,8 @@ impl FilesView {
                         self.history_target = Some(index);
                     }
                 }
-                if design::icon_button(
-                    ui,
-                    design::ToolbarIcon::Up,
-                    "Parent folder",
-                    self.path != "/",
-                )
-                .clicked()
+                if design::icon_button(ui, design::Icon::Up, "Parent folder", self.path != "/")
+                    .clicked()
                 {
                     self.path = files::parent(&self.path);
                     self.filter.clear();
@@ -268,8 +263,7 @@ impl FilesView {
                 {
                     action = self.request();
                 }
-                if design::icon_button(ui, design::ToolbarIcon::Refresh, "Refresh folder", true)
-                    .clicked()
+                if design::icon_button(ui, design::Icon::Refresh, "Refresh folder", true).clicked()
                 {
                     action = self.request();
                 }

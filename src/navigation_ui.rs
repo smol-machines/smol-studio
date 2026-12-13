@@ -37,7 +37,7 @@ impl Destination {
                 Icon::Activity,
                 Key::Num9,
             ),
-            Self::Home => ("Home", Icon::Project, Key::Num0),
+            Self::Home => ("Home", Icon::Home, Key::Num0),
             Self::Machines => ("Virtual Machines", Icon::Machine, Key::Num1),
             Self::Kubernetes => ("Kubernetes", Icon::Kubernetes, Key::Num8),
             Self::Docker(Kind::Containers) => ("Containers", Icon::Containers, Key::Num2),
