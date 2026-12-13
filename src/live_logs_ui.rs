@@ -164,7 +164,7 @@ impl LiveLogs {
                     ui.ctx().request_repaint();
                 }
                 if ui
-                    .add_enabled(!self.text.is_empty(), egui::Button::new("Copy all"))
+                    .add_enabled(!self.text.is_empty(), design::copy_button("Copy all"))
                     .clicked()
                 {
                     ui.ctx().copy_text(self.text.clone());

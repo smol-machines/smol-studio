@@ -159,7 +159,8 @@ fn copy_detail(ui: &mut egui::Ui, label: &str, value: &str) {
                 .color(design::palette(ui).muted),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if design::small_button(ui, "Copy")
+            if ui
+                .add(design::copy_button("Copy"))
                 .on_hover_text(format!("Copy {label}"))
                 .clicked()
             {

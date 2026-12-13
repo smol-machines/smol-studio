@@ -1074,7 +1074,7 @@ impl Studio {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if let Some(text) = text.filter(|t| !t.is_empty())
-                            && design::small_button(ui, "Copy output").clicked()
+                            && ui.add(design::copy_button("Copy output")).clicked()
                         {
                             ui.ctx().copy_text(text.to_owned());
                         }
@@ -1265,11 +1265,12 @@ impl Studio {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
-                                        if design::small_button(
-                                            ui,
-                                            format!("Copy {}", label.to_lowercase()),
-                                        )
-                                        .clicked()
+                                        if ui
+                                            .add(design::copy_button(format!(
+                                                "Copy {}",
+                                                label.to_lowercase()
+                                            )))
+                                            .clicked()
                                         {
                                             ui.ctx().copy_text(path.clone());
                                         }
@@ -1342,7 +1343,7 @@ impl Studio {
             let command = format!("smol _engine machine exec --name {} -it -- /bin/sh", m.name);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if design::small_button(ui, "Copy").clicked() {
+                    if ui.add(design::copy_button("Copy")).clicked() {
                         ui.ctx().copy_text(command.clone());
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -1701,8 +1702,8 @@ impl eframe::App for Studio {
                     .inner_margin(Margin::symmetric(16, 1)),
             )
             .show(ui, |ui| {
-                // Room for the compact Terminals button without the bar changing height.
-                ui.spacing_mut().interact_size.y = design::SMALL_BUTTON_HEIGHT;
+                // The Terminals button fits the 26 point bar without changing its height.
+                ui.spacing_mut().interact_size.y = 24.0;
                 ui.horizontal(|ui| {
                     self.terminals.status_button(ui);
                     let label = if self.close_notice {

@@ -228,7 +228,7 @@ impl View {
                 .horizontal(|ui| {
                     ui.label(design::heading(name, 16.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        design::small_button(ui, "Close details").clicked()
+                        ui.button("Close details").clicked()
                     })
                     .inner
                 })

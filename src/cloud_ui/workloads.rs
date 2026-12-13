@@ -125,7 +125,7 @@ impl CloudView {
                     if images {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(reference).strong());
-                            if design::small_button(ui, "Copy reference").clicked() {
+                            if ui.add(design::copy_button("Copy reference")).clicked() {
                                 ui.ctx().copy_text(reference.into());
                             }
                             if ui

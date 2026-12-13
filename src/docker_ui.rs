@@ -1831,7 +1831,7 @@ impl DockerView {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if design::small_button(ui, "Copy path").clicked() {
+                                            if ui.add(design::copy_button("Copy path")).clicked() {
                                                 ui.ctx().copy_text(mount.target.clone());
                                             }
                                             ui.with_layout(
@@ -2158,10 +2158,10 @@ impl DockerView {
                     ui.horizontal(|ui| {
                         design::eyebrow(ui, "OUTPUT");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if design::small_button(ui, "Close").clicked() {
+                            if ui.button("Close").clicked() {
                                 self.text.clear();
                             }
-                            if design::small_button(ui, "Copy").clicked() {
+                            if ui.add(design::copy_button("Copy")).clicked() {
                                 ctx.copy_text(self.text.clone());
                             }
                         });

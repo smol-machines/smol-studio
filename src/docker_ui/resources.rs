@@ -35,7 +35,8 @@ fn metadata(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
             );
             if copy && !value.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if design::small_button(ui, "Copy")
+                    if ui
+                        .add(design::copy_button("Copy"))
                         .on_hover_text(format!("Copy {}", label.to_lowercase()))
                         .clicked()
                     {
@@ -62,7 +63,8 @@ fn image_reference(ui: &mut egui::Ui, reference: &str) {
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if reference != "Untagged"
-                && design::small_button(ui, "Copy")
+                && ui
+                    .add(design::copy_button("Copy"))
                     .on_hover_text("Copy image reference")
                     .clicked()
             {
@@ -479,7 +481,7 @@ impl DockerView {
                 if details.kind == Kind::Images && ui.add_enabled(enabled, egui::Button::new("Export")).clicked() {
                     self.archive_image = Some(super::image_archive::Form::export(details.id.clone(), title.clone()));
                 }
-                if ui.button(if details.kind == Kind::Images { "Copy image ID" } else { "Copy volume name" }).clicked() { ui.ctx().copy_text(details.id.clone()); }
+                if ui.add(design::copy_button(if details.kind == Kind::Images { "Copy image ID" } else { "Copy volume name" })).clicked() { ui.ctx().copy_text(details.id.clone()); }
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.menu_button("More", |ui| {
                         if ui.add_enabled(removable, egui::Button::new(RichText::new("Remove").color(design::palette(ui).red))).on_disabled_hover_text("Detach this resource from all machines and containers first.").clicked() {

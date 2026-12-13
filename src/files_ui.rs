@@ -445,7 +445,7 @@ impl FilesView {
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if entry.kind == "file" || entry.kind == "dir" {
-                                                if design::small_button(ui, "Save").clicked() {
+                                                if ui.button("Save").clicked() {
                                                     self.picking = Some(Pick {
                                                         folder: entry.kind == "dir",
                                                         name: self.machine.clone(),

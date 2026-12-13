@@ -43,7 +43,7 @@ pub fn rows(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
                     } else {
                         "Copy address"
                     };
-                    if ui.button(copy_label).clicked() {
+                    if ui.add(design::copy_button(copy_label)).clicked() {
                         ui.ctx().copy_text(endpoint.address.clone());
                     }
                     if let Some(url) = &endpoint.browser_url {

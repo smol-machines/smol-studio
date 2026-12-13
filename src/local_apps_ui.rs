@@ -398,7 +398,7 @@ fn app_row(ui: &mut egui::Ui, app: &smol_studio::app_gateway::discovery::App) {
             if ui.button("Open app").clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(&url));
             }
-            if ui.button("Copy URL").clicked() {
+            if ui.add(design::copy_button("Copy URL")).clicked() {
                 ui.ctx().copy_text(url.clone());
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

@@ -314,7 +314,7 @@ impl Editor {
                                             ui.with_layout(
                                                 egui::Layout::right_to_left(egui::Align::Center),
                                                 |ui| {
-                                                    if design::small_button(ui, "Remove").clicked() {
+                                                    if ui.button("Remove").clicked() {
                                                         remove = Some(index);
                                                     }
                                                 },
@@ -380,7 +380,7 @@ impl Editor {
                                                     "UDP",
                                                 );
                                             });
-                                        if design::small_button(ui, "Remove").clicked() {
+                                        if ui.button("Remove").clicked() {
                                             remove = Some(index);
                                         }
                                     });

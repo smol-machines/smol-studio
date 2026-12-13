@@ -669,7 +669,7 @@ impl KubernetesView {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("App ingress");
                     ui.hyperlink_to(address, address);
-                    if design::small_button(ui, "Copy URL").clicked() {
+                    if ui.add(design::copy_button("Copy URL")).clicked() {
                         ctx.copy_text(address.clone());
                     }
                 });
@@ -898,7 +898,7 @@ impl KubernetesView {
                                 let mut selected_container = None;
                                 ui.add_enabled_ui(enabled, |ui| {
                                     if pod.containers.len() == 1 {
-                                        if design::small_button(ui, "Logs").clicked() {
+                                        if ui.button("Logs").clicked() {
                                             selected_container = pod.containers.first().cloned();
                                         }
                                     } else {
@@ -1194,7 +1194,7 @@ impl KubernetesView {
                 .open(&mut open)
                 .default_size([800.0, 480.0])
                 .show(ctx, |ui| {
-                    if ui.button("Copy logs").clicked() {
+                    if ui.add(design::copy_button("Copy logs")).clicked() {
                         ctx.copy_text(text.clone());
                     }
                     egui::ScrollArea::both().show(ui, |ui| {
@@ -1269,7 +1269,7 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
                     ui.horizontal_wrapped(|ui| {
                         let command = "docker --context smol build -t my-app:dev .".to_owned();
                         ui.code(&command);
-                        if design::small_button(ui, "Copy").clicked() { ui.ctx().copy_text(command); }
+                        if ui.add(design::copy_button("Copy")).clicked() { ui.ctx().copy_text(command); }
                     });
                 }
                 ImageMode::RestartRequired => {

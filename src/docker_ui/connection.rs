@@ -211,7 +211,7 @@ impl DockerView {
         }
         ui.collapsing("Connection details", |ui| {
             ui.add_space(6.0);
-            if design::small_button(ui, "Copy diagnostics").clicked() {
+            if ui.add(design::copy_button("Copy diagnostics")).clicked() {
                 ui.ctx().copy_text(report.diagnostics());
             }
             ui.add_space(6.0);
@@ -270,7 +270,8 @@ fn command_row(ui: &mut egui::Ui, label: &str, command: &str) {
     ui.add_space(5.0);
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if design::small_button(ui, "Copy")
+            if ui
+                .add(design::copy_button("Copy"))
                 .on_hover_text(format!("Copy {command}"))
                 .clicked()
             {

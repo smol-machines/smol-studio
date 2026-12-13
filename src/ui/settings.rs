@@ -168,7 +168,10 @@ impl Studio {
     pub(super) fn agent_connection(&mut self, ui: &mut egui::Ui) {
         if let Some(error) = &self.agent_error {
             ui.label(error);
-        } else if ui.button("Copy agent configuration").clicked() {
+        } else if ui
+            .add(design::copy_button("Copy agent configuration"))
+            .clicked()
+        {
             self.settings_agent_result =
                 Some(smol_studio::agents::configuration().map(|configuration| {
                     ui.ctx().copy_text(configuration);
@@ -331,7 +334,7 @@ impl Studio {
                             self.settings_feedback = None;
                         }
 
-                        if design::small_button(ui, "Copy path").clicked() {
+                        if ui.add(design::copy_button("Copy path")).clicked() {
                             ctx.copy_text(self.runtime_path.clone());
                         }
                     });
@@ -411,7 +414,7 @@ impl Studio {
                 )
                 .wrap(),
             );
-            if design::small_button(ui, "Copy current path").clicked() {
+            if ui.add(design::copy_button("Copy current path")).clicked() {
                 ctx.copy_text(self.runtime.executable.to_string_lossy().into_owned());
             }
             if let Some(path) = &self.runtime.state_dir {

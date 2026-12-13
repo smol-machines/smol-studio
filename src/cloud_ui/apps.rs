@@ -111,7 +111,7 @@ impl CloudView {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("Port {guest}")).size(12.0).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add_enabled(running && !self.pending, egui::Button::new("Copy URL")).clicked() { selected = Some((request.clone(), true)); }
+                            if ui.add_enabled(running && !self.pending, design::copy_button("Copy URL")).clicked() { selected = Some((request.clone(), true)); }
                             if ui.add_enabled(running && !self.pending, egui::Button::new("Open app"))
                                 .on_hover_text("Open this HTTP app at its private address on this computer.")
                                 .on_disabled_hover_text("Start the machine and wait for the current operation to finish.")

@@ -113,7 +113,7 @@ impl Setup {
         if let Some(message) = &self.message {
             ui.label(message);
         }
-        if crate::design::small_button(ui, "Check again").clicked() {
+        if ui.button("Check again").clicked() {
             self.available = None;
             self.message = None;
         }

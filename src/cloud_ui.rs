@@ -559,7 +559,7 @@ impl CloudView {
             ui.label("Enter this code on the sign-in page.");
             ui.label(RichText::new(&code).monospace().size(28.0).strong());
             ui.horizontal(|ui| {
-                if ui.button("Copy code").clicked() {
+                if ui.add(design::copy_button("Copy code")).clicked() {
                     ui.ctx().copy_text(code);
                 }
                 ui.hyperlink_to("Open sign-in page", url);
@@ -886,7 +886,7 @@ impl CloudView {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             design::eyebrow(ui, "MACHINE ID");
-                            if design::small_button(ui, "Copy").clicked() {
+                            if ui.add(design::copy_button("Copy")).clicked() {
                                 ctx.copy_text(machine.id.clone());
                             }
                         });
@@ -912,7 +912,7 @@ impl CloudView {
                 if ui
                     .add_enabled(
                         self.logs.as_ref().is_some_and(|(text, _)| !text.is_empty()),
-                        egui::Button::new("Copy all"),
+                        design::copy_button("Copy all"),
                     )
                     .clicked()
                     && let Some((text, _)) = &self.logs

@@ -56,11 +56,11 @@ impl ProgressView {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if snapshot.status != Status::Running
-                            && design::small_button(ui, "Dismiss").clicked()
+                            && ui.button("Dismiss").clicked()
                         {
                             dismiss = true;
                         }
-                        if design::small_button(ui, if self.expanded {
+                        if ui.button(if self.expanded {
                                 "Hide output"
                             } else {
                                 "Show output"
@@ -72,7 +72,7 @@ impl ProgressView {
                         if ui
                             .add_enabled(
                                 !snapshot.text.is_empty(),
-                                design::compact(egui::Button::new("Copy output")),
+                                design::copy_button("Copy output"),
                             )
                             .clicked()
                         {
@@ -115,7 +115,7 @@ impl ProgressView {
                         crate::search_ui::Scope::Output,
                         self.filter.chars().count(),
                     );
-                    if !self.filter.is_empty() && design::small_button(ui, "Clear").clicked() {
+                    if !self.filter.is_empty() && ui.button("Clear").clicked() {
                         self.filter.clear();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -55,9 +55,7 @@ impl Editor {
         let mut action = None;
         ui.collapsing("Folders shared until stop", |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                if (!self.requested && enabled)
-                    || crate::design::small_button(ui, "Reload folders").clicked()
-                {
+                if (!self.requested && enabled) || ui.button("Reload folders").clicked() {
                     self.folders = None;
                     self.requested = true;
                     action = Some(Access::Folders);
@@ -74,7 +72,7 @@ impl Editor {
                             } else {
                                 "Read and write"
                             });
-                            if crate::design::small_button(ui, "Unshare").clicked() {
+                            if ui.button("Unshare").clicked() {
                                 action = Some(Access::Unshare(folder.target.clone()));
                             }
                         });
@@ -199,7 +197,7 @@ pub fn bindings(ui: &mut egui::Ui, credentials: &mut Vec<Credential>) {
                     ui.add(egui::TextEdit::singleline(&mut c.variable).hint_text("API_TOKEN"));
                     ui.label("Allowed HTTPS host");
                     ui.add(egui::TextEdit::singleline(&mut c.host).hint_text("api.example.com"));
-                    if crate::design::small_button(ui, "Remove credential").clicked() {
+                    if ui.button("Remove credential").clicked() {
                         remove = Some(i);
                     }
                     ui.separator();

@@ -188,20 +188,14 @@ impl Console {
                     None => design::palette(ui).muted,
                 }));
                 if ui
-                    .add_enabled(
-                        !output.text.is_empty(),
-                        design::compact(egui::Button::new("Copy all")),
-                    )
+                    .add_enabled(!output.text.is_empty(), design::copy_button("Copy all"))
                     .clicked()
                 {
                     ui.ctx().copy_text(output.text.clone());
                 }
                 if !self.filter.is_empty()
                     && ui
-                        .add_enabled(
-                            !self.lines.is_empty(),
-                            design::compact(egui::Button::new("Copy shown")),
-                        )
+                        .add_enabled(!self.lines.is_empty(), design::copy_button("Copy shown"))
                         .clicked()
                 {
                     ui.ctx().copy_text(self.shown_text());

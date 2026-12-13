@@ -124,7 +124,7 @@ impl DockerView {
                     if ui.add_enabled(enabled, egui::Button::new("Refresh status")).clicked() {
                         self.submit(runtime, Action::Inspect(details.id.clone()));
                     }
-                    if let Some(probe) = &details.health_probe && !probe.output.is_empty() && ui.button("Copy check output").clicked() { ui.ctx().copy_text(probe.output.clone()); }
+                    if let Some(probe) = &details.health_probe && !probe.output.is_empty() && ui.add(design::copy_button("Copy check output")).clicked() { ui.ctx().copy_text(probe.output.clone()); }
                     self.diagnostic_logs_link(ui);
                 });
             });

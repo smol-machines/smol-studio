@@ -52,7 +52,7 @@ impl DockerView {
                         match smol_studio::app_gateway::bookmark::migrate(form.bookmark.trim()) {
                             Ok(url) => {
                                 ui.label(url.as_str());
-                                if ui.button("Copy Studio URL").clicked() { ctx.copy_text(url.to_string()); }
+                                if ui.add(design::copy_button("Copy Studio URL")).clicked() { ctx.copy_text(url.to_string()); }
                             }
                             Err(error) => { ui.label(error); }
                         }

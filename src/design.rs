@@ -125,6 +125,7 @@ pub enum Icon {
     Forward,
     Up,
     Refresh,
+    Copy,
 }
 
 /// Every icon is drawn at this size, centred in the space it is given.
@@ -154,6 +155,7 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
         Icon::Forward => ARROW_RIGHT,
         Icon::Up => ARROW_UP,
         Icon::Refresh => REFRESH_CW,
+        Icon::Copy => COPY,
     };
     lucide::draw(painter, rect, elements, Stroke::new(1.5, color));
 }
@@ -364,9 +366,6 @@ fn first_baseline(galley: &egui::Galley) -> f32 {
     })
 }
 
-/// Height of a compact button, used only inside rows and notices.
-pub const SMALL_BUTTON_HEIGHT: f32 = 24.0;
-
 pub fn primary<'a>(ui: &egui::Ui, label: &'a str) -> egui::Button<'a> {
     egui::Button::new(RichText::new(label).color(palette(ui).on_accent))
         .fill(palette(ui).accent)
@@ -374,15 +373,23 @@ pub fn primary<'a>(ui: &egui::Ui, label: &'a str) -> egui::Button<'a> {
         .min_size(egui::vec2(0.0, BUTTON_HEIGHT))
 }
 
-/// egui's small buttons are only as tall as their text; ours keep a 24 point target.
-pub fn compact(button: egui::Button<'_>) -> egui::Button<'_> {
-    button
-        .small()
-        .min_size(egui::vec2(0.0, SMALL_BUTTON_HEIGHT))
+/// A button that copies: Lucide's copy icon before its label, at control height.
+pub fn copy_button(label: impl Into<egui::WidgetText>) -> CopyButton {
+    CopyButton(label.into())
 }
 
-pub fn small_button<'a>(ui: &mut egui::Ui, label: impl egui::IntoAtoms<'a>) -> egui::Response {
-    ui.add(compact(egui::Button::new(label)))
+pub struct CopyButton(egui::WidgetText);
+
+impl egui::Widget for CopyButton {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let glyph = egui::IdSalt::new("copy-icon");
+        let shown = egui::Button::new((egui::Atom::custom(glyph, Vec2::splat(ICON_SIZE)), self.0))
+            .atom_ui(ui);
+        if let Some(rect) = shown.rect(glyph) {
+            icon(ui.painter(), rect, Icon::Copy, palette(ui).ink);
+        }
+        shown.response
+    }
 }
 
 /// Navigation tabs retain button focus and accessibility while using a quiet underline.
@@ -1105,10 +1112,19 @@ fn error_notice_body(ui: &mut egui::Ui, title: &str, detail: &str) {
     ui.set_width(ui.available_width());
     ui.label(RichText::new(title).color(palette(ui).red));
     ui.collapsing("Details", |ui| {
-        ui.add(egui::Label::new(RichText::new(detail).size(12.0).color(palette(ui).muted)).wrap());
-        if ui.button("Copy error").clicked() {
-            ui.ctx().copy_text(detail.to_owned());
-        }
+        ui.horizontal_top(|ui| {
+            let width = ui.available_width() - BUTTON_HEIGHT - ui.spacing().item_spacing.x;
+            ui.vertical(|ui| {
+                ui.set_width(width.max(0.0));
+                ui.add(
+                    egui::Label::new(RichText::new(detail).size(12.0).color(palette(ui).muted))
+                        .wrap(),
+                );
+            });
+            if icon_button(ui, Icon::Copy, "Copy error", true).clicked() {
+                ui.ctx().copy_text(detail.to_owned());
+            }
+        });
     });
 }
 
@@ -1350,7 +1366,13 @@ mod appearance_tests {
             assert!(frame.contains_rect(button), "{button:?} outside {frame:?}");
             assert!(button.height() >= spacing.interact_size.y, "{button:?}");
         }
-        assert!(copy.top() - bounds(&output, "engine detail").bottom() >= spacing.item_spacing.y);
+        // The copy button sits beside the detail it copies, level with its first line.
+        let detail = bounds(&output, "engine detail");
+        assert!(
+            copy.left() >= detail.right(),
+            "{copy:?} not right of {detail:?}"
+        );
+        assert_eq!(copy.top(), detail.top());
     }
 
     #[test]
@@ -1524,7 +1546,7 @@ mod appearance_tests {
     }
 
     #[test]
-    fn standard_buttons_share_one_height_and_compact_buttons_another() {
+    fn every_button_shares_one_height() {
         let ctx = egui::Context::default();
         theme(&ctx);
         let mut heights = vec![];
@@ -1533,19 +1555,11 @@ mod appearance_tests {
                 heights.push(ui.button("Run container").rect.height());
                 heights.push(ui.add(primary(ui, "Open project")).rect.height());
                 heights.push(ui.menu_button("More", |_| {}).response.rect.height());
-                heights.push(small_button(ui, "Copy").rect.height());
+                heights.push(ui.add(copy_button("Copy path")).rect.height());
             });
         });
         output.textures_delta.clear();
-        assert_eq!(
-            heights,
-            [
-                BUTTON_HEIGHT,
-                BUTTON_HEIGHT,
-                BUTTON_HEIGHT,
-                SMALL_BUTTON_HEIGHT
-            ]
-        );
+        assert_eq!(heights, [BUTTON_HEIGHT; 4]);
     }
 
     #[test]

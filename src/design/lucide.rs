@@ -34,6 +34,10 @@ pub(super) const CONTAINER: &[Element] = &[
     Path("M14 19.8v-8.1"),
     Path("M18 17.5V9.4"),
 ];
+pub(super) const COPY: &[Element] = &[
+    Rect(8.0, 8.0, 14.0, 14.0, 2.0),
+    Path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+];
 pub(super) const FILE: &[Element] = &[
     Path(
         "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
@@ -119,6 +123,7 @@ const ALL: &[(&str, &[Element])] = &[
     ("circle-question-mark", CIRCLE_QUESTION_MARK),
     ("cloud", CLOUD),
     ("container", CONTAINER),
+    ("copy", COPY),
     ("file", FILE),
     ("folder", FOLDER),
     ("hammer", HAMMER),

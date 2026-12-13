@@ -326,7 +326,7 @@ impl Editor {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if design::small_button(ui, "Remove").clicked() { remove = Some(index); }
+                            if ui.button("Remove").clicked() { remove = Some(index); }
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 label(ui, "Access");
                                 egui::ComboBox::from_id_salt("mode").selected_text(folder.mode.label()).show_ui(ui, |ui| {
@@ -409,7 +409,7 @@ impl Editor {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if design::small_button(ui, "Remove").clicked() {
+                            if ui.button("Remove").clicked() {
                                 remove = Some(index);
                             }
                         });

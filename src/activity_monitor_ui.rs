@@ -453,7 +453,7 @@ impl View {
             ui.horizontal_wrapped(|ui| {
                 ui.strong(&row.name);
                 ui.weak("Since process start");
-                if design::small_button(ui, "Close").clicked() {
+                if ui.button("Close").clicked() {
                     self.selected = None;
                 }
             });

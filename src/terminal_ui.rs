@@ -93,7 +93,8 @@ impl Terminals {
             return false;
         };
         self.selected = index;
-        if design::small_button(ui, "End shell")
+        if ui
+            .button("End shell")
             .on_hover_text("Close this shell and return to the command box.")
             .clicked()
         {
@@ -163,7 +164,8 @@ impl Terminals {
     }
     pub fn status_button(&mut self, ui: &mut egui::Ui) {
         if !self.sessions.is_empty()
-            && design::small_button(ui, format!("Terminals ({})", self.sessions.len()))
+            && ui
+                .button(format!("Terminals ({})", self.sessions.len()))
                 .on_hover_text("Show open shells; hiding the window keeps sessions running.")
                 .clicked()
         {
@@ -319,11 +321,11 @@ impl TerminalWindow {
                     state.parser.screen_mut().set_scrollback(0);
                     self.selection = None;
                 }
-                let copy = ui.button(if self.selection.is_some() {
+                let copy = ui.add(design::copy_button(if self.selection.is_some() {
                     "Copy selection"
                 } else {
                     "Copy screen"
-                });
+                }));
                 controls_focus = Some(copy.id);
                 if copy.clicked() {
                     ctx.copy_text(copy_text(state.parser.screen(), self.selection));
