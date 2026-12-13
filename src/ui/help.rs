@@ -41,9 +41,28 @@ impl Studio {
                 }
             });
             ui.add_space(18.0);
-            design::eyebrow(ui, "Documentation and support");
+            design::eyebrow(ui, "Documentation");
+            const DOCS: &str = "https://www.smolmachines.com/docs";
+            for (label, page) in [
+                ("Smol documentation", ""),
+                (
+                    "Machines and lifecycle",
+                    "/introduction/concepts/machines-and-lifecycle",
+                ),
+                ("Docker in a machine", "/guides/docker-in-a-machine"),
+                ("Kubernetes in a microVM", "/guides/kubernetes-in-a-microvm"),
+                (
+                    "Isolation, networking, and credentials",
+                    "/introduction/concepts/isolation-networking-credentials",
+                ),
+                ("Smol Cloud quick start", "/cloud"),
+                ("smol CLI reference", "/local/smol-cli-reference"),
+            ] {
+                ui.hyperlink_to(RichText::new(label).size(14.0), format!("{DOCS}{page}"));
+            }
+            ui.add_space(18.0);
+            design::eyebrow(ui, "Support");
             for (label, url) in [
-                ("Smol documentation", "https://www.smolmachines.com/docs/"),
                 (
                     "Docker engine guide",
                     "https://github.com/smol-machines/smolvm/blob/main/docs/docker-engine.md",
