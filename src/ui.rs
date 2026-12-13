@@ -1763,7 +1763,7 @@ impl eframe::App for Studio {
                     .frame(
                         egui::Frame::new()
                             .fill(design::palette(ui).base)
-                            .inner_margin(Margin::symmetric(22, 14)),
+                            .inner_margin(design::HEADER_MARGIN),
                     )
                     .show(ui, |ui| self.header(ui));
                 design::inventory_panel(ui, "machines-list").show(ui, |ui| {
