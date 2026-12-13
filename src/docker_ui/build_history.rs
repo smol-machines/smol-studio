@@ -4,15 +4,19 @@ use crate::design::{self, Icon};
 use eframe::egui::{self, RichText};
 use output::Output;
 use smol_studio::build_history::{self, Build, History};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-    mpsc,
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Instant,
 };
 
 struct Read<T> {
     reply: mpsc::Receiver<Result<T, String>>,
     stop: Arc<AtomicBool>,
+    started: Instant,
 }
 
 impl<T: Send + 'static> Read<T> {
@@ -29,7 +33,24 @@ impl<T: Send + 'static> Read<T> {
             let _ = send.send(result);
             ctx.request_repaint();
         });
-        Self { reply, stop }
+        Self {
+            reply,
+            stop,
+            started: Instant::now(),
+        }
+    }
+
+    /// A read younger than a quiet load draws as idle, so a quick read does not flash.
+    fn quiet(&self) -> bool {
+        self.started.elapsed() < super::QUIET_LOAD
+    }
+
+    fn spinner(&self, ui: &mut egui::Ui) {
+        if self.quiet() {
+            ui.ctx().request_repaint_after(super::QUIET_LOAD);
+        } else {
+            ui.spinner();
+        }
     }
 
     fn poll(&self) -> Option<Result<T, String>> {
@@ -229,7 +250,9 @@ impl View {
                             );
                         }
                         None => {
-                            ui.spinner();
+                            if let Some(job) = &self.output_job {
+                                job.spinner(ui);
+                            }
                         }
                     }
                 });
@@ -252,13 +275,16 @@ impl View {
                     ui.label(design::heading("Build history", 18.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add_enabled(self.history_job.is_none(), egui::Button::new("Refresh"))
+                            .add_enabled(
+                                self.history_job.as_ref().is_none_or(Read::quiet),
+                                egui::Button::new("Refresh"),
+                            )
                             .clicked()
                         {
                             self.refresh(ui.ctx());
                         }
-                        if self.history_job.is_some() {
-                            ui.spinner();
+                        if let Some(job) = &self.history_job {
+                            job.spinner(ui);
                         }
                     });
                 });

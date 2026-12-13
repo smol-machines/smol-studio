@@ -112,6 +112,7 @@ impl EventWatch {
         now: Instant,
         visible: bool,
         busy: bool,
+        refreshing: bool,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Poll {
         if !visible {
@@ -126,9 +127,12 @@ impl EventWatch {
                 wake_after: None,
             };
         }
+        // A refresh already in flight covers what changed while hidden.
         if !self.visible {
             self.visible = true;
-            self.changes.mark(now);
+            if !refreshing {
+                self.changes.mark(now);
+            }
         }
         if self.stream.is_none() && self.retry_at.is_none_or(|retry| now >= retry) {
             self.retry_at = None;
@@ -136,7 +140,9 @@ impl EventWatch {
                 Ok(stream) => {
                     self.stream = Some(stream);
                     self.revision = 0;
-                    self.changes.mark(now);
+                    if !refreshing {
+                        self.changes.mark(now);
+                    }
                 }
                 Err(_) => self.failed(now),
             }
@@ -218,6 +224,22 @@ mod tests {
         );
     }
     #[test]
+    fn showing_a_workspace_refreshes_once() {
+        let now = Instant::now();
+        for (refreshing, queued) in [(true, false), (false, true)] {
+            let mut watch = EventWatch {
+                retry_at: Some(now + Duration::from_secs(60)),
+                ..EventWatch::default()
+            };
+            watch.poll(now, true, refreshing, refreshing, || {});
+            assert_eq!(
+                watch.changes.due.is_some(),
+                queued,
+                "refreshing: {refreshing}"
+            );
+        }
+    }
+    #[test]
     fn failures_back_off_and_hidden_workspaces_have_no_timers() {
         let mut watch = EventWatch::default();
         let now = Instant::now();
@@ -225,7 +247,7 @@ mod tests {
             watch.failed(now);
             assert_eq!(watch.retry_at, Some(now + Duration::from_secs(delay)));
         }
-        let poll = watch.poll(now, false, false, || {});
+        let poll = watch.poll(now, false, false, false, || {});
         assert!(!poll.refresh && poll.wake_after.is_none());
         assert!(watch.stream.is_none());
         assert!(!watch.disconnected());

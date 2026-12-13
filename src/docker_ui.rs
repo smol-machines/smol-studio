@@ -1281,6 +1281,10 @@ impl DockerView {
             std::time::Instant::now(),
             visible && self.opened && self.connected() && !cfg!(windows),
             self.pending.is_some() || self.modal_open() || modal,
+            matches!(
+                self.pending,
+                Some(Action::ContainerInventory | Action::List(_))
+            ),
             move || repaint.request_repaint_after(std::time::Duration::from_millis(33)),
         );
         if poll.refresh {
@@ -2228,7 +2232,7 @@ impl DockerView {
             }
             let query=self.query.to_lowercase();
             let visible: Vec<usize>=self.rows.iter().enumerate().filter(|(_,r)|["Names","Name","Repository","Image","ID"].iter().any(|key|text(r,key).to_lowercase().contains(&query))).map(|(i,_)|i).collect();
-            if visible.is_empty() && !self.loading_quietly() {
+            if visible.is_empty() && (self.valid || !self.loading_quietly()) {
                 let title = if !query.is_empty() && self.valid {"No matching resources"} else if self.valid && self.kind == Kind::Containers {"Run your first project"} else if self.valid {"Nothing here yet"} else if self.pending.is_some() {"Loading containers…"} else {"Couldn’t load containers"};
                 let message = if !self.valid && self.pending.is_some() {""} else if !query.is_empty() && self.valid {"Try a different name or clear your search."} else if self.valid {"Open your project folder or run a container to start your app."} else {"Check the connection details above, then refresh to try again."};
                 design::empty_page(ui, design::Icon::Containers, title, message, |ui| {

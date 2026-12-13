@@ -224,7 +224,7 @@ impl DockerView {
             {
                 self.select_resource(runtime, rows.first().map(|r| text(r, key(self.kind))));
             }
-            if rows.is_empty() && !self.loading_quietly() {
+            if rows.is_empty() && (self.valid || !self.loading_quietly()) {
                 design::note(
                     ui,
                     if !self.valid && self.pending.is_some() {
@@ -324,7 +324,7 @@ impl DockerView {
     }
     pub(super) fn resource_details(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
         if self.storage.is_none() && self.network.is_none() {
-            if self.pending.is_some() {
+            if self.pending.is_some() && !self.valid {
                 if !self.loading_quietly() {
                     ui.add_space((ui.available_height() * 0.16).min(64.0));
                     ui.vertical_centered(|ui| {
