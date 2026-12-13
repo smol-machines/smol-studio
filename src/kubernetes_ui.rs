@@ -386,7 +386,7 @@ impl KubernetesView {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    design::resource_heading(ui, Icon::Network, "Kubernetes", "Local clusters");
+                    design::resource_heading(ui, Icon::Kubernetes, "Kubernetes", "Local clusters");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled(self.can_create(), design::primary(ui, "New cluster"))
@@ -489,7 +489,7 @@ impl KubernetesView {
                                     &cluster.name,
                                     &cluster.version,
                                     &cluster.phase,
-                                    Icon::Network,
+                                    Icon::Kubernetes,
                                 )
                                 .clicked()
                                     && !selected
@@ -526,7 +526,7 @@ impl KubernetesView {
                     if self.error.is_some() {
                         design::empty_state(
                             ui,
-                            Icon::Network,
+                            Icon::Kubernetes,
                             "Kubernetes is unavailable",
                             "Check the selected runtime.",
                         );
@@ -539,7 +539,7 @@ impl KubernetesView {
                     } else {
                         design::empty_state(
                             ui,
-                            Icon::Network,
+                            Icon::Kubernetes,
                             "Loading clusters",
                             "Reading local cluster status…",
                         );
@@ -551,7 +551,7 @@ impl KubernetesView {
                     ui.add_space(70.0);
                     design::empty_state(
                         ui,
-                        Icon::Network,
+                        Icon::Kubernetes,
                         "No local clusters",
                         "A cluster runs your apps together on a dedicated Smol machine.",
                     );
@@ -581,7 +581,7 @@ impl KubernetesView {
         }
         design::resource_heading(
             ui,
-            Icon::Network,
+            Icon::Kubernetes,
             &cluster.name,
             &format!(
                 "{} · {} · Machine: {}",

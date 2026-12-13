@@ -748,7 +748,7 @@ impl Studio {
                         if design::nav(
                             ui,
                             self.workspace == Workspace::Kubernetes,
-                            Icon::Network,
+                            Icon::Kubernetes,
                             "Kubernetes",
                         )
                         .on_hover_text("Clusters, workloads and services")

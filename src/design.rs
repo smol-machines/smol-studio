@@ -116,6 +116,7 @@ pub enum Icon {
     Project,
     File,
     Network,
+    Kubernetes,
 }
 
 pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color32) {
@@ -191,6 +192,21 @@ pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color3
                     stroke,
                     egui::StrokeKind::Inside,
                 );
+            }
+        }
+        Icon::Kubernetes => {
+            // A helm wheel: a heptagon around a hub with seven spokes.
+            let spoke = |i: usize, radius: f32| {
+                let angle = std::f32::consts::TAU * i as f32 / 7.0;
+                point(0.5 + radius * angle.sin(), 0.5 - radius * angle.cos())
+            };
+            painter.add(egui::Shape::closed_line(
+                (0..7).map(|i| spoke(i, 0.5)).collect(),
+                stroke,
+            ));
+            painter.circle_stroke(point(0.5, 0.5), r.width().min(r.height()) * 0.14, stroke);
+            for i in 0..7 {
+                painter.line_segment([spoke(i, 0.14), spoke(i, 0.34)], stroke);
             }
         }
         Icon::Image => {
