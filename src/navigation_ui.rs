@@ -51,6 +51,14 @@ impl Destination {
         }
     }
 
+    pub fn label(self) -> &'static str {
+        self.details().0
+    }
+
+    pub fn icon(self) -> Icon {
+        self.details().1
+    }
+
     fn shortcut(self) -> egui::KeyboardShortcut {
         let modifiers = if self == Self::Help {
             Modifiers::NONE
