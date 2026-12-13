@@ -1459,7 +1459,7 @@ impl DockerView {
             ui.add_space(12.0);
             ui.horizontal_wrapped(|ui| {
                 if let Some(source) = &project.source {
-                    if ui.add_enabled(enabled && (project.containers.is_empty() || project.containers.iter().any(|c| c.can_start())), design::primary(ui, "Start project…")).clicked() {
+                    if ui.add_enabled(enabled && (project.containers.is_empty() || project.containers.iter().any(|c| c.can_start())), design::primary(ui, "Start project")).clicked() {
                         self.confirm = Some(Action::Compose { source: source.clone(), up: true });
                     }
                 } else if ui.add_enabled(enabled && project.containers.iter().any(|c| c.can_start()), design::primary(ui, "Start containers"))
@@ -1481,7 +1481,7 @@ impl DockerView {
                     ui.add_space(8.0);
                     ui.add(egui::Label::new(RichText::new(format!("Profiles: {}", if source.profiles.is_empty() { "Default services".into() } else { source.profiles.join(", ") })).small().color(design::palette(ui).muted)).wrap());
                     ui.label(RichText::new(if source.env_files.is_empty() { "Environment: project default".into() } else { format!("Environment: {} selected", count(source.env_files.len(), "file")) }).small().color(design::palette(ui).muted));
-                    if ui.add_enabled(enabled, egui::Button::new("Review / apply changes…")).clicked() {
+                    if ui.add_enabled(enabled, egui::Button::new("Review / apply changes")).clicked() {
                         self.compose_files = source.files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
                         self.compose_name = Some(project.name.clone());
                         self.compose_env_files = source.env_files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
@@ -1495,13 +1495,13 @@ impl DockerView {
                     if let Ok(recorded) = project.recorded_source() {
                         ui.label(RichText::new("File locations recorded by Compose").small().color(design::palette(ui).muted));
                         ui.add(egui::Label::new(RichText::new(&recorded.config_files).small()).truncate()).on_hover_text(&recorded.config_files);
-                        if ui.add_enabled(enabled, design::primary(ui, "Review detected files…")).clicked() {
+                        if ui.add_enabled(enabled, design::primary(ui, "Review detected files")).clicked() {
                             self.submit(runtime, Action::DiscoverProject(project.name.clone()));
                         }
                     } else {
                         ui.label(RichText::new("Link the files to update this project from Studio.").small().color(design::palette(ui).muted));
                     }
-                    if ui.add_enabled(enabled, egui::Button::new("Link Compose files…")).clicked() {
+                    if ui.add_enabled(enabled, egui::Button::new("Link Compose files")).clicked() {
                         self.compose_files = vec![String::new()];
                         self.compose_env_files.clear();
                         self.compose_profiles.clear();
@@ -1512,7 +1512,7 @@ impl DockerView {
                         self.file_error = None;
                     }
                 }
-                if project.containers.is_empty() && ui.add_enabled(enabled, egui::Button::new("Forget project…")).clicked() { self.confirm = Some(Action::ForgetProject(project.name.clone())); }
+                if project.containers.is_empty() && ui.add_enabled(enabled, egui::Button::new("Forget project")).clicked() { self.confirm = Some(Action::ForgetProject(project.name.clone())); }
             });
             });
             ui.add_space(12.0);
@@ -1585,15 +1585,14 @@ impl DockerView {
         details: &smol_studio::container_details::ContainerDetails,
         enabled: bool,
     ) {
-        ui.spacing_mut().interact_size.y = 32.0;
         ui.add_enabled_ui(enabled, |ui| {
             ui.menu_button("More", |ui| {
-                if details.can_rename() && ui.button("Rename…").clicked() {
+                if details.can_rename() && ui.button("Rename").clicked() {
                     self.rename_container =
                         Some(rename_container::Form::new(&details.id, &details.name));
                     ui.close();
                 }
-                if details.state == "running" && ui.button("Restart…").clicked() {
+                if details.state == "running" && ui.button("Restart").clicked() {
                     self.confirm = Some(Action::Restart(details.id.clone()));
                     ui.close();
                 }
@@ -1607,7 +1606,7 @@ impl DockerView {
                 if details.can_remove() {
                     ui.separator();
                     if ui
-                        .button(RichText::new("Remove container…").color(design::palette(ui).red))
+                        .button(RichText::new("Remove container").color(design::palette(ui).red))
                         .clicked()
                     {
                         self.confirm = Some(Action::Delete(details.id.clone()));
@@ -1620,7 +1619,7 @@ impl DockerView {
             && ui
                 .add_enabled(
                     enabled || self.stopping(&details.id),
-                    egui::Button::new("Force stop…"),
+                    egui::Button::new("Force stop"),
                 )
                 .clicked()
         {
@@ -1760,7 +1759,7 @@ impl DockerView {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.small_button("Copy path").clicked() {
+                                            if design::small_button(ui, "Copy path").clicked() {
                                                 ui.ctx().copy_text(mount.target.clone());
                                             }
                                             ui.with_layout(
@@ -1976,9 +1975,7 @@ impl DockerView {
                                 && ui
                                     .add_enabled(
                                         self.pending.is_none(),
-                                        egui::Button::new(
-                                            "Import from Docker Desktop or OrbStack…",
-                                        ),
+                                        egui::Button::new("Import from Docker Desktop or OrbStack"),
                                     )
                                     .clicked()
                             {
@@ -1990,7 +1987,7 @@ impl DockerView {
                                 && ui
                                     .add_enabled(
                                         self.pending.is_none() && self.connected(),
-                                        egui::Button::new("Import images…"),
+                                        egui::Button::new("Import images"),
                                     )
                                     .clicked()
                             {
@@ -1998,7 +1995,7 @@ impl DockerView {
                                 ui.close();
                             }
                             ui.separator();
-                            if ui.button("Tools & diagnostics…").clicked() {
+                            if ui.button("Tools & diagnostics").clicked() {
                                 self.connection_open = true;
                                 self.check_connection(runtime, false);
                                 ui.close();
@@ -2009,7 +2006,7 @@ impl DockerView {
                             && ui
                                 .add_enabled(
                                     self.pending.is_none() && self.connected(),
-                                    egui::Button::new("Run container…"),
+                                    egui::Button::new("Run container"),
                                 )
                                 .clicked()
                         {
@@ -2019,7 +2016,7 @@ impl DockerView {
                             if ui
                                 .add_enabled(
                                     self.can_choose_project(),
-                                    design::primary(ui, "Open project…"),
+                                    design::primary(ui, "Open project"),
                                 )
                                 .clicked()
                             {
@@ -2033,7 +2030,7 @@ impl DockerView {
                                     design::primary(
                                         ui,
                                         if self.kind == Kind::Images {
-                                            "Pull image…"
+                                            "Pull image"
                                         } else {
                                             "+  Create volume"
                                         },
@@ -2052,7 +2049,7 @@ impl DockerView {
                             && ui
                                 .add_enabled(
                                     self.pending.is_none() && self.connected(),
-                                    egui::Button::new("Build image…"),
+                                    egui::Button::new("Build image"),
                                 )
                                 .clicked()
                         {
@@ -2120,10 +2117,10 @@ impl DockerView {
                     ui.horizontal(|ui| {
                         design::eyebrow(ui, "OUTPUT");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Close").clicked() {
+                            if design::small_button(ui, "Close").clicked() {
                                 self.text.clear();
                             }
-                            if ui.small_button("Copy").clicked() {
+                            if design::small_button(ui, "Copy").clicked() {
                                 ctx.copy_text(self.text.clone());
                             }
                         });
@@ -2214,10 +2211,10 @@ impl DockerView {
                     }
                     ui.add_space(16.0);
                     if self.valid && self.kind == Kind::Containers && query.is_empty() {
-                        if ui.add_enabled(self.pending.is_none(),design::primary(ui, "Open project…")).clicked() { self.open_project(frame, &ctx); }
-                        if ui.add_enabled(self.pending.is_none(),egui::Button::new("Run a container…")).clicked() { self.open_run_container(runtime,None); }
+                        if ui.add_enabled(self.pending.is_none(),design::primary(ui, "Open project")).clicked() { self.open_project(frame, &ctx); }
+                        if ui.add_enabled(self.pending.is_none(),egui::Button::new("Run a container")).clicked() { self.open_run_container(runtime,None); }
                     }
-                    if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop or OrbStack…")).clicked() { self.open_migration(runtime); }
+                    if self.valid && self.kind == Kind::Containers && query.is_empty() && ui.add_enabled(self.pending.is_none(), egui::Button::new("Import from Docker Desktop or OrbStack")).clicked() { self.open_migration(runtime); }
                     if !self.valid && self.pending.is_none() && ui.add(design::primary(ui, "Refresh")).clicked(){self.refresh(runtime);}
                 });
             }

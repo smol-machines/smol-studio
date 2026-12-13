@@ -112,7 +112,7 @@ impl DockerView {
             if !busy && form.source == Source::DockerDesktop {
                 ui.collapsing("Private registry access", |ui| {
                     ui.label("If you use private images, you can preserve registry credentials saved in Docker Desktop; this is not required to browse local resources or import containers.");
-                    registry_access = ui.button("Import saved registry access…").clicked();
+                    registry_access = ui.button("Import saved registry access").clicked();
                 });
             }
             ui.add_space(12.0);ui.separator();ui.add_space(8.0);
@@ -121,7 +121,7 @@ impl DockerView {
                 if importing {
                     if let Some(cancel) = self.worker.transfer_cancellation() {
                         let stopping = cancel.load(Ordering::Acquire);
-                        if ui.add_enabled(!stopping,egui::Button::new(if stopping {"Stopping…"} else {"Stop import"})).clicked() {cancel.store(true,Ordering::Release);}
+                        if ui.add_enabled(!stopping,egui::Button::new(if stopping {"Stopping"} else {"Stop import"})).clicked() {cancel.store(true,Ordering::Release);}
                     }
                 } else if !busy {
                     if form.imported.is_some() {close=ui.add(design::primary(ui,"View containers")).clicked();}

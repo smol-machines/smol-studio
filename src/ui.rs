@@ -831,7 +831,7 @@ impl Studio {
                 && ui
                     .add_enabled(
                         enabled || self.stopping(&m.name),
-                        egui::Button::new("Force stop…"),
+                        egui::Button::new("Force stop"),
                     )
                     .clicked()
             {
@@ -848,7 +848,7 @@ impl Studio {
                 && ui
                     .add_enabled(
                         enabled && self.cloud.can_prepare_move(),
-                        egui::Button::new("Move to cloud…"),
+                        egui::Button::new("Move to cloud"),
                     )
                     .on_hover_text(
                         "Free resources on this computer by moving this environment to Smol Cloud.",
@@ -867,7 +867,7 @@ impl Studio {
                     if m.can_delete() {
                         ui.separator();
                         if ui
-                            .button(RichText::new("Delete machine…").color(design::palette(ui).red))
+                            .button(RichText::new("Delete machine").color(design::palette(ui).red))
                             .clicked()
                         {
                             self.delete = Some(m.name.clone());
@@ -1019,7 +1019,7 @@ impl Studio {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if let Some(text) = text.filter(|t| !t.is_empty())
-                            && ui.small_button("Copy output").clicked()
+                            && design::small_button(ui, "Copy output").clicked()
                         {
                             ui.ctx().copy_text(text.to_owned());
                         }
@@ -1088,7 +1088,7 @@ impl Studio {
                 if ui
                     .add_enabled(
                         enabled && matches!(m.state.as_str(), "created" | "stopped"),
-                        egui::Button::new("Edit settings…"),
+                        egui::Button::new("Edit settings"),
                     )
                     .on_disabled_hover_text(
                         "Stop this machine to change resources, saved folders and published ports.",
@@ -1193,7 +1193,7 @@ impl Studio {
                         enabled
                             && !self.docker.navigating()
                             && matches!(m.state.as_str(), "created" | "stopped"),
-                        egui::Button::new("Attach volume…"),
+                        egui::Button::new("Attach volume"),
                     )
                     .on_disabled_hover_text("Stop this machine to attach a persistent volume.")
                     .clicked()
@@ -1210,9 +1210,11 @@ impl Studio {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
-                                        if ui
-                                            .small_button(format!("Copy {}", label.to_lowercase()))
-                                            .clicked()
+                                        if design::small_button(
+                                            ui,
+                                            format!("Copy {}", label.to_lowercase()),
+                                        )
+                                        .clicked()
                                         {
                                             ui.ctx().copy_text(path.clone());
                                         }
@@ -1285,7 +1287,7 @@ impl Studio {
             let command = format!("smol _engine machine exec --name {} -it -- /bin/sh", m.name);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Copy").clicked() {
+                    if design::small_button(ui, "Copy").clicked() {
                         ui.ctx().copy_text(command.clone());
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -1633,10 +1635,11 @@ impl eframe::App for Studio {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).surface)
-                    .inner_margin(Margin::symmetric(16, 4)),
+                    .inner_margin(Margin::symmetric(16, 1)),
             )
             .show(ui, |ui| {
-                ui.spacing_mut().interact_size.y = 18.0;
+                // Room for the compact Terminals button without the bar changing height.
+                ui.spacing_mut().interact_size.y = design::SMALL_BUTTON_HEIGHT;
                 ui.horizontal(|ui| {
                     self.terminals.status_button(ui);
                     let label = if self.close_notice {

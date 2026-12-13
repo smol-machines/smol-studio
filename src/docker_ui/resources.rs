@@ -35,8 +35,7 @@ fn metadata(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
             );
             if copy && !value.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button("Copy")
+                    if design::small_button(ui, "Copy")
                         .on_hover_text(format!("Copy {}", label.to_lowercase()))
                         .clicked()
                     {
@@ -63,8 +62,7 @@ fn image_reference(ui: &mut egui::Ui, reference: &str) {
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if reference != "Untagged"
-                && ui
-                    .small_button("Copy")
+                && design::small_button(ui, "Copy")
                     .on_hover_text("Copy image reference")
                     .clicked()
             {
@@ -390,9 +388,9 @@ impl DockerView {
                         .add(design::primary(
                             ui,
                             if self.kind == Kind::Images {
-                                "Pull image…"
+                                "Pull image"
                             } else {
-                                "Create volume…"
+                                "Create volume"
                             },
                         ))
                         .clicked()
@@ -452,7 +450,7 @@ impl DockerView {
                 Tab::Overview => {
             if details.kind == Kind::Volumes {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(enabled, egui::Button::new("Use in new container…")).clicked() {
+                    if ui.add_enabled(enabled, egui::Button::new("Use in new container")).clicked() {
                         self.open_run_container(runtime, None);
                         if let Some(form) = &mut self.run_container {
                             form.draft.volumes.push(smol_studio::container_run::VolumeMount {
@@ -476,19 +474,19 @@ impl DockerView {
                     self.volume_folder_error = None;
                     self.submit(runtime, Action::OpenVolumeFolder { name: details.id.clone(), created: details.created.clone() });
                 }
-                if details.kind == Kind::Images && ui.add_enabled(enabled, design::primary(ui, "Run…")).clicked() {
+                if details.kind == Kind::Images && ui.add_enabled(enabled, design::primary(ui, "Run")).clicked() {
                     self.open_run_container(runtime,Some(smol_studio::container_run::Image {id:details.id.clone(),label:title.clone()}));
                 }
-                if details.kind == Kind::Images && ui.add_enabled(enabled, egui::Button::new("Tag image…")).clicked() {
+                if details.kind == Kind::Images && ui.add_enabled(enabled, egui::Button::new("Tag image")).clicked() {
                     self.tag_image = Some(super::image_tag::Form { source_id: details.id.clone(), source_label: title.clone(), reference: String::new(), plan: None, error: None, focus_reference: true });
                 }
-                if details.kind == Kind::Images && ui.add_enabled(enabled, egui::Button::new("Export…")).clicked() {
+                if details.kind == Kind::Images && ui.add_enabled(enabled, egui::Button::new("Export")).clicked() {
                     self.archive_image = Some(super::image_archive::Form::export(details.id.clone(), title.clone()));
                 }
                 if ui.button(if details.kind == Kind::Images { "Copy image ID" } else { "Copy volume name" }).clicked() { ui.ctx().copy_text(details.id.clone()); }
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.menu_button("More", |ui| {
-                        if ui.add_enabled(removable, egui::Button::new(RichText::new("Remove…").color(design::palette(ui).red))).on_disabled_hover_text("Detach this resource from all machines and containers first.").clicked() {
+                        if ui.add_enabled(removable, egui::Button::new(RichText::new("Remove").color(design::palette(ui).red))).on_disabled_hover_text("Detach this resource from all machines and containers first.").clicked() {
                             self.confirm = Some(Action::StorageRemove { kind: details.kind, id: details.id.clone(), created: details.created.clone() });
                             ui.close();
                         }
@@ -581,7 +579,7 @@ impl DockerView {
             }
         };
         ui.add_enabled_ui(enabled, |ui| {
-            ui.menu_button("Attach to virtual machine…", |ui| {
+            ui.menu_button("Attach to virtual machine", |ui| {
                 if rows.is_empty() {
                     ui.label("No local virtual machines");
                 }

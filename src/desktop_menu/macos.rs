@@ -258,7 +258,7 @@ impl DesktopMenu {
             entry
         };
         // Preserve About, Services, Hide and the framework's existing app menu.
-        let settings = add(&app_menu, "Settings…", ",", Command::Key(Key::Comma, false));
+        let settings = add(&app_menu, "Settings", ",", Command::Key(Key::Comma, false));
         app_menu.removeItem(&settings);
         app_menu.insertItem_atIndex(&settings, 1);
         app_menu.insertItem_atIndex(&NSMenuItem::separatorItem(mtm), 2);
@@ -271,12 +271,12 @@ impl DesktopMenu {
         add(&edit, "Paste", "v", Command::Paste);
         add(&edit, "Select All", "a", Command::Key(Key::A, false));
         edit.addItem(&NSMenuItem::separatorItem(mtm));
-        let find = add(&edit, "Find…", "f", Command::Key(Key::F, false));
+        let find = add(&edit, "Find", "f", Command::Key(Key::F, false));
         let view = submenu(mtm, &bar, "View");
         let mut navigation = vec![
             settings,
             find,
-            add(&view, "Go to…", "k", Command::Key(Key::K, false)),
+            add(&view, "Go to", "k", Command::Key(Key::K, false)),
         ];
         view.addItem(&NSMenuItem::separatorItem(mtm));
         let mut docker = Vec::new();
@@ -329,7 +329,7 @@ impl DesktopMenu {
             "",
             Command::ShowKey(Key::Num9),
         ));
-        navigation.push(add(&status_menu, "Settings…", "", Command::Settings));
+        navigation.push(add(&status_menu, "Settings", "", Command::Settings));
         status_menu.addItem(&NSMenuItem::separatorItem(mtm));
         close.push(add(&status_menu, "Quit Smol Studio", "", Command::Close));
         let status_item =
@@ -509,13 +509,13 @@ impl DesktopMenu {
             (
                 &self.virtual_machines,
                 &snapshot.virtual_machines,
-                "Open virtual machines…",
+                "Open virtual machines",
                 Key::Num1,
             ),
             (
                 &self.containers,
                 &snapshot.containers,
-                "Open containers…",
+                "Open containers",
                 Key::Num2,
             ),
         ] {
@@ -539,7 +539,7 @@ impl DesktopMenu {
             populate(mtm, menu, entries, &mut commands, &mut wired);
         }
         self.contexts.removeAllItems();
-        let open = item(mtm, "Open Kubernetes…", "", Some(sel!(studioMenuAction:)));
+        let open = item(mtm, "Open Kubernetes", "", Some(sel!(studioMenuAction:)));
         open.setTag(commands.len() as isize);
         open.setEnabled(self.enabled.get().is_some_and(|v| v.0));
         commands.push(Command::ShowKey(Key::Num8));

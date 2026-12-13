@@ -269,7 +269,7 @@ impl View {
                         design::workspace_search(
                             ui,
                             &mut self.query,
-                            "Filter by process, group, type, or PID…",
+                            "Filter by process, group, type, or PID",
                         )
                         .changed()
                     })
@@ -453,7 +453,7 @@ impl View {
             ui.horizontal_wrapped(|ui| {
                 ui.strong(&row.name);
                 ui.weak("Since process start");
-                if ui.small_button("Close").clicked() {
+                if design::small_button(ui, "Close").clicked() {
                     self.selected = None;
                 }
             });
@@ -495,7 +495,7 @@ impl View {
                                 time.second()
                             )
                         } else {
-                            "Measuring…".to_owned()
+                            "Measuring".to_owned()
                         };
                     ui.label(RichText::new(status).color(design::palette(ui).muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

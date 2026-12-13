@@ -42,7 +42,7 @@ impl Studio {
                     entry.add("Stop", &target, Verb::Stop, ready);
                     if machine.pid.is_some_and(|pid| pid > 1) {
                         entry.add(
-                            "Force stop…",
+                            "Force stop",
                             &target,
                             Verb::ForceStop,
                             ready || (enabled && self.stopping(&machine.name)),

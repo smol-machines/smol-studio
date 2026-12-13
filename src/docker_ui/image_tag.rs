@@ -12,7 +12,7 @@ pub(super) struct Form {
 fn image_id(ui: &mut egui::Ui, id: &str) {
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("Copy ID").clicked() {
+            if design::small_button(ui, "Copy ID").clicked() {
                 ui.ctx().copy_text(id.to_owned());
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

@@ -64,7 +64,7 @@ impl CloudView {
             }
             if self.signed_in()
                 && ui
-                    .add_enabled(self.can_create(), design::primary(ui, "New from image…"))
+                    .add_enabled(self.can_create(), design::primary(ui, "New from image"))
                     .clicked()
             {
                 self.begin_create();
@@ -125,11 +125,11 @@ impl CloudView {
                     if images {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(reference).strong());
-                            if ui.small_button("Copy reference").clicked() {
+                            if design::small_button(ui, "Copy reference").clicked() {
                                 ui.ctx().copy_text(reference.into());
                             }
                             if ui
-                                .add_enabled(can_create, egui::Button::new("Use image…"))
+                                .add_enabled(can_create, egui::Button::new("Use image"))
                                 .clicked()
                             {
                                 launch = Some(reference.to_owned());
@@ -215,7 +215,7 @@ mod tests {
             );
             out.textures_delta.clear();
             out.shapes.into_iter().find_map(|s| match s.shape {
-                egui::Shape::Text(t) if t.galley.text() == "Use image…" => {
+                egui::Shape::Text(t) if t.galley.text() == "Use image" => {
                     Some(egui::Rect::from_min_size(t.pos, t.galley.size()).center())
                 }
                 _ => None,

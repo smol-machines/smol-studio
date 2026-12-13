@@ -313,7 +313,7 @@ impl Editor {
                     label(ui, "On your computer");
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("Choose…").clicked() { pick = Some(index); }
+                            if ui.button("Choose").clicked() { pick = Some(index); }
                             ui.add(egui::TextEdit::singleline(&mut folder.host).desired_width(f32::INFINITY).hint_text("Choose a folder…"));
                         });
                     });
@@ -323,7 +323,7 @@ impl Editor {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Remove").clicked() { remove = Some(index); }
+                            if design::small_button(ui, "Remove").clicked() { remove = Some(index); }
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 label(ui, "Access");
                                 egui::ComboBox::from_id_salt("mode").selected_text(folder.mode.label()).show_ui(ui, |ui| {
@@ -406,7 +406,7 @@ impl Editor {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Remove").clicked() {
+                            if design::small_button(ui, "Remove").clicked() {
                                 remove = Some(index);
                             }
                         });

@@ -40,8 +40,8 @@ impl DockerView {
                 }
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Choose project folder…").clicked() { self.open_project(frame, &ctx); }
-                        if ui.button("Choose Compose file…").clicked() {
+                        if ui.button("Choose project folder").clicked() { self.open_project(frame, &ctx); }
+                        if ui.button("Choose Compose file").clicked() {
                             self.pick_mode = PickMode::New;
                             self.file_picker.open_compose(frame, "", &ctx);
                         }
@@ -65,7 +65,7 @@ impl DockerView {
                     if paths(ui, &mut self.compose_files, false) { self.file_error = None; }
                     ui.add_space(12.0);
                     ui.horizontal_wrapped(|ui| {
-                        for (label, mode) in [("Choose files…", PickMode::Replace), ("Add files…", PickMode::Append)] {
+                        for (label, mode) in [("Choose files", PickMode::Replace), ("Add files", PickMode::Append)] {
                             if ui.button(label).clicked() {
                                 self.pick_mode = mode;
                                 self.file_picker.open_compose(frame, self.compose_files.first().map(String::as_str).unwrap_or(""), &ctx);
@@ -83,7 +83,7 @@ impl DockerView {
                     if self.compose_env_files.is_empty() { hint(ui, "Using the project’s default .env file, if present."); }
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add_enabled(self.compose_env_files.len() < 32, egui::Button::new("Choose environment files…")).clicked() {
+                        if ui.add_enabled(self.compose_env_files.len() < 32, egui::Button::new("Choose environment files")).clicked() {
                             self.pick_mode = PickMode::Environment;
                             self.file_picker.open_environment(frame, self.compose_env_files.first().or(self.compose_files.first()).map(String::as_str).unwrap_or(""), &ctx);
                         }
@@ -149,7 +149,7 @@ impl DockerView {
                             },
                         );
                     }
-                    if self.compose_name.is_some() && ui.button("Remove containers…").clicked() {
+                    if self.compose_name.is_some() && ui.button("Remove containers").clicked() {
                         self.confirm = Some(Action::Compose {
                             source: source.clone(),
                             up: false,

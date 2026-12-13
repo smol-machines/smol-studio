@@ -93,8 +93,7 @@ impl Terminals {
             return false;
         };
         self.selected = index;
-        if ui
-            .small_button("End shell")
+        if design::small_button(ui, "End shell")
             .on_hover_text("Close this shell and return to the command box.")
             .clicked()
         {
@@ -164,8 +163,7 @@ impl Terminals {
     }
     pub fn status_button(&mut self, ui: &mut egui::Ui) {
         if !self.sessions.is_empty()
-            && ui
-                .small_button(format!("Terminals ({})", self.sessions.len()))
+            && design::small_button(ui, format!("Terminals ({})", self.sessions.len()))
                 .on_hover_text("Show open shells; hiding the window keeps sessions running.")
                 .clicked()
         {
@@ -210,7 +208,7 @@ impl Terminals {
                     ui.horizontal(|ui| {
                         for (index, session) in self.sessions.iter_mut().enumerate() {
                             let label = format!("{} · {}", session.id, session.view.name);
-                            let response = ui.add_sized([180.0, 30.0], egui::Button::new(&label).selected(self.selected == index).truncate()).on_hover_text(&label);
+                            let response = ui.add_sized([180.0, crate::design::BUTTON_HEIGHT], egui::Button::new(&label).selected(self.selected == index).truncate()).on_hover_text(&label);
                             if response.clicked() {
                                 self.selected = index;
                                 session.view.focus_next = true;

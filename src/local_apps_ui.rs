@@ -421,7 +421,7 @@ fn preparation(ui: &mut egui::Ui, status: &Status<'_>) -> Option<Action> {
         Phase::NeedsSetup => {
             ui.label("Give your apps private HTTPS addresses that work from this computer.");
             if ui
-                .add(design::primary(ui, "Enable local app addresses…"))
+                .add(design::primary(ui, "Enable local app addresses"))
                 .clicked()
             {
                 action = Some(Action::Setup);

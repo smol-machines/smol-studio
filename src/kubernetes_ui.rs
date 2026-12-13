@@ -440,7 +440,7 @@ impl KubernetesView {
                                 self.submit(&ctx, runtime, Action::UseWithKubectl(name.clone()));
                             }
                             if ui
-                                .add_enabled(enabled, egui::Button::new("Export connection file…"))
+                                .add_enabled(enabled, egui::Button::new("Export connection file"))
                                 .on_hover_text("Save this cluster’s kubeconfig.")
                                 .clicked()
                             {
@@ -638,7 +638,7 @@ impl KubernetesView {
                     );
                 }
                 if ui
-                    .add_enabled(enabled, egui::Button::new("Delete…"))
+                    .add_enabled(enabled, egui::Button::new("Delete"))
                     .clicked()
                 {
                     ui.close();
@@ -671,7 +671,7 @@ impl KubernetesView {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("App ingress");
                     ui.hyperlink_to(address, address);
-                    if ui.small_button("Copy URL").clicked() {
+                    if design::small_button(ui, "Copy URL").clicked() {
                         ctx.copy_text(address.clone());
                     }
                 });
@@ -723,7 +723,7 @@ impl KubernetesView {
             if ui
                 .add_enabled(
                     enabled && cluster.ready(),
-                    egui::Button::new("Import image…"),
+                    egui::Button::new("Import image"),
                 )
                 .clicked()
             {
@@ -900,7 +900,7 @@ impl KubernetesView {
                                 let mut selected_container = None;
                                 ui.add_enabled_ui(enabled, |ui| {
                                     if pod.containers.len() == 1 {
-                                        if ui.small_button("Logs").clicked() {
+                                        if design::small_button(ui, "Logs").clicked() {
                                             selected_container = pod.containers.first().cloned();
                                         }
                                     } else {
@@ -1271,7 +1271,7 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
                     ui.horizontal_wrapped(|ui| {
                         let command = "docker --context smol build -t my-app:dev .".to_owned();
                         ui.code(&command);
-                        if ui.small_button("Copy").clicked() { ui.ctx().copy_text(command); }
+                        if design::small_button(ui, "Copy").clicked() { ui.ctx().copy_text(command); }
                     });
                 }
                 ImageMode::RestartRequired => {
@@ -1365,7 +1365,7 @@ mod tests {
         for label in [
             "Terminal connection",
             "Use dev in terminal",
-            "Export connection file…",
+            "Export connection file",
         ] {
             assert!(!normal.iter().any(|s| s == label));
         }
@@ -1375,7 +1375,7 @@ mod tests {
         for label in [
             "Terminal connection",
             "Use dev in terminal",
-            "Export connection file…",
+            "Export connection file",
         ] {
             assert!(setup.iter().any(|s| s == label), "{label}: {setup:?}");
         }

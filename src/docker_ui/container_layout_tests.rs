@@ -48,7 +48,7 @@ fn builder_header_keeps_actions_visible_and_aligned() {
                 })
                 .unwrap_or_else(|| panic!("{label} missing at {width}"))
         };
-        let buttons = ["Open terminal", "Stop", "Force stop…", "More"].map(rect);
+        let buttons = ["Open terminal", "Stop", "Force stop", "More"].map(rect);
         for pair in buttons.windows(2) {
             assert!(pair[0].right() < pair[1].left());
             assert!((pair[0].center().y - pair[1].center().y).abs() < 2.0);
