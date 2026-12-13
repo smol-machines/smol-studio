@@ -688,6 +688,73 @@ impl Studio {
         self.start_inventory();
     }
 
+    /// Every page, then every machine, container, Compose project and cluster Studio knows.
+    fn switcher_items(&self, ctx: &egui::Context) -> Vec<crate::navigation_ui::Item> {
+        use crate::desktop_menu::model::{Entry, Target, Verb};
+        use crate::navigation_ui::{Choice, Item};
+        let docker_busy = self.docker.navigating();
+        let mut items: Vec<_> = Item::pages(ctx, docker_busy).collect();
+        let menu = self.workload_menu();
+        let mut entries: Vec<&Entry> = menu
+            .virtual_machines
+            .iter()
+            .chain(&menu.containers)
+            .collect();
+        while let Some(entry) = entries.pop() {
+            entries.extend(&entry.children);
+            let Some(open) = entry.choices.iter().find(|c| c.action.verb == Verb::Open) else {
+                continue;
+            };
+            let (page, kind, icon, enabled) = match open.action.target {
+                Target::Local(..) => (Destination::Machines, "Local machine", Icon::Machine, true),
+                Target::Cloud { .. } => (Destination::Machines, "Cloud machine", Icon::Cloud, true),
+                Target::Container(..) => (
+                    Destination::Docker(Kind::Containers),
+                    "Container",
+                    Icon::Containers,
+                    !docker_busy,
+                ),
+                Target::Project(..) => (
+                    Destination::Docker(Kind::Containers),
+                    "Compose project",
+                    Icon::Project,
+                    !docker_busy,
+                ),
+                _ => continue,
+            };
+            // Menu titles read "name · location · state".
+            let name = entry.title.split(" · ").next().unwrap_or_default();
+            let choice = Choice::Workload(page, open.action.clone());
+            items.push(Item::object(name, kind, icon, enabled, choice));
+        }
+        items.extend(self.kubernetes.cluster_names().map(|name| {
+            Item::object(
+                name,
+                "Kubernetes cluster",
+                Icon::Kubernetes,
+                true,
+                Choice::Cluster(name.into()),
+            )
+        }));
+        items
+    }
+
+    fn go_to(&mut self, ctx: &egui::Context, choice: crate::navigation_ui::Choice) {
+        use crate::navigation_ui::Choice;
+        match choice {
+            Choice::Page(destination) => self.navigate(destination),
+            Choice::Workload(page, action) => {
+                if !self.workload_menu_action(ctx, action) {
+                    self.navigate(page);
+                }
+            }
+            Choice::Cluster(name) => {
+                self.navigate(Destination::Kubernetes);
+                self.kubernetes.open_cluster(ctx, &self.runtime, &name);
+            }
+        }
+    }
+
     fn navigate(&mut self, destination: crate::navigation_ui::Destination) {
         use crate::navigation_ui::Destination;
         match destination {
@@ -1597,8 +1664,11 @@ impl eframe::App for Studio {
             self.navigate(destination);
         }
         let switching = self.switcher.open;
-        if let Some(destination) = self.switcher.show(&ctx, self.docker.navigating()) {
-            self.navigate(destination);
+        if switching {
+            let items = self.switcher_items(&ctx);
+            if let Some(choice) = self.switcher.show(&ctx, &items, self.docker.navigating()) {
+                self.go_to(&ctx, choice);
+            }
         }
         if let Some((id, name)) = self.docker.take_terminal_request()
             && let Err(error) = self.terminals.open_container(&ctx, id, name)
