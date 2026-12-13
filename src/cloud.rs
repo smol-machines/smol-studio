@@ -3,6 +3,7 @@ mod apps;
 pub mod create;
 mod move_machine;
 mod return_machine;
+pub mod workspaces;
 
 use reqwest::{Method, blocking::Client};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -70,6 +71,7 @@ pub struct Snapshot {
 }
 #[derive(Clone)]
 pub enum Action {
+    Workspace(String, workspaces::Operation),
     OpenApp {
         request: crate::app_routes::Request,
         copy: bool,
@@ -152,6 +154,13 @@ pub enum OutputKind {
 }
 
 pub enum Event {
+    WorkspaceStopped(String, String),
+    Workspaces {
+        tenant: String,
+        items: Option<Vec<smol_cloud::workspaces::Workspace>>,
+        mounted: Vec<(String, std::path::PathBuf)>,
+        message: Option<String>,
+    },
     TransferStarted {
         record: crate::machine_transfer::TransferRecord,
         stage: &'static str,
@@ -430,6 +439,7 @@ fn segment(id: &str) -> Result<&str> {
     }
 }
 struct Backend {
+    mounts: Vec<workspaces::Active>,
     transfer_started:
         Option<Box<dyn FnMut(crate::machine_transfer::TransferRecord, &'static str) + Send>>,
     apps: crate::app_routes::Shared,
@@ -460,6 +470,7 @@ impl Backend {
         #[cfg(not(test))]
         let transfer_root = crate::preferences::directory()?.join("transfers");
         Ok(Self {
+            mounts: Vec::new(),
             transfer_started: None,
             apps: crate::app_routes::Shared::default(),
             app_tenant: None,
@@ -659,6 +670,7 @@ impl Backend {
     }
     fn act(&mut self, action: Action) -> Result<Event> {
         match action {
+            Action::Workspace(tenant, op) => self.workspace(tenant, op),
             Action::OpenApp { request, copy } => self.open_app(request, copy),
             Action::PrepareReturn {
                 runtime,
@@ -771,6 +783,9 @@ impl Backend {
                 Ok(Event::Completed)
             }
             Action::Logout => {
+                if !self.mounts.is_empty() {
+                    return Err("Unmount all workspaces before signing out.".into());
+                }
                 self.reset_cloud_apps()?;
                 self.store.clear()?;
                 self.login = None;
@@ -990,6 +1005,15 @@ impl CloudWorker {
                             .map(|next| next.saturating_duration_since(Instant::now()))
                             .unwrap_or(Duration::from_secs(86_400)),
                     );
+                let wait = if backend.mounts.is_empty() {
+                    wait
+                } else {
+                    for stopped in backend.service_mounts() {
+                        let _ = responses.send(stopped);
+                        wake();
+                    }
+                    wait.min(Duration::from_millis(250))
+                };
                 let result = match requests.recv_timeout(wait) {
                     Ok((Action::Return(plan), cancel)) => backend
                         .return_machine(

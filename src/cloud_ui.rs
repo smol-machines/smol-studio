@@ -8,6 +8,7 @@ mod return_machine;
 mod transfer;
 mod workload_menu;
 mod workloads;
+mod workspaces;
 
 use crate::design;
 use eframe::egui::{self, Color32, RichText};
@@ -26,6 +27,7 @@ enum Tab {
 }
 
 pub struct CloudView {
+    workspaces: workspaces::Panel,
     agent: Option<agents::Pending>,
     transfer_agent: Option<agent_transfers::Pending>,
     active_transfer: Option<agent_transfers::Active>,
@@ -68,6 +70,7 @@ impl CloudView {
     pub fn new(ctx: &egui::Context, runtime: smol_studio::runtime::Runtime) -> Self {
         let ctx = ctx.clone();
         Self {
+            workspaces: Default::default(),
             agent: None,
             transfer_agent: None,
             active_transfer: None,
@@ -230,6 +233,15 @@ impl CloudView {
     }
     pub fn logic(&mut self, ctx: &egui::Context, active: bool) {
         while let Ok(event) = self.worker.events.try_recv() {
+            if let Event::WorkspaceStopped(tenant, name) = event {
+                if self.workspaces.tenant == tenant {
+                    self.workspaces.mounted.retain(|(n, _)| *n != name);
+                    self.workspaces.message = Some(format!(
+                        "{name} stopped. Check the last publish before switching machines."
+                    ));
+                }
+                continue;
+            }
             if let Event::TransferStarted { record, stage } = event {
                 self.transfer_started(record, stage);
                 continue;
@@ -294,6 +306,7 @@ impl CloudView {
                     }
                 }
                 Event::TransferStarted { .. }
+                | Event::WorkspaceStopped(..)
                 | Event::ReturnProgress(_)
                 | Event::MoveProgress(_)
                 | Event::MoveUploadProgress { .. }
@@ -367,7 +380,24 @@ impl CloudView {
                     self.transfer.stage.clear();
                     self.refresh();
                 }
+                Event::Workspaces {
+                    tenant,
+                    items,
+                    mounted,
+                    message,
+                } => {
+                    if self.workspaces.tenant == tenant {
+                        if items.is_some() {
+                            self.workspaces.items = items;
+                            self.workspaces.name.clear();
+                        }
+                        self.workspaces.mounted = mounted;
+                        self.workspaces.message = message;
+                        self.error = None;
+                    }
+                }
                 Event::SignedOut => {
+                    self.workspaces = Default::default();
                     self.account_open = false;
                     self.snapshot = Snapshot::default();
                     self.tenant = None;
@@ -645,6 +675,7 @@ impl CloudView {
                 }
             });
         });
+        self.workspaces_ui(ui);
         for warning in &self.snapshot.warnings {
             design::notice(ui, warning);
         }

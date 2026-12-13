@@ -37,6 +37,12 @@ jobs:
           cd "$work"
           export PATH="$PATH:/opt/homebrew/bin"
           bash "$GITHUB_WORKSPACE/packaging/fetch-macos-inputs.sh" "$work"
+      - name: Build the embedded workspace provider
+        env:
+          GH_TOKEN: ${{ secrets.MIGHTY_READ_TOKEN }}
+        run: |
+          bash packaging/build-mighty.sh "$WORK/provider"
+          echo "SMOL_STUDIO_MIGHTY=$WORK/provider/mighty" >> "$GITHUB_ENV"
       - name: Build and verify the app
         run: |
           cd "$WORK"

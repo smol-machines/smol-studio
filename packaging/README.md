@@ -6,6 +6,8 @@ Studio bundles Smol CLI and smolvm v1.40.5 from their upstream releases and veri
 
 The Apple Silicon and Linux packages include the [Docker engine image](container-engine-image.txt) for their architecture so new container workspaces can start offline. The packager downloads the image by digest and checks the archive checksum. Workload images can be pulled, built, or loaded separately.
 
+Studio embeds the native Mighty provider in the desktop executable. The Apple Silicon release workflow needs a read-only `MIGHTY_READ_TOKEN` secret with Contents access to the Mighty repository. The credential is used only to download the pinned source archive. A local builder can use an authenticated GitHub CLI. The build script requires Bash and a native Rust toolchain. Keep the bundled Apache license and notice synchronized when updating the pinned revision.
+
 ## Build locally with the release inputs
 
 In Bash, from a Studio checkout on Apple Silicon, use Rust 1.95+, Xcode Command Line Tools, GitHub CLI, and Python 3.11+.
@@ -15,6 +17,8 @@ studio="$PWD"
 work=$(mktemp -d)
 cd "$work"
 bash "$studio/packaging/fetch-macos-inputs.sh" "$work"
+bash "$studio/packaging/build-mighty.sh" "$work/provider"
+export SMOL_STUDIO_MIGHTY="$work/provider/mighty"
 inputs="$studio/packaging/macos-arm64-inputs.sha256"
 cli=(smol-*-darwin-arm64.tar.gz)
 engine=(smolvm-*-darwin-arm64.tar.gz)

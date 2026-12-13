@@ -20,6 +20,8 @@ Smol Studio is a Docker Desktop replacement for running containers and testing c
 
 Local containers, Compose, Kubernetes, and Linux VMs work without a Smol account. Sign in to use Smol Cloud.
 
+For accounts with portable workspaces enabled, open **Settings → Account**, select the account and choose **Load** under **Portable workspaces**. Create a workspace or mount an existing one in an empty folder. Studio includes Mighty and prepares it on the first mount. You only need your Smol login. Keep Studio open while working. **Publish** saves pending changes remotely. Stop writers and wait for **Unmount** to finish before opening the workspace on another machine.
+
 Opening Studio starts the shared Docker and Compose VM in the background. It mounts your home directory for project bind mounts. Choose **Home → Open project…**, select your Compose folder, and click **Run project**. Check the services with `docker --context smol compose ps`.
 
 For a separate sandbox, choose **Machines → New machine → On this computer**. Each machine has its own Linux kernel. Host folder sharing is opt-in. To run offline, turn off **Allow outbound network access** and leave published ports empty.
