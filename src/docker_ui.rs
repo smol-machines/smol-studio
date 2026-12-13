@@ -339,6 +339,18 @@ impl DockerView {
         }
     }
 
+    /// Build history reads the local engine, so its tab shows only while it is connected.
+    pub(crate) fn build_history_available(&self) -> bool {
+        self.connected() && !cfg!(windows)
+    }
+
+    pub(crate) fn open_build_history(&mut self) {
+        if self.kind == Kind::Images && self.build_history_available() {
+            self.build_image = None;
+            self.build_history.get_or_insert_with(Default::default);
+        }
+    }
+
     pub(crate) fn inventory_rows(&self, kind: Kind) -> Option<&[Value]> {
         (kind == self.kind && self.valid && self.connected()).then_some(&self.rows)
     }
@@ -1914,193 +1926,183 @@ impl DockerView {
         {
             design::disable_dialog_background(ui);
         }
-        egui::Panel::top("docker-heading")
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).base)
-                    .inner_margin(design::HEADER_MARGIN),
-            )
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if self.compose_import {
-                        design::section_title(ui, "Project", "Runs on local Smol machines");
-                        return;
-                    }
-                    ui.vertical(|ui| {
-                        let status = if self.valid {
-                            match self.kind {
-                                Kind::Containers => format!(
-                                    "Local Smol machines · {} of {} running",
-                                    self.rows
-                                        .iter()
-                                        .filter(|row| text(row, "State") == "running")
-                                        .count(),
-                                    self.rows.len()
-                                ),
-                                Kind::Images => {
-                                    format!("This computer · {}", count(self.rows.len(), "image"))
-                                }
-                                Kind::Volumes => count(self.rows.len(), "volume"),
-                                Kind::Networks => count(self.rows.len(), "network"),
+        design::page_header(ui, |ui| {
+            ui.horizontal(|ui| {
+                if self.compose_import {
+                    design::section_title(ui, "Project", "Runs on local Smol machines");
+                    return;
+                }
+                ui.vertical(|ui| {
+                    let status = if self.valid {
+                        match self.kind {
+                            Kind::Containers => format!(
+                                "Local Smol machines · {} of {} running",
+                                self.rows
+                                    .iter()
+                                    .filter(|row| text(row, "State") == "running")
+                                    .count(),
+                                self.rows.len()
+                            ),
+                            Kind::Images => {
+                                format!("This computer · {}", count(self.rows.len(), "image"))
                             }
-                        } else if matches!(
-                            self.pending,
-                            Some(Action::ContainerInventory | Action::Prepare)
-                        ) {
-                            "This computer".into()
-                        } else if self.pending.is_some() {
-                            "Connecting to the Smol engine…".into()
-                        } else {
-                            "Check the Smol engine connection".into()
-                        };
-                        if self.kind == Kind::Networks {
-                            ui.label(&status);
-                        } else {
-                            design::section_title(ui, self.kind.label(), &status);
+                            Kind::Volumes => count(self.rows.len(), "volume"),
+                            Kind::Networks => count(self.rows.len(), "network"),
                         }
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.menu_button("More", |ui| {
-                            if ui
-                                .add_enabled(self.pending.is_none(), egui::Button::new("Refresh"))
-                                .clicked()
-                            {
-                                self.refresh(runtime);
-                                ui.close();
-                            }
-                            if self.kind == Kind::Containers
-                                && !cfg!(windows)
-                                && ui
-                                    .add_enabled(
-                                        self.pending.is_none(),
-                                        egui::Button::new("Import from Docker Desktop or OrbStack"),
-                                    )
-                                    .clicked()
-                            {
-                                self.open_migration(runtime);
-                                ui.close();
-                            }
-                            if self.kind == Kind::Images
-                                && !cfg!(windows)
-                                && ui
-                                    .add_enabled(
-                                        self.pending.is_none() && self.connected(),
-                                        egui::Button::new("Import images"),
-                                    )
-                                    .clicked()
-                            {
-                                self.archive_image = Some(image_archive::Form::import());
-                                ui.close();
-                            }
-                            ui.separator();
-                            if ui.button("Tools & diagnostics").clicked() {
-                                self.connection_open = true;
-                                self.check_connection(runtime, false);
-                                ui.close();
-                            }
-                        });
+                    } else if matches!(
+                        self.pending,
+                        Some(Action::ContainerInventory | Action::Prepare)
+                    ) {
+                        "This computer".into()
+                    } else if self.pending.is_some() {
+                        "Connecting to the Smol engine…".into()
+                    } else {
+                        "Check the Smol engine connection".into()
+                    };
+                    if self.kind == Kind::Networks {
+                        ui.label(&status);
+                    } else {
+                        design::section_title(ui, self.kind.label(), &status);
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.menu_button("More", |ui| {
+                        if ui
+                            .add_enabled(self.pending.is_none(), egui::Button::new("Refresh"))
+                            .clicked()
+                        {
+                            self.refresh(runtime);
+                            ui.close();
+                        }
                         if self.kind == Kind::Containers
                             && !cfg!(windows)
                             && ui
                                 .add_enabled(
-                                    self.pending.is_none() && self.connected(),
-                                    egui::Button::new("Run container"),
+                                    self.pending.is_none(),
+                                    egui::Button::new("Import from Docker Desktop or OrbStack"),
                                 )
                                 .clicked()
                         {
-                            self.open_run_container(runtime, None);
+                            self.open_migration(runtime);
+                            ui.close();
                         }
-                        if self.kind == Kind::Containers && !cfg!(windows) {
-                            if ui
-                                .add_enabled(
-                                    self.can_choose_project(),
-                                    design::primary(ui, "Open project"),
-                                )
-                                .clicked()
-                            {
-                                self.open_project(frame, &ctx);
-                            }
-                        } else if matches!(self.kind, Kind::Images | Kind::Volumes)
+                        if self.kind == Kind::Images
                             && !cfg!(windows)
                             && ui
                                 .add_enabled(
                                     self.pending.is_none() && self.connected(),
-                                    design::primary(
-                                        ui,
-                                        if self.kind == Kind::Images {
-                                            "Pull image"
-                                        } else {
-                                            "+  Create volume"
-                                        },
-                                    ),
+                                    egui::Button::new("Import images"),
                                 )
                                 .clicked()
                         {
-                            self.resource_input.clear();
-                            self.resource_platform = smol_studio::storage::ImagePlatform::Default;
-                            self.resource_error = None;
-                            self.new_resource = Some(self.kind);
+                            self.archive_image = Some(image_archive::Form::import());
+                            ui.close();
                         }
-                        if !self.compose
-                            && self.kind == Kind::Images
-                            && !cfg!(windows)
-                            && ui
-                                .add_enabled(
-                                    self.pending.is_none() && self.connected(),
-                                    egui::Button::new("Build image"),
-                                )
-                                .clicked()
-                        {
-                            self.build_history = None;
-                            self.build_image.get_or_insert_with(Default::default);
-                        }
-                        if self.pending.is_some() {
-                            ui.spinner();
+                        ui.separator();
+                        if ui.button("Tools & diagnostics").clicked() {
+                            self.connection_open = true;
+                            self.check_connection(runtime, false);
+                            ui.close();
                         }
                     });
-                });
-                if self.kind == Kind::Images && self.connected() && !cfg!(windows) {
-                    ui.add_space(6.0);
-                    ui.add_enabled_ui(
-                        !matches!(self.pending, Some(Action::BuildImage { .. })),
-                        |ui| {
-                            ui.horizontal(|ui| {
-                                if design::tab(
+                    if self.kind == Kind::Containers
+                        && !cfg!(windows)
+                        && ui
+                            .add_enabled(
+                                self.pending.is_none() && self.connected(),
+                                egui::Button::new("Run container"),
+                            )
+                            .clicked()
+                    {
+                        self.open_run_container(runtime, None);
+                    }
+                    if self.kind == Kind::Containers && !cfg!(windows) {
+                        if ui
+                            .add_enabled(
+                                self.can_choose_project(),
+                                design::primary(ui, "Open project"),
+                            )
+                            .clicked()
+                        {
+                            self.open_project(frame, &ctx);
+                        }
+                    } else if matches!(self.kind, Kind::Images | Kind::Volumes)
+                        && !cfg!(windows)
+                        && ui
+                            .add_enabled(
+                                self.pending.is_none() && self.connected(),
+                                design::primary(
                                     ui,
-                                    self.build_history.is_none() && self.build_image.is_none(),
-                                    "Images",
-                                )
-                                .clicked()
-                                {
-                                    self.build_history = None;
-                                    self.build_image = None;
-                                }
-                                if design::tab(ui, self.build_history.is_some(), "Build history")
-                                    .clicked()
-                                {
-                                    self.build_image = None;
-                                    self.build_history.get_or_insert_with(Default::default);
-                                }
-                            });
-                        },
-                    );
-                }
-                if let Some(error) = &self.error
-                    && self.connected()
-                {
-                    ui.add_space(10.0);
-                    design::error_notice(
-                        ui,
-                        if error.contains("context not found") {
-                            "The container engine isn’t connected yet."
-                        } else {
-                            "The container engine couldn’t complete this request."
-                        },
-                        error,
-                    );
-                }
+                                    if self.kind == Kind::Images {
+                                        "Pull image"
+                                    } else {
+                                        "+  Create volume"
+                                    },
+                                ),
+                            )
+                            .clicked()
+                    {
+                        self.resource_input.clear();
+                        self.resource_platform = smol_studio::storage::ImagePlatform::Default;
+                        self.resource_error = None;
+                        self.new_resource = Some(self.kind);
+                    }
+                    if !self.compose
+                        && self.kind == Kind::Images
+                        && !cfg!(windows)
+                        && ui
+                            .add_enabled(
+                                self.pending.is_none() && self.connected(),
+                                egui::Button::new("Build image"),
+                            )
+                            .clicked()
+                    {
+                        self.build_history = None;
+                        self.build_image.get_or_insert_with(Default::default);
+                    }
+                });
             });
+            if self.kind == Kind::Images && self.connected() && !cfg!(windows) {
+                ui.add_space(6.0);
+                ui.add_enabled_ui(
+                    !matches!(self.pending, Some(Action::BuildImage { .. })),
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            if design::tab(
+                                ui,
+                                self.build_history.is_none() && self.build_image.is_none(),
+                                "Images",
+                            )
+                            .clicked()
+                            {
+                                self.build_history = None;
+                                self.build_image = None;
+                            }
+                            if design::tab(ui, self.build_history.is_some(), "Build history")
+                                .clicked()
+                            {
+                                self.build_image = None;
+                                self.build_history.get_or_insert_with(Default::default);
+                            }
+                        });
+                    },
+                );
+            }
+            if let Some(error) = &self.error
+                && self.connected()
+            {
+                ui.add_space(10.0);
+                design::error_notice(
+                    ui,
+                    if error.contains("context not found") {
+                        "The container engine isn’t connected yet."
+                    } else {
+                        "The container engine couldn’t complete this request."
+                    },
+                    error,
+                );
+            }
+        });
         self.progress.panel(ui, &self.worker.progress);
         if !self.text.is_empty() {
             egui::Panel::bottom("docker-output")
@@ -2137,15 +2139,7 @@ impl DockerView {
         if matches!(self.kind, Kind::Images | Kind::Containers)
             && (!self.connected() || cfg!(windows))
         {
-            design::inventory_panel(
-                ui,
-                if self.kind == Kind::Images {
-                    "image-list"
-                } else {
-                    "container-list"
-                },
-            )
-            .show(ui, |ui| self.local_filter(ui));
+            design::inventory_panel(ui, |ui| self.local_filter(ui));
         }
         if !self.compose
             && self.build_image.is_none()

@@ -551,16 +551,61 @@ pub(crate) enum Location {
     Cloud,
 }
 
-pub(crate) fn inventory_panel(ui: &egui::Ui, id: &'static str) -> egui::Panel {
-    egui::Panel::left(id)
+/// The bar above every list page. One id keeps its height when the page changes.
+/// A panel lays out at the height it had last frame, or at one control's height
+/// before its first frame, so a frame drawn at any other height is discarded and
+/// drawn again at the new height.
+pub(crate) fn page_header<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let id = egui::Id::unique("page-header-height");
+    let previous = ui.data(|d| d.get_temp::<f32>(id));
+    let response = egui::Panel::top("page-header")
+        .resizable(false)
+        .frame(
+            egui::Frame::new()
+                .fill(palette(ui).base)
+                .inner_margin(HEADER_MARGIN),
+        )
+        .show(ui, add_contents);
+    let height = response.response.rect.height();
+    ui.data_mut(|d| d.insert_temp(id, height));
+    if previous.is_none_or(|previous| (previous - height).abs() > 0.5) {
+        ui.ctx().request_discard("page header height changed");
+    }
+    response
+}
+
+/// Every page's list shares one id, so its divider stays put across pages.
+pub(crate) fn inventory_panel<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let margin = egui::Margin {
+        right: 0,
+        ..egui::Margin::same(LIST_MARGIN)
+    };
+    egui::Panel::left("inventory-list")
         .resizable(true)
         .default_size(248.0)
         .size_range(224.0..=380.0)
         .frame(
             egui::Frame::new()
                 .fill(palette(ui).surface)
-                .inner_margin(LIST_MARGIN),
+                .inner_margin(margin),
         )
+        .show(ui, |ui| {
+            // The panel saves the width its content covers, so the content
+            // claims the full width and keeps the right margin inside it: a
+            // list that stops short would shrink the panel, and a scroll area
+            // that reaches the edge would grow it.
+            let full = ui.max_rect();
+            ui.set_max_width(ui.available_width() - f32::from(LIST_MARGIN));
+            let inner = add_contents(ui);
+            ui.expand_to_include_rect(egui::Rect::from_min_max(full.min, full.right_top()));
+            inner
+        })
 }
 
 pub(crate) fn location_filter(
@@ -1194,6 +1239,33 @@ mod appearance_tests {
     }
 
     #[test]
+    fn a_page_header_draws_its_last_row_on_its_first_frame() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        let header = |rows: usize| {
+            let (mut clip, mut content) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                page_header(ui, |ui| {
+                    for _ in 0..rows {
+                        ui.allocate_exact_size(egui::vec2(100.0, 40.0), egui::Sense::hover());
+                    }
+                    (clip, content) = (ui.clip_rect(), ui.min_rect());
+                });
+            });
+            output.textures_delta.clear();
+            (clip, content)
+        };
+        // The first header after launch, then a shorter one, then a taller one.
+        for rows in [2, 1, 3] {
+            let (clip, content) = header(rows);
+            assert!(
+                content.bottom() <= clip.bottom(),
+                "{rows} rows: {content:?} clipped by {clip:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_segment_sits_the_same_distance_from_every_edge_of_its_control() {
         let ctx = egui::Context::default();
         theme(&ctx);
@@ -1237,6 +1309,64 @@ mod appearance_tests {
             );
         }
         assert_eq!(frame.height(), BUTTON_HEIGHT);
+    }
+
+    #[test]
+    fn a_list_panel_keeps_its_width_from_frame_to_frame() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        let mut widths = vec![];
+        // A loaded list reaches the panel edge; a loading one stops at its search field.
+        for scrolls in [true, false] {
+            for _ in 0..4 {
+                let mut output = ctx.run_ui(Default::default(), |ui| {
+                    let shown = inventory_panel(ui, |ui| {
+                        workspace_search(ui, &mut String::new(), "Search");
+                        if scrolls {
+                            let edge = reach_panel_edge(ui, LIST_MARGIN);
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .content_margin(edge)
+                                .show(ui, |ui| ui.label("row"));
+                        }
+                    });
+                    widths.push(shown.response.rect.width());
+                });
+                output.textures_delta.clear();
+            }
+        }
+        assert_eq!(widths, [248.0; 8]);
+    }
+
+    #[test]
+    fn a_list_row_sits_as_far_from_the_divider_as_from_the_panel_edge() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        let (mut panel, mut row) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                panel = inventory_panel(ui, |ui| {
+                    let edge = reach_panel_edge(ui, LIST_MARGIN);
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .content_margin(edge)
+                        .show(ui, |ui| {
+                            row =
+                                resource_row(ui, true, "web", "Local VM", "running", Icon::Machine)
+                                    .rect;
+                        });
+                })
+                .response
+                .rect;
+            });
+            output.textures_delta.clear();
+        }
+        // The divider line takes the panel's last point.
+        assert_eq!(
+            row.left() - panel.left(),
+            panel.right() - 1.0 - row.right(),
+            "{row:?} in {panel:?}"
+        );
     }
 
     #[test]

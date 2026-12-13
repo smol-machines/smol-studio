@@ -179,15 +179,7 @@ pub(crate) fn network_overview(ui: &mut egui::Ui, details: &smol_studio::network
 
 impl DockerView {
     pub(super) fn resource_list(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
-        design::inventory_panel(
-            ui,
-            if self.kind == Kind::Images {
-                "image-list"
-            } else {
-                "storage-list"
-            },
-        )
-        .show(ui, |ui| {
+        design::inventory_panel(ui, |ui| {
             if self.kind == Kind::Images {
                 self.local_filter(ui);
             } else {

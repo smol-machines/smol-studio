@@ -86,7 +86,7 @@ impl DockerView {
     }
 
     pub(super) fn container_list(&mut self, ui: &mut egui::Ui, runtime: &Runtime) {
-        design::inventory_panel(ui, "container-list").show(ui, |ui| {
+        design::inventory_panel(ui, |ui| {
             self.local_filter(ui);
             design::eyebrow(ui, &format!("CONTAINERS  /  {}", self.rows.len()));
             ui.add_space(8.0);

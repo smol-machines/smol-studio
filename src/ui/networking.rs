@@ -261,16 +261,9 @@ impl View {
 
 impl Studio {
     pub(super) fn networking_header(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::top("networking-header")
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).base)
-                    .inner_margin(design::HEADER_MARGIN),
-            )
-            .show(ui, |ui| {
-                ui.label(design::heading("Networking", 24.0));
-            });
+        design::page_header(ui, |ui| {
+            design::section_title(ui, "Networking", "Ports and networks on this computer");
+        });
     }
 
     pub(super) fn networking_overview(&mut self, ui: &mut egui::Ui) {

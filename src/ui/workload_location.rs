@@ -61,34 +61,37 @@ impl Studio {
                 }),
         );
         let colors = design::palette(ui);
-        egui::Panel::top("workload-inventory-heading")
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(colors.base)
-                    .inner_margin(design::HEADER_MARGIN),
-            )
-            .show(ui, |ui| {
-                design::section_title(
-                    ui,
-                    kind.label(),
-                    if location == Location::Cloud {
-                        "Smol Cloud"
-                    } else {
-                        "This computer and Smol Cloud"
-                    },
-                )
-            });
+        let tabs = images && self.docker.build_history_available();
+        let mut open_history = false;
+        design::page_header(ui, |ui| {
+            design::section_title(
+                ui,
+                kind.label(),
+                if location == Location::Cloud {
+                    "Smol Cloud"
+                } else {
+                    "This computer and Smol Cloud"
+                },
+            );
+            // The same tabs as the local Images page, so switching location keeps the header still.
+            if tabs {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    design::tab(ui, true, "Images");
+                    open_history = design::tab(ui, false, "Build history").clicked();
+                });
+            }
+        });
+        if open_history {
+            self.set_workload_location(kind, Location::Local);
+            if self.workspace == Workspace::Containers {
+                self.docker.open_build_history();
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
         let mut next = location;
-        design::inventory_panel(
-            ui,
-            if images {
-                "image-list"
-            } else {
-                "container-list"
-            },
-        )
-        .show(ui, |ui| {
+        design::inventory_panel(ui, |ui| {
             let hint = if images {
                 "Search images…"
             } else {

@@ -1829,15 +1829,8 @@ impl eframe::App for Studio {
                 }
             }
             Workspace::Machines => {
-                egui::Panel::top("machines-heading")
-                    .resizable(false)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(design::palette(ui).base)
-                            .inner_margin(design::HEADER_MARGIN),
-                    )
-                    .show(ui, |ui| self.header(ui));
-                design::inventory_panel(ui, "machines-list").show(ui, |ui| {
+                design::page_header(ui, |ui| self.header(ui));
+                design::inventory_panel(ui, |ui| {
                     design::location_filter(
                         ui,
                         &mut self.query,

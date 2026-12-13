@@ -399,131 +399,111 @@ impl KubernetesView {
     pub fn ui(&mut self, ui: &mut egui::Ui, runtime: &Runtime, frame: &eframe::Frame) -> bool {
         let ctx = ui.ctx().clone();
         let mut open_settings = false;
-        egui::Panel::top("kubernetes-heading")
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).base)
-                    .inner_margin(design::HEADER_MARGIN),
-            )
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    design::resource_heading(ui, Icon::Kubernetes, "Kubernetes", "Local clusters");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add_enabled(self.can_create(), design::primary(ui, "New cluster"))
-                            .clicked()
-                        {
-                            self.pending = None;
-                            self.create = Some(Form::default());
-                            self.error = None;
-                        }
-                        if ui
-                            .add_enabled(self.foreground_available(), egui::Button::new("Refresh"))
-                            .clicked()
-                        {
-                            self.submit(
-                                &ctx,
-                                runtime,
-                                Action::Refresh {
-                                    selected: self.selected.clone(),
-                                },
-                            );
-                        }
-                        ui.toggle_value(&mut self.terminal_setup_open, "Command-line tools");
-                        if self.pending.is_some() {
-                            ui.spinner();
-                        }
-                    });
+        design::page_header(ui, |ui| {
+            ui.horizontal(|ui| {
+                design::section_title(ui, "Kubernetes", "Local clusters");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(self.can_create(), design::primary(ui, "New cluster"))
+                        .clicked()
+                    {
+                        self.pending = None;
+                        self.create = Some(Form::default());
+                        self.error = None;
+                    }
+                    if ui
+                        .add_enabled(self.foreground_available(), egui::Button::new("Refresh"))
+                        .clicked()
+                    {
+                        self.submit(
+                            &ctx,
+                            runtime,
+                            Action::Refresh {
+                                selected: self.selected.clone(),
+                            },
+                        );
+                    }
+                    ui.toggle_value(&mut self.terminal_setup_open, "Command-line tools");
                 });
-                if self.agent_progress_active() {
+            });
+            if self.agent_progress_active() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(&self.activity);
+                    if ui.button("Stop operation").clicked() {
+                        self.stop_agent();
+                    }
+                });
+            }
+            if self.terminal_setup_open {
+                ui.separator();
+                ui.label("Choose where kubectl sends commands from this computer.");
+                ui.add_enabled_ui(!self.mutating(), |ui| self.host_contexts.ui(ui));
+                if let Some(details) = self.details.clone().filter(|d| d.cluster.ready()) {
+                    let name = &details.cluster.name;
+                    let enabled = self.valid && self.foreground_available() && !self.mutating();
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(&self.activity);
-                        if ui.button("Stop operation").clicked() {
-                            self.stop_agent();
+                        if ui
+                            .add_enabled(
+                                enabled,
+                                egui::Button::new(format!("Use {name} in terminal")),
+                            )
+                            .clicked()
+                        {
+                            self.submit(&ctx, runtime, Action::UseWithKubectl(name.clone()));
+                        }
+                        if ui
+                            .add_enabled(enabled, egui::Button::new("Export connection file"))
+                            .on_hover_text("Save this cluster’s kubeconfig.")
+                            .clicked()
+                        {
+                            self.exporting = Some(name.clone());
+                            self.picker.open_file(
+                                frame,
+                                Some(&format!("smol-{name}.kubeconfig")),
+                                &ctx,
+                            );
                         }
                     });
                 }
-                if self.terminal_setup_open {
-                    ui.separator();
-                    ui.label("Choose where kubectl sends commands from this computer.");
-                    ui.add_enabled_ui(!self.mutating(), |ui| self.host_contexts.ui(ui));
-                    if let Some(details) = self.details.clone().filter(|d| d.cluster.ready()) {
-                        let name = &details.cluster.name;
-                        let enabled = self.valid && self.foreground_available() && !self.mutating();
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .add_enabled(
-                                    enabled,
-                                    egui::Button::new(format!("Use {name} in terminal")),
-                                )
-                                .clicked()
+            }
+        });
+        design::inventory_panel(ui, |ui| {
+            design::workspace_search(ui, &mut self.query, "Search clusters…");
+            ui.add_space(12.0);
+            let query = self.query.to_lowercase();
+            let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
+            egui::ScrollArea::vertical()
+                .id_salt("cluster-list")
+                .auto_shrink([false, false])
+                .content_margin(edge)
+                .show(ui, |ui| {
+                    let clusters = self.clusters.clone();
+                    let mut visible = clusters
+                        .iter()
+                        .filter(|c| c.name.to_lowercase().contains(&query))
+                        .peekable();
+                    if visible.peek().is_none() && !query.is_empty() {
+                        ui.label("No matching clusters");
+                    }
+                    for cluster in visible {
+                        ui.add_enabled_ui(self.foreground_available(), |ui| {
+                            let selected = self.selected.as_ref() == Some(&cluster.name);
+                            if design::resource_row(
+                                ui,
+                                selected,
+                                &cluster.name,
+                                &cluster.version,
+                                &cluster.phase,
+                                Icon::Kubernetes,
+                            )
+                            .clicked()
                             {
-                                self.submit(&ctx, runtime, Action::UseWithKubectl(name.clone()));
-                            }
-                            if ui
-                                .add_enabled(enabled, egui::Button::new("Export connection file"))
-                                .on_hover_text("Save this cluster’s kubeconfig.")
-                                .clicked()
-                            {
-                                self.exporting = Some(name.clone());
-                                self.picker.open_file(
-                                    frame,
-                                    Some(&format!("smol-{name}.kubeconfig")),
-                                    &ctx,
-                                );
+                                self.open_cluster(&ctx, runtime, &cluster.name);
                             }
                         });
                     }
-                }
-            });
-        egui::Panel::left("kubernetes-clusters")
-            .resizable(true)
-            .default_size(240.0)
-            .min_size(220.0)
-            .max_size(360.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).surface)
-                    .inner_margin(design::LIST_MARGIN),
-            )
-            .show(ui, |ui| {
-                design::workspace_search(ui, &mut self.query, "Search clusters…");
-                ui.add_space(12.0);
-                let query = self.query.to_lowercase();
-                let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
-                egui::ScrollArea::vertical()
-                    .id_salt("cluster-list")
-                    .auto_shrink([false, false])
-                    .content_margin(edge)
-                    .show(ui, |ui| {
-                        let clusters = self.clusters.clone();
-                        let mut visible = clusters
-                            .iter()
-                            .filter(|c| c.name.to_lowercase().contains(&query))
-                            .peekable();
-                        if visible.peek().is_none() && !query.is_empty() {
-                            ui.label("No matching clusters");
-                        }
-                        for cluster in visible {
-                            ui.add_enabled_ui(self.foreground_available(), |ui| {
-                                let selected = self.selected.as_ref() == Some(&cluster.name);
-                                if design::resource_row(
-                                    ui,
-                                    selected,
-                                    &cluster.name,
-                                    &cluster.version,
-                                    &cluster.phase,
-                                    Icon::Kubernetes,
-                                )
-                                .clicked()
-                                {
-                                    self.open_cluster(&ctx, runtime, &cluster.name);
-                                }
-                            });
-                        }
-                    });
-            });
+                });
+        });
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
