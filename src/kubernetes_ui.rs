@@ -382,7 +382,7 @@ impl KubernetesView {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(egui::Margin::symmetric(22, 14)),
+                    .inner_margin(design::HEADER_MARGIN),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -941,7 +941,7 @@ impl KubernetesView {
             let mut action = None;
             let busy = self.pending.is_some();
             egui::Modal::new(egui::Id::unique("kubernetes-local-image"))
-                .frame(design::card(ctx).inner_margin(20))
+                .frame(design::card(ctx))
                 .show(ctx, |ui| {
                     ui.set_width((ctx.content_rect().width() - 80.0).clamp(280.0, 480.0));
                     ui.label(design::heading("Use a local image", 20.0));
@@ -1003,7 +1003,7 @@ impl KubernetesView {
             let mut close = false;
             let busy = self.pending.is_some();
             egui::Modal::new(egui::Id::unique("deploy-cluster-app"))
-                .frame(design::card(ctx).inner_margin(20))
+                .frame(design::card(ctx))
                 .show(ctx, |ui| {
                     ui.set_width(ui.ctx().content_rect().width().min(440.0) - 40.0);
                     ui.label(design::heading("Deploy app", 20.0));
@@ -1091,7 +1091,7 @@ impl KubernetesView {
             let mut close = false;
             let mut action = None;
             egui::Modal::new(egui::Id::unique("create-kubernetes"))
-                .frame(design::card(ctx).inner_margin(20))
+                .frame(design::card(ctx))
                 .show(ctx, |ui| {
                     ui.set_width(420.0);
                     ui.label(design::heading("New Kubernetes cluster", 20.0));
@@ -1177,7 +1177,7 @@ impl KubernetesView {
             }
         }
         if let Some(name) = self.delete.clone() {
-            egui::Modal::new(egui::Id::unique("delete-kubernetes")).frame(design::card(ctx).inner_margin(20)).show(ctx, |ui| {
+            egui::Modal::new(egui::Id::unique("delete-kubernetes")).frame(design::card(ctx)).show(ctx, |ui| {
                 ui.set_width(420.0); ui.label(design::heading("Delete cluster?",20.0));
                 ui.label(format!("This permanently removes {name}, its workloads and all persistent volumes. Type the cluster name to confirm."));
                 ui.text_edit_singleline(&mut self.confirmation);

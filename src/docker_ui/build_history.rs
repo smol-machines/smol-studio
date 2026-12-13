@@ -197,9 +197,11 @@ impl View {
             return;
         };
         let mut retry = false;
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::vertical()
             .id_salt(("build-inspector", &build.reference))
             .auto_shrink([false, false])
+            .content_margin(edge)
             .show(ui, |ui| {
                 ui.push_id(&build.reference, |ui| {
                     ui.label(design::heading(display_name(build), 20.0));
@@ -243,7 +245,7 @@ impl View {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(18),
+                    .inner_margin(design::PAGE_MARGIN),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {

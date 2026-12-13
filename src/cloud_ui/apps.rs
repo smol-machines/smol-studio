@@ -100,13 +100,13 @@ impl CloudView {
         design::card(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(design::heading("App access", 14.0));
-            ui.add_space(8.0);
+            ui.add_space(12.0);
             if requests.is_empty() {
                 ui.label(RichText::new("Publish a TCP port to open your app here.").size(12.0).color(design::palette(ui).muted));
             }
             for (index, request) in requests.iter().enumerate() {
                 let guest = match request { Request::Local { guest, .. } | Request::Cloud { guest, .. } => guest };
-                if index != 0 { ui.add_space(6.0); ui.separator(); ui.add_space(6.0); }
+                if index != 0 { ui.add_space(8.0); ui.separator(); ui.add_space(8.0); }
                 ui.push_id(index, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("Port {guest}")).size(12.0).strong());
@@ -133,9 +133,12 @@ impl CloudView {
                 });
             }
             if !requests.is_empty() {
-                ui.add_space(6.0);
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
                 if let Some(addresses) = addresses {
                     addresses.machine_controls(ui);
+                    ui.add_space(8.0);
                 }
                 ui.label(RichText::new("Saved addresses follow this environment between this computer and Smol Cloud, while Studio is open.").size(11.5).color(design::palette(ui).muted));
             }

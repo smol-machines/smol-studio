@@ -16,7 +16,7 @@ pub fn show(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
                 );
             });
         });
-        ui.add_space(8.0);
+        ui.add_space(12.0);
         if endpoints.is_empty() {
             ui.label(
                 RichText::new(empty)
@@ -32,9 +32,9 @@ pub fn rows(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
     for (index, endpoint) in endpoints.iter().enumerate() {
         ui.push_id(index, |ui| {
             if index != 0 {
-                ui.add_space(6.0);
+                ui.add_space(8.0);
                 ui.separator();
-                ui.add_space(6.0);
+                ui.add_space(8.0);
             }
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

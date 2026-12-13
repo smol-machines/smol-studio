@@ -869,7 +869,6 @@ impl Studio {
         else {
             return;
         };
-        ui.spacing_mut().item_spacing.y = 4.0;
         let enabled = self.local_ready();
         self.live_access.select(&self.runtime, &m);
         design::workload_heading(
@@ -1765,7 +1764,7 @@ impl eframe::App for Studio {
                     .frame(
                         egui::Frame::new()
                             .fill(design::palette(ui).base)
-                            .inner_margin(Margin::symmetric(22, 14)),
+                            .inner_margin(design::HEADER_MARGIN),
                     )
                     .show(ui, |ui| self.header(ui));
                 design::inventory_panel(ui, "machines-list").show(ui, |ui| {

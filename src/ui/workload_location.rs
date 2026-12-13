@@ -66,7 +66,7 @@ impl Studio {
             .frame(
                 egui::Frame::new()
                     .fill(colors.base)
-                    .inner_margin(Margin::symmetric(22, 14)),
+                    .inner_margin(design::HEADER_MARGIN),
             )
             .show(ui, |ui| {
                 design::section_title(
