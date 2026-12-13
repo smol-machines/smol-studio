@@ -86,13 +86,12 @@ impl DockerView {
             });
             if !self.connected() {
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(self.connection.as_ref().map_or(
+                design::note(
+                    ui,
+                    self.connection.as_ref().map_or(
                         "Studio prepares its included engine when you open local workloads.",
                         Connection::description,
-                    ))
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
+                    ),
                 );
             }
             if let Some(report) = &self.connection {
@@ -188,12 +187,18 @@ impl DockerView {
         if report.state == State::Ready {
             ui.label(design::heading("Use Smol from your terminal", 14.0));
             ui.add_space(8.0);
-            ui.label(RichText::new("These commands select Smol explicitly, regardless of your default Docker context.").size(12.0).color(design::palette(ui).muted));
-            ui.label(RichText::new(if !report.terminal_tools_installed {
-                "Studio uses its included tools. Install terminal tools to use them from your shell too."
-            } else {
-                "Terminal tools are installed. Open a new terminal to use them."
-            }).size(12.0).color(design::palette(ui).muted));
+            design::note(
+                ui,
+                "These commands select Smol explicitly, regardless of your default Docker context.",
+            );
+            design::note(
+                ui,
+                if !report.terminal_tools_installed {
+                    "Studio uses its included tools. Install terminal tools to use them from your shell too."
+                } else {
+                    "Terminal tools are installed. Open a new terminal to use them."
+                },
+            );
             ui.add_space(10.0);
             design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -264,7 +269,7 @@ impl DockerView {
 fn command_row(ui: &mut egui::Ui, label: &str, command: &str) {
     ui.label(
         RichText::new(label)
-            .size(11.5)
+            .size(12.0)
             .color(design::palette(ui).muted),
     );
     ui.add_space(5.0);

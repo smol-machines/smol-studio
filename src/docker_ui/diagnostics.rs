@@ -42,11 +42,7 @@ impl DockerView {
                 ui.set_width(ui.available_width());
                 ui.add(egui::Label::new(design::heading(&summary.title, 14.0)).wrap());
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(summary.explanation)
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
+                design::note(ui, summary.explanation);
                 if details.oom_killed
                     && let Some(code) = details.exit_code
                 {
@@ -91,18 +87,18 @@ impl DockerView {
                 });
                 if health == "unhealthy" && details.state == "running" {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("The configured health check is failing. Review its output and the application logs.").size(12.0).color(design::palette(ui).muted));
+                    design::note(ui, "The configured health check is failing. Review its output and the application logs.");
                 } else if health == "starting" && details.state == "running" {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("Waiting for the configured health check to become healthy.").size(12.0).color(design::palette(ui).muted));
+                    design::note(ui, "Waiting for the configured health check to become healthy.");
                 }
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
                     if let Some(failures) = details.health_failures.filter(|n| *n > 0) {
-                        ui.label(RichText::new(format!("{failures} consecutive failed checks")).size(11.5).color(design::palette(ui).muted));
+                        ui.label(RichText::new(format!("{failures} consecutive failed checks")).size(12.0).color(design::palette(ui).muted));
                     }
                     if let Some(code) = details.health_probe.as_ref().and_then(|p| p.exit_code) {
-                        ui.label(RichText::new(format!("{}Last check: exit {code}", if details.health_failures.is_some_and(|n| n > 0) { "· " } else { "" })).size(11.5).color(design::palette(ui).muted));
+                        ui.label(RichText::new(format!("{}Last check: exit {code}", if details.health_failures.is_some_and(|n| n > 0) { "· " } else { "" })).size(12.0).color(design::palette(ui).muted));
                     }
                 });
                 if let Some(probe) = &details.health_probe {
@@ -111,14 +107,14 @@ impl DockerView {
                     }
                     ui.add_space(8.0);
                     if probe.output.trim().is_empty() {
-                        ui.label(RichText::new("This check produced no output.").size(12.0).color(design::palette(ui).muted));
+                        design::note(ui, "This check produced no output.");
                     } else {
                         egui::ScrollArea::vertical().id_salt(("container-health-output", &details.id)).max_height((ui.ctx().content_rect().height() - 580.0).clamp(48.0, 160.0)).show(ui, |ui| {
                             ui.add(egui::Label::new(RichText::new(&probe.output).monospace().size(12.0)).wrap());
                         });
                         if probe.truncated { ui.label(RichText::new("Showing the first 4,096 characters.").size(11.0).color(design::palette(ui).muted)); }
                     }
-                } else { ui.label(RichText::new("No check result reported yet.").size(12.0).color(design::palette(ui).muted)); }
+                } else { design::note(ui, "No check result reported yet."); }
                 ui.add_space(12.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(enabled, egui::Button::new("Refresh status")).clicked() {

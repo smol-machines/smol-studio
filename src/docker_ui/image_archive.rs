@@ -80,14 +80,13 @@ impl DockerView {
             window = window.open(&mut open);
         }
         window.show(ctx, |ui| {
-            ui.label(
-                RichText::new(if exporting {
+            design::note(
+                ui,
+                if exporting {
                     "Save an image and its tags as a Docker archive."
                 } else {
                     "Load images from a Docker or OCI archive."
-                })
-                .size(12.0)
-                .color(design::palette(ui).muted),
+                },
             );
             ui.add_space(12.0);
             egui::ScrollArea::vertical()
@@ -115,7 +114,7 @@ impl DockerView {
                         ui.set_width(ui.available_width());
                         ui.label(
                             RichText::new(if exporting { "Save to" } else { "Archive file" })
-                                .small()
+                                .size(12.0)
                                 .color(design::palette(ui).muted),
                         );
                         ui.horizontal(|ui| {
@@ -171,13 +170,19 @@ impl DockerView {
                                     "Archive size: {}",
                                     smol_studio::storage::bytes_label(plan.size)
                                 ));
-                                ui.label("Matching local tags will point to the imported images.");
+                                design::note(
+                                    ui,
+                                    "Matching local tags will point to the imported images.",
+                                );
                             } else {
-                                ui.label(if plan.replaces_file() {
-                                    "Replaces the existing file after the export completes."
-                                } else {
-                                    "Creates a new archive after the export completes."
-                                });
+                                design::note(
+                                    ui,
+                                    if plan.replaces_file() {
+                                        "Replaces the existing file after the export completes."
+                                    } else {
+                                        "Creates a new archive after the export completes."
+                                    },
+                                );
                                 ui.add_space(6.0);
                                 if plan.tags.is_empty() {
                                     ui.label("Untagged image · preserves its image ID.");
@@ -188,7 +193,7 @@ impl DockerView {
                                             plan.tags.len(),
                                             if plan.tags.len() == 1 { "tag" } else { "tags" }
                                         ))
-                                        .small()
+                                        .size(12.0)
                                         .color(design::palette(ui).muted),
                                     );
                                     for tag in &plan.tags {

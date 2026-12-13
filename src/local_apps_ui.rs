@@ -313,7 +313,7 @@ pub(crate) fn app_card(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     RichText::new("This computer")
-                        .size(11.5)
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                 );
             });
@@ -364,11 +364,7 @@ pub(crate) fn app_card(
                             }
                         }
                         if let Some(problem) = state.snapshot.unavailable.get(&details.id) {
-                            ui.label(
-                                RichText::new(problem)
-                                    .size(12.0)
-                                    .color(design::palette(ui).muted),
-                            );
+                            design::note(ui, problem);
                             if ui.button("Retry addresses").clicked() {
                                 action = Some(Action::Refresh);
                             }
@@ -409,7 +405,7 @@ fn app_row(ui: &mut egui::Ui, app: &smol_studio::app_gateway::discovery::App) {
     });
     ui.label(
         RichText::new(format!("HTTPS · container port {}", app.port))
-            .size(11.5)
+            .size(12.0)
             .color(design::palette(ui).muted),
     );
 }

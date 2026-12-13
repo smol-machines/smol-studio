@@ -26,11 +26,7 @@ pub struct Editor {
 }
 
 fn label(ui: &mut egui::Ui, text: &str) {
-    ui.label(
-        RichText::new(text)
-            .size(12.0)
-            .color(design::palette(ui).muted),
-    );
+    design::note(ui, text);
 }
 
 impl Editor {

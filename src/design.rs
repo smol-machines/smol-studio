@@ -704,24 +704,29 @@ pub(crate) fn inventory_panel<R>(
         })
 }
 
+/// Every list draws its filter in one scope, so the list below starts at the
+/// same height whichever location is shown and whether or not it is enabled.
 pub(crate) fn location_filter(
     ui: &mut egui::Ui,
     query: &mut String,
     hint: &str,
     location: &mut Location,
+    enabled: bool,
 ) {
-    workspace_search(ui, query, hint);
-    ui.add_space(8.0);
-    segmented(
-        ui,
-        location,
-        &[
-            (Location::All, "All"),
-            (Location::Local, "Local"),
-            (Location::Cloud, "Cloud"),
-        ],
-    );
-    ui.add_space(12.0);
+    ui.add_enabled_ui(enabled, |ui| {
+        workspace_search(ui, query, hint);
+        ui.add_space(8.0);
+        segmented(
+            ui,
+            location,
+            &[
+                (Location::All, "All"),
+                (Location::Local, "Local"),
+                (Location::Cloud, "Cloud"),
+            ],
+        );
+        ui.add_space(12.0);
+    });
 }
 
 /// Space around a segmented control's segments, on every side and between them.
@@ -1072,7 +1077,7 @@ pub fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.label(heading(title, 19.0));
             ui.add(
-                egui::Label::new(RichText::new(subtitle).size(11.5).color(palette(ui).muted))
+                egui::Label::new(RichText::new(subtitle).size(12.0).color(palette(ui).muted))
                     .truncate(),
             )
             .on_hover_text(subtitle);
@@ -1084,6 +1089,20 @@ fn notice_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::new()
         .fill(palette(ui).error_background)
         .inner_margin(12)
+}
+
+/// Secondary text under a statement or control: a consequence, a caveat or
+/// an empty list, in the muted colour with room between wrapped lines.
+pub fn note(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
+    ui.add(
+        egui::Label::new(
+            RichText::new(text)
+                .size(12.0)
+                .line_height(Some(17.0))
+                .color(palette(ui).muted),
+        )
+        .wrap(),
+    )
 }
 
 pub fn notice(ui: &mut egui::Ui, message: &str) {

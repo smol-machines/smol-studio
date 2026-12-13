@@ -50,7 +50,7 @@ impl DockerView {
             window = window.open(&mut open);
         }
         window.show(ctx, |ui| {
-            ui.label(RichText::new("Create a local name for this image.").small().color(design::palette(ui).muted));
+            design::note(ui, "Create a local name for this image.");
             ui.add_space(12.0);
             egui::ScrollArea::vertical().id_salt("image-tag-form").max_height((ctx.content_rect().height() - 190.0).clamp(160.0, 440.0)).show(ui, |ui| {
                 design::card(ui.ctx()).show(ui, |ui| {
@@ -62,14 +62,14 @@ impl DockerView {
                 ui.add_space(12.0);
                 design::card(ui.ctx()).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("New image reference").small().color(design::palette(ui).muted));
+                    ui.label(RichText::new("New image reference").size(12.0).color(design::palette(ui).muted));
                     let response = ui.add_enabled(!busy, egui::TextEdit::singleline(&mut form.reference).desired_width(f32::INFINITY).hint_text("my-app:dev"));
                     if form.focus_reference && !busy { response.request_focus(); form.focus_reference = false; }
                     if response.changed() {
                         form.plan = None;
                         form.error = None;
                     }
-                    ui.label(RichText::new("Repository and tag, including a registry if needed.").small().color(design::palette(ui).muted));
+                    design::note(ui, "Repository and tag, including a registry if needed.");
                 });
                 if let Some(plan) = &form.plan {
                     ui.add_space(12.0);

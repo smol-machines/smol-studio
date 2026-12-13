@@ -467,7 +467,7 @@ fn workload_identity(ui: &mut egui::Ui, owner: &Owner, enabled: bool) -> bool {
                 .clicked();
             ui.label(
                 RichText::new(kind)
-                    .size(11.5)
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
             open

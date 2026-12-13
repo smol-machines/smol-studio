@@ -92,7 +92,7 @@ impl DockerView {
                             if ui.add_enabled(!busy && w.blockers.is_empty(), design::Checkbox::new(&mut selected, RichText::new(&w.name).strong())).changed() {
                                 if selected {form.selected.insert(w.id.clone());} else {form.selected.remove(&w.id);}
                             }
-                            ui.label(RichText::new(format!("{} · {} · {} volumes · {} shared folders",w.image,if w.running {"Running"} else {"Stopped"},w.volumes.len(),w.binds)).small().color(design::palette(ui).muted));
+                            ui.label(RichText::new(format!("{} · {} · {} volumes · {} shared folders",w.image,if w.running {"Running"} else {"Stopped"},w.volumes.len(),w.binds)).size(12.0).color(design::palette(ui).muted));
                             if let Some(project) = &w.project {ui.label(format!("Compose project: {project}"));}
                             for error in &w.blockers {ui.add(egui::Label::new(error).wrap());}
                         });
@@ -102,7 +102,7 @@ impl DockerView {
                     ui.label("Selected containers will stop on the source engine. Smol copies their writable files, image settings and local volumes, then verifies volume contents and ownership. Host folders stay in place. Compose networks and aliases are recreated with new IP addresses.");
                     ui.add_space(6.0);
                     ui.label("Imported containers stay stopped for review. Original containers and data are retained. Your default Docker context stays unchanged.");
-                    ui.label(RichText::new("Host networks, static IPs, privileged containers and non-default storage drivers need manual migration. Image tags and build caches are not copied; each container gets its own snapshot.").small().color(design::palette(ui).muted));
+                    design::note(ui, "Host networks, static IPs, privileged containers and non-default storage drivers need manual migration. Image tags and build caches are not copied; each container gets its own snapshot.");
                     let selection = Selection { plan: plan.clone(), ids: form.selected.clone() };
                     if !form.selected.is_empty() { for problem in selection.problems() {ui.label(problem);} }
                 }

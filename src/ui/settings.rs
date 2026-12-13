@@ -292,11 +292,7 @@ impl Studio {
         } else {
             "Unavailable".into()
         };
-        ui.label(
-            RichText::new(status)
-                .size(12.0)
-                .color(design::palette(ui).muted),
-        );
+        design::note(ui, status);
         ui.add_space(8.0);
         egui::CollapsingHeader::new("Configure Smol CLI")
             .open(open_cli.then_some(true))
@@ -304,7 +300,7 @@ impl Studio {
                 ui.add_enabled_ui(!checking && !picking, |ui| {
                     ui.label(
                         RichText::new("Smol CLI path")
-                            .size(11.5)
+                            .size(12.0)
                             .color(design::palette(ui).muted),
                     );
                     if ui
@@ -361,7 +357,7 @@ impl Studio {
                     ui.spinner();
                     ui.label(
                         RichText::new("Checking CLI…")
-                            .size(11.5)
+                            .size(12.0)
                             .color(design::palette(ui).muted),
                     );
                 } else if let Some(message) = &self.settings_feedback {
@@ -373,7 +369,7 @@ impl Studio {
                 } else if changed {
                     ui.label(
                         RichText::new("Unsaved change")
-                            .size(11.5)
+                            .size(12.0)
                             .color(design::palette(ui).muted),
                     );
                 }
@@ -403,7 +399,7 @@ impl Studio {
             }
             ui.label(
                 RichText::new("Current CLI")
-                    .size(11.5)
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
             ui.add(
@@ -421,7 +417,7 @@ impl Studio {
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new("Machine data folder")
-                        .size(11.5)
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                 );
                 ui.add(

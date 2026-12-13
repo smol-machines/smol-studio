@@ -102,7 +102,7 @@ impl CloudView {
             ui.label(design::heading("App access", 14.0));
             ui.add_space(12.0);
             if requests.is_empty() {
-                ui.label(RichText::new("Publish a TCP port to open your app here.").size(12.0).color(design::palette(ui).muted));
+                design::note(ui, "Publish a TCP port to open your app here.");
             }
             for (index, request) in requests.iter().enumerate() {
                 let guest = match request { Request::Local { guest, .. } | Request::Cloud { guest, .. } => guest };
@@ -123,7 +123,7 @@ impl CloudView {
                         let url = self.named_apps().ready_url(url).unwrap_or_else(|| url.clone());
                         ui.add(egui::Label::new(RichText::new(&url).monospace().size(11.5)).truncate()).on_hover_text(url);
                     } else {
-                        ui.label(RichText::new("A private address is saved when you open or copy it.").size(11.5).color(design::palette(ui).muted));
+                        design::note(ui, "A private address is saved when you open or copy it.");
                     }
                     if let Some((key, error)) = &self.app_error && key == request {
                         ui.colored_label(design::palette(ui).red, error);
@@ -140,7 +140,7 @@ impl CloudView {
                     addresses.machine_controls(ui);
                     ui.add_space(8.0);
                 }
-                ui.label(RichText::new("Saved addresses follow this environment between this computer and Smol Cloud, while Studio is open.").size(11.5).color(design::palette(ui).muted));
+                design::note(ui, "Saved addresses follow this environment between this computer and Smol Cloud, while Studio is open.");
             }
         });
         if let Some((request, copy)) = selected {

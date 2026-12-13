@@ -308,7 +308,7 @@ impl TerminalWindow {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(&state.status)
-                    .size(11.5)
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -333,7 +333,7 @@ impl TerminalWindow {
                 if offset > 0 {
                     ui.label(
                         egui::RichText::new(format!("{offset} lines back"))
-                            .size(11.5)
+                            .size(12.0)
                             .color(design::palette(ui).muted),
                     );
                 }

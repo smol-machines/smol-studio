@@ -11,18 +11,14 @@ pub fn show(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     RichText::new(location)
-                        .size(11.5)
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                 );
             });
         });
         ui.add_space(12.0);
         if endpoints.is_empty() {
-            ui.label(
-                RichText::new(empty)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            design::note(ui, empty);
         }
         rows(ui, location, running, endpoints);
     });
@@ -78,7 +74,7 @@ pub fn rows(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
             });
             ui.label(
                 RichText::new(&endpoint.detail)
-                    .size(11.5)
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
         });
@@ -87,7 +83,7 @@ pub fn rows(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
         ui.add_space(6.0);
         ui.label(
             RichText::new("Available when running")
-                .size(11.5)
+                .size(12.0)
                 .color(design::palette(ui).muted),
         );
     }

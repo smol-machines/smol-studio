@@ -42,11 +42,7 @@ impl DockerView {
                 .id_salt("rename-container-form")
                 .max_height((ctx.content_rect().height() - 220.0).clamp(160.0, 360.0))
                 .show(ui, |ui| {
-                    ui.label(
-                        RichText::new("Change this container’s name without restarting it.")
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
+                    design::note(ui, "Change this container’s name without restarting it.");
                     ui.add_space(12.0);
                     design::property(ui, "Current name", &form.original);
                     ui.add_space(12.0);

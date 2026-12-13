@@ -547,10 +547,9 @@ impl CloudView {
         ui.label(design::heading("Smol Cloud", 18.0));
         if !self.signed_in() {
             ui.label("Sign in to create a cloud VM or move a local VM to the cloud. It can keep running when your laptop is closed.");
-            ui.label(
-                RichText::new("Local containers, Kubernetes, and VMs work without an account.")
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
+            design::note(
+                ui,
+                "Local containers, Kubernetes, and VMs work without an account.",
             );
         }
         self.connection_notice(ui);
@@ -872,7 +871,7 @@ impl CloudView {
                             if let Some(disk) = resources.disk_gb {
                                 ui.label(
                                     RichText::new(format!("Disk limit: {disk} GB"))
-                                        .small()
+                                        .size(12.0)
                                         .color(design::palette(ui).muted),
                                 );
                             }
@@ -925,7 +924,7 @@ impl CloudView {
                         } else {
                             "Console snapshot"
                         })
-                        .small()
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                     );
                 });
@@ -939,12 +938,12 @@ impl CloudView {
                 60..3600 => format!("{}m ago", seconds / 60),
                 _ => format!("{}h ago", seconds / 3600),
             };
-            ui.label(RichText::new(format!("Fetched {age} · last 200 lines requested")).small().color(design::palette(ui).muted))
+            ui.label(RichText::new(format!("Fetched {age} · last 200 lines requested")).size(12.0).color(design::palette(ui).muted))
                 .on_hover_text("Time this snapshot was received. Timestamps inside the output come from the cloud service.");
         } else {
             ui.label(
                 RichText::new("Recent console output · last 200 lines requested")
-                    .small()
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
         }
@@ -1001,7 +1000,7 @@ impl CloudView {
             } else {
                 format!("{} of {total} lines", lines.len())
             })
-            .small()
+            .size(12.0)
             .color(design::palette(ui).muted),
         );
         design::card(ui.ctx()).show(ui, |ui| {

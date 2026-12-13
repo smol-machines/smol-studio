@@ -146,7 +146,7 @@ impl LiveLogs {
             };
             ui.label(
                 RichText::new(label)
-                    .size(11.5)
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

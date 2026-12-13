@@ -97,7 +97,7 @@ impl Studio {
             } else {
                 "Search containers…"
             };
-            design::location_filter(ui, &mut self.docker.query, hint, &mut next);
+            design::location_filter(ui, &mut self.docker.query, hint, &mut next, true);
             let query = self.docker.query.trim().to_lowercase();
             rows.retain(|r| {
                 [&r.name, &r.subtitle, &r.id]
@@ -110,6 +110,7 @@ impl Studio {
                 ui,
                 &format!("{}  /  {}", kind.label().to_uppercase(), rows.len()),
             );
+            ui.add_space(8.0);
             if !rows.iter().any(|r| {
                 self.workload_selection
                     .as_ref()
@@ -118,12 +119,18 @@ impl Studio {
                 self.workload_selection = rows.first().map(|r| (r.cloud, r.id.clone()));
             }
             if rows.is_empty() {
-                ui.label("No matches");
+                design::note(
+                    ui,
+                    if query.is_empty() {
+                        format!("No {} yet", kind.label().to_lowercase())
+                    } else {
+                        "No matches".to_owned()
+                    },
+                );
             }
             if location == Location::All && self.docker.inventory_rows(kind).is_none() {
-                ui.weak("Local inventory unavailable");
+                design::note(ui, "Local inventory unavailable");
             }
-            ui.add_space(8.0);
             let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])

@@ -74,7 +74,7 @@ impl CloudView {
                                 });
                             }
                         });
-                        ui.label(RichText::new("Saved Studio app URLs reconnect here after the move. Connections briefly interrupt during transfer; direct cloud URLs stop while the cloud copy is paused.").size(12.0).color(design::palette(ui).muted));
+                        design::note(ui, "Saved Studio app URLs reconnect here after the move. Connections briefly interrupt during transfer; direct cloud URLs stop while the cloud copy is paused.");
                         if let Err(error) = plan.validate() { design::notice(ui, &error); }
                     }
                 }

@@ -956,7 +956,7 @@ impl Studio {
         ui.add_space(10.0);
         self.machine_actions(ui, &m, enabled);
         if m.state == "frozen" {
-            ui.label("This machine is a branch source for its children.");
+            design::note(ui, "This machine is a branch source for its children.");
         }
         if let Some(reason) = &m.state_reason {
             ui.add_space(8.0);
@@ -1047,7 +1047,7 @@ impl Studio {
                         } else {
                             "Start this machine to run commands."
                         })
-                        .size(11.5)
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                     );
                 });
@@ -1107,7 +1107,15 @@ impl Studio {
                             }
                         });
                 } else {
-                    ui.label(RichText::new(if matches!(&self.pending, Some(Operation::ConsoleExec { name, .. }) if name == &m.name) { "Waiting for command output…" } else { "Command output will appear here." }).size(12.0).color(design::palette(ui).muted));
+                    design::note(
+                        ui,
+                        if matches!(&self.pending, Some(Operation::ConsoleExec { name, .. }) if name == &m.name)
+                        {
+                            "Waiting for command output…"
+                        } else {
+                            "Command output will appear here."
+                        },
+                    );
                 }
             }
 
@@ -1301,20 +1309,19 @@ impl Studio {
                                 "staged" => "Staged copy",
                                 mode => mode,
                             })
-                            .size(11.5)
+                            .size(12.0)
                             .color(design::palette(ui).muted),
                         );
                     }
                 }
                 _ => {
-                    ui.label(
-                        RichText::new(if m.mounts == 0 {
+                    design::note(
+                        ui,
+                        if m.mounts == 0 {
                             "No saved folders".into()
                         } else {
                             format!("{} folders · details not reported", m.mounts)
-                        })
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
+                        },
                     );
                 }
             }
@@ -1849,6 +1856,7 @@ impl eframe::App for Studio {
                         &mut self.query,
                         "Search machines…",
                         &mut self.location,
+                        true,
                     );
                     self.machine_list(ui);
                 });

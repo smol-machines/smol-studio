@@ -107,12 +107,9 @@ impl View {
         let busy = self.job.is_some();
         ui.label(design::heading("Installed versions", 18.0));
         ui.label(RichText::new("Restore an installed version of Studio.").size(13.0));
-        ui.label(
-            RichText::new(
-                "Running workloads keep their current runtime. Saved data is not rolled back.",
-            )
-            .size(12.0)
-            .color(design::palette(ui).muted),
+        design::note(
+            ui,
+            "Running workloads keep their current runtime. Saved data is not rolled back.",
         );
         ui.add_space(14.0);
         let before_error = ui.cursor().top();
@@ -137,7 +134,7 @@ impl View {
                                     }
                                 });
                                 if version.id == inventory.current {
-                                    ui.label(RichText::new("Selected for the next launch").size(11.5).color(design::palette(ui).muted));
+                                    ui.label(RichText::new("Selected for the next launch").size(12.0).color(design::palette(ui).muted));
                                 }
                                 if let Some(age) = version.installed.and_then(|t| t.elapsed().ok()) {
                                     let age = age.as_secs();
@@ -146,13 +143,13 @@ impl View {
                                         else if age < 86400 { format!("Installed {} hr ago", age / 3600) }
                                         else if age < 172800 { "Installed 1 day ago".into() }
                                         else { format!("Installed {} days ago", age / 86400) };
-                                    ui.label(RichText::new(label).size(11.5).color(design::palette(ui).muted));
+                                    ui.label(RichText::new(label).size(12.0).color(design::palette(ui).muted));
                                 }
                             });
                             ui.add_space(8.0);
                         }
                         if inventory.versions.len() < 2 {
-                            ui.label("Previous versions will appear here after you install an update.");
+                            design::note(ui, "Previous versions will appear here after you install an update.");
                         }
                         if !inventory.warnings.is_empty() {
                             ui.collapsing("Unavailable versions", |ui| {
@@ -160,7 +157,7 @@ impl View {
                             });
                         }
                     } else if !busy {
-                        ui.label("Install the packaged Linux app with smol-studio --install to manage its versions here.");
+                        design::note(ui, "Install the packaged Linux app with smol-studio --install to manage its versions here.");
                     }
                 });
         ui.add_space(12.0);

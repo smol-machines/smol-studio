@@ -8,14 +8,13 @@ impl DockerView {
         if details.state != "running" {
             design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(match details.state.as_str() {
+                design::note(
+                    ui,
+                    match details.state.as_str() {
                         "paused" => "Resume this container to measure resource usage.",
                         "created" | "exited" => "Start this container to measure resource usage.",
                         _ => "Resource usage is available while this container is running.",
-                    })
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
+                    },
                 );
             });
             return;

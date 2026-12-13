@@ -483,7 +483,7 @@ impl KubernetesView {
                         .filter(|c| c.name.to_lowercase().contains(&query))
                         .peekable();
                     if visible.peek().is_none() && !query.is_empty() {
-                        ui.label("No matching clusters");
+                        design::note(ui, "No matches");
                     }
                     for cluster in visible {
                         ui.add_enabled_ui(self.foreground_available(), |ui| {
@@ -970,7 +970,7 @@ impl KubernetesView {
                         }
                     });
                     ui.add_space(12.0);
-                    ui.label("Existing pods keep running. Use imagePullPolicy: IfNotPresent or Never, and send the image again after rebuilding.");
+                    design::note(ui, "Existing pods keep running. Use imagePullPolicy: IfNotPresent or Never, and send the image again after rebuilding.");
                     if let Some(error) = &self.error {
                         egui::ScrollArea::vertical().id_salt("kubernetes-image-error").max_height(64.0).show(ui, |ui| {
                             ui.colored_label(design::palette(ui).red, error);
@@ -1218,7 +1218,7 @@ fn resource_identity(ui: &mut egui::Ui, name: &str, namespace: &str, width: f32)
             ui.add(
                 egui::Label::new(
                     RichText::new(namespace)
-                        .small()
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                 )
                 .truncate(),
@@ -1234,7 +1234,7 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
         if let Some(error) = &details.images_error {
             ui.label(
                 RichText::new("Local images unavailable")
-                    .small()
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
             ui.label(error);
@@ -1262,7 +1262,7 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
     ui.strong(heading);
     ui.add_space(8.0);
     ui.scope(|ui| {
-            if !fresh { ui.label("Showing the last image snapshot."); }
+            if !fresh { design::note(ui, "Showing the last image snapshot."); }
             match snapshot.mode {
                 ImageMode::Automatic => {
                     ui.label("Tagged builds from the shared Docker workspace sync automatically. Deploy app waits for the matching build.");
@@ -1279,8 +1279,7 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
                 ImageMode::Paused => { ui.label("Resume the backing machine to check image availability."); }
                 ImageMode::Unavailable => { ui.label("Start the cluster to check image availability."); }
             }
-            ui.label(RichText::new("Use IfNotPresent or Never for local image tags.")
-                .small().color(design::palette(ui).muted));
+            design::note(ui, "Use IfNotPresent or Never for local image tags.");
             if snapshot.images.is_empty() {
                 ui.add_space(8.0);
                 ui.label("No tagged local images yet.");

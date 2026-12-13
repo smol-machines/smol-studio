@@ -30,7 +30,7 @@ fn metadata(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(label)
-                    .size(11.5)
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
             if copy && !value.is_empty() {
@@ -225,18 +225,17 @@ impl DockerView {
                 self.select_resource(runtime, rows.first().map(|r| text(r, key(self.kind))));
             }
             if rows.is_empty() && !self.loading_quietly() {
-                ui.label(
-                    RichText::new(if !self.valid && self.pending.is_some() {
-                        "Loading resources…"
+                design::note(
+                    ui,
+                    if !self.valid && self.pending.is_some() {
+                        "Loading resources…".to_owned()
                     } else if !self.valid {
-                        "Refresh to load resources."
+                        "Refresh to load resources.".to_owned()
                     } else if self.query.is_empty() {
-                        "Nothing here yet"
+                        format!("No {} yet", self.kind.label().to_lowercase())
                     } else {
-                        "No matches"
-                    })
-                    .small()
-                    .color(design::palette(ui).muted),
+                        "No matches".to_owned()
+                    },
                 );
             }
             ui.add_enabled_ui(self.looks_idle(), |ui| {
@@ -504,7 +503,7 @@ impl DockerView {
                             metadata(ui, "Volume folder", &field(&details, "Storage path"), true);
                         });
                         ui.add_space(8.0);
-                        ui.label(RichText::new(if local_volume { "Browse these files with your file manager. Changes here affect the volume directly." } else { "This folder is on the engine’s host. Connect to a local Smol engine to open it here." }).size(12.0).color(design::palette(ui).muted));
+                        design::note(ui, if local_volume { "Browse these files with your file manager. Changes here affect the volume directly." } else { "This folder is on the engine’s host. Connect to a local Smol engine to open it here." });
                         ui.add_space(20.0);
                         ui.label(design::heading("Details", 14.0)); ui.add_space(8.0);
                     }

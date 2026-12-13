@@ -339,9 +339,8 @@ impl DockerView {
         } else {
             "Search containers…"
         };
-        ui.add_enabled_ui(!self.mutating(), |ui| {
-            design::location_filter(ui, &mut self.query, hint, &mut location);
-        });
+        let enabled = !self.mutating();
+        design::location_filter(ui, &mut self.query, hint, &mut location, enabled);
         if location != design::Location::Local {
             self.requested_location = Some(location);
         }
@@ -1321,14 +1320,13 @@ impl DockerView {
         }
         window.show(ctx, |ui| {
             ui.add_space(8.0);
-            ui.label(
-                RichText::new(if pulling {
+            design::note(
+                ui,
+                if pulling {
                     "Download an image to use with your local containers."
                 } else {
                     "Keep application data across container restarts and replacements."
-                })
-                .size(12.0)
-                .color(design::palette(ui).muted),
+                },
             );
             ui.add_space(16.0);
             design::card(ui.ctx()).show(ui, |ui| {
@@ -1498,7 +1496,7 @@ impl DockerView {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("Service")
-                        .small()
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                 )
                 .on_hover_text(
@@ -1550,9 +1548,9 @@ impl DockerView {
                 ui.set_width(ui.available_width());
                 design::eyebrow(ui, "COMPOSE FILES");
                 if let Some(source) = &project.source {
-                    for file in &source.files { ui.add(egui::Label::new(RichText::new(file.display().to_string()).small().color(design::palette(ui).muted)).truncate()).on_hover_text(file.display().to_string()); }
+                    for file in &source.files { ui.add(egui::Label::new(RichText::new(file.display().to_string()).size(12.0).color(design::palette(ui).muted)).truncate()).on_hover_text(file.display().to_string()); }
                     ui.add_space(8.0);
-                    ui.add(egui::Label::new(RichText::new(format!("Profiles: {}", if source.profiles.is_empty() { "Default services".into() } else { source.profiles.join(", ") })).small().color(design::palette(ui).muted)).wrap());
+                    ui.add(egui::Label::new(RichText::new(format!("Profiles: {}", if source.profiles.is_empty() { "Default services".into() } else { source.profiles.join(", ") })).size(12.0).color(design::palette(ui).muted)).wrap());
                     ui.label(RichText::new(if source.env_files.is_empty() { "Environment: project default".into() } else { format!("Environment: {} selected", count(source.env_files.len(), "file")) }).small().color(design::palette(ui).muted));
                     if ui.add_enabled(enabled, egui::Button::new("Review / apply changes")).clicked() {
                         self.compose_files = source.files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
@@ -1566,13 +1564,13 @@ impl DockerView {
                     }
                 } else {
                     if let Ok(recorded) = project.recorded_source() {
-                        ui.label(RichText::new("File locations recorded by Compose").small().color(design::palette(ui).muted));
+                        ui.label(RichText::new("File locations recorded by Compose").size(12.0).color(design::palette(ui).muted));
                         ui.add(egui::Label::new(RichText::new(&recorded.config_files).small()).truncate()).on_hover_text(&recorded.config_files);
                         if ui.add_enabled(enabled, design::primary(ui, "Review detected files")).clicked() {
                             self.submit(runtime, Action::DiscoverProject(project.name.clone()));
                         }
                     } else {
-                        ui.label(RichText::new("Link the files to update this project from Studio.").small().color(design::palette(ui).muted));
+                        design::note(ui, "Link the files to update this project from Studio.");
                     }
                     if ui.add_enabled(enabled, egui::Button::new("Link Compose files")).clicked() {
                         self.compose_files = vec![String::new()];
@@ -1594,7 +1592,7 @@ impl DockerView {
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     ui.label(design::heading(service, 14.0));
-                    ui.label(RichText::new(count(containers.len(), "container")).small().color(design::palette(ui).muted));
+                    ui.label(RichText::new(count(containers.len(), "container")).size(12.0).color(design::palette(ui).muted));
                     if containers.iter().any(|c| !c.is_job()) && ui.add_enabled(enabled, egui::Button::new("View logs")).clicked() {
                         self.project_service = Some(service.to_owned());
                         self.project_logs_open = true;
@@ -1621,7 +1619,7 @@ impl DockerView {
             }
             if project.containers.iter().any(|c| c.is_job()) {
                 ui.add_space(16.0);
-                ui.label(RichText::new("Completed one-off jobs are kept stopped when you start containers.").small().color(design::palette(ui).muted));
+                design::note(ui, "Completed one-off jobs are kept stopped when you start containers.");
             }
         });
     }
@@ -1816,11 +1814,7 @@ impl DockerView {
                     ui.label(design::heading("Shared folders & volumes", 14.0));
                     ui.add_space(8.0);
                     if details.mounts.is_empty() {
-                        ui.label(
-                            RichText::new("No folders or volumes are mounted in this container.")
-                                .size(12.0)
-                                .color(design::palette(ui).muted),
-                        );
+                        design::note(ui, "No folders or volumes are mounted in this container.");
                     }
                     for (index, mount) in details.mounts.iter().enumerate() {
                         ui.push_id(index, |ui| {
@@ -1860,7 +1854,7 @@ impl DockerView {
                                             "Read only"
                                         }
                                     ))
-                                    .size(11.5)
+                                    .size(12.0)
                                     .color(design::palette(ui).muted),
                                 );
                                 ui.add_space(8.0);
@@ -2293,12 +2287,12 @@ impl DockerView {
                     Action::RemoveTerminalTools => {
                         ui.label("Remove Studio’s Docker command and credential-helper copies from your user account? Recorded PATH additions are removed when no other commands need them.");
                         ui.add_space(8.0);
-                        ui.label("Studio keeps working with its bundled tools. Existing tools, credentials, Docker contexts and containers are preserved. Restart your terminal afterward.");
+                        design::note(ui, "Studio keeps working with its bundled tools. Existing tools, credentials, Docker contexts and containers are preserved. Restart your terminal afterward.");
                     }
                     Action::InstallTerminalTools => {
                         ui.label("Install Studio’s Docker command and credential helper in your user account and add them to your shell’s PATH. Existing tools keep their precedence.");
                         ui.add_space(8.0);
-                        ui.label("Restart your terminal afterward. Your Docker context stays the same.");
+                        design::note(ui, "Restart your terminal afterward. Your Docker context stays the same.");
                     }
                     Action::Kill(id) => {
                         let name = self.rows.iter().find(|r| text(r, "ID") == *id).map(|r| text(r, "Names")).unwrap_or_else(|| id.clone());

@@ -98,7 +98,7 @@ pub(super) fn card(ui: &mut egui::Ui, project: &Project, status: Status<'_>) -> 
                 {
                     ui.label(
                         RichText::new(&container.name)
-                            .small()
+                            .size(12.0)
                             .color(design::palette(ui).muted),
                     );
                 }
@@ -116,7 +116,7 @@ pub(super) fn card(ui: &mut egui::Ui, project: &Project, status: Status<'_>) -> 
         if state.refreshing && has_apps {
             ui.label(
                 RichText::new("Updating app addresses…")
-                    .small()
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
         }

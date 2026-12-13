@@ -301,9 +301,9 @@ impl FilesView {
         if let Some(error) = &self.error {
             if files::guest_storage_failure(error) {
                 design::error_notice(ui, "The machine reported a storage error.", error);
-                ui.label(
-                    RichText::new("The VM is running, but its persistent filesystem could not be accessed. Commands may fail too; changing DNS settings will not resolve this storage error.")
-                        .size(12.0).color(design::palette(ui).muted),
+                design::note(
+                    ui,
+                    "The VM is running, but its persistent filesystem could not be accessed. Commands may fail too; changing DNS settings will not resolve this storage error.",
                 );
             } else {
                 design::error_notice(ui, "Files could not be loaded or transferred.", error);
@@ -312,7 +312,7 @@ impl FilesView {
         if let Some(notice) = &self.notice {
             ui.label(
                 RichText::new(notice)
-                    .small()
+                    .size(12.0)
                     .color(design::palette(ui).muted),
             );
         }
@@ -340,7 +340,7 @@ impl FilesView {
                                 "items"
                             }
                         ))
-                        .small()
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                     );
                 });
@@ -356,14 +356,13 @@ impl FilesView {
                     },
                     14.0,
                 ));
-                ui.label(
-                    RichText::new(if listing.entries.is_empty() {
+                design::note(
+                    ui,
+                    if listing.entries.is_empty() {
                         "Upload files or folders to put them here."
                     } else {
                         "Try another name or show hidden files."
-                    })
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
+                    },
                 );
                 if !listing.entries.is_empty() && ui.button("Clear filters").clicked() {
                     self.filter.clear();
@@ -472,7 +471,7 @@ impl FilesView {
                                                     } else {
                                                         byte_size(entry.size)
                                                     })
-                                                    .small()
+                                                    .size(12.0)
                                                     .color(design::palette(ui).muted),
                                                 );
                                             } else {
@@ -482,7 +481,7 @@ impl FilesView {
                                                         "symlink" => "Symbolic link",
                                                         _ => "Special file",
                                                     })
-                                                    .small()
+                                                    .size(12.0)
                                                     .color(design::palette(ui).muted),
                                                 );
                                             }
@@ -605,7 +604,7 @@ impl FilesView {
             ))
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.label(RichText::new(if transfer.folder && transfer.upload {
+                design::note(ui, if transfer.folder && transfer.upload {
                     if self.container { "Copy this folder and its contents into the container." } else { "Copy this folder and its contents into the machine." }
                 } else if transfer.upload {
                     if self.container { "Copy a file from your computer into this container." } else { "Copy a file from your computer into this machine." }
@@ -613,7 +612,7 @@ impl FilesView {
                     "Save this folder and its contents to your computer."
                 } else {
                     "Save a copy of this file to your computer."
-                }).size(12.0).color(design::palette(ui).muted));
+                });
                 ui.add_space(12.0);
                 let body_height = (ui.available_height() - 60.0).max(180.0);
                 egui::ScrollArea::vertical()
@@ -643,11 +642,11 @@ impl FilesView {
                         }
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new("On your computer").size(11.5).color(design::palette(ui).muted));
+                            ui.label(RichText::new("On your computer").size(12.0).color(design::palette(ui).muted));
                             ui.add(egui::Label::new(transfer.local.display().to_string()).wrap().selectable(true));
                             if transfer.folder && !transfer.upload {
                                 ui.add_space(8.0);
-                                ui.label(RichText::new("New folder name").small().color(design::palette(ui).muted));
+                                ui.label(RichText::new("New folder name").size(12.0).color(design::palette(ui).muted));
                                 ui.add_enabled(!busy, egui::TextEdit::singleline(&mut transfer.folder_name).desired_width(f32::INFINITY));
                                 if let Err(error) = files::validate_folder_name(&transfer.folder_name) {
                                     ui.label(RichText::new(error).small().color(design::palette(ui).red));
@@ -657,7 +656,7 @@ impl FilesView {
                         ui.add_space(12.0);
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new(format!("In {}", self.display_name)).size(11.5).color(design::palette(ui).muted));
+                            ui.label(RichText::new(format!("In {}", self.display_name)).size(12.0).color(design::palette(ui).muted));
                             ui.add_enabled_ui(!busy, |ui| {
                                 ui.add(egui::TextEdit::singleline(&mut transfer.guest).desired_width(f32::INFINITY));
                             });
@@ -666,7 +665,7 @@ impl FilesView {
                             }
                         });
                         ui.add_space(12.0);
-                        ui.label(RichText::new(if transfer.folder && transfer.upload { "The destination folder is created if needed; its parent must exist. Existing folders are merged and matching files are replaced. Symbolic links remain links. Transfers support up to 4 GiB including archive overhead. Stopping or a failure can leave a partial upload." } else if transfer.folder { "Creates a new folder after copying. Existing items stay untouched. Symbolic links remain links. Up to 4 GiB of file contents are supported." } else if self.container && transfer.upload { "An existing file at the destination will be replaced. Uploads support files up to 4095 MiB." } else if self.container { "An existing file at the destination will be replaced." } else { "An existing file at the destination will be replaced. Files up to 4 GiB are supported." }).size(11.5).color(design::palette(ui).muted));
+                        design::note(ui, if transfer.folder && transfer.upload { "The destination folder is created if needed; its parent must exist. Existing folders are merged and matching files are replaced. Symbolic links remain links. Transfers support up to 4 GiB including archive overhead. Stopping or a failure can leave a partial upload." } else if transfer.folder { "Creates a new folder after copying. Existing items stay untouched. Symbolic links remain links. Up to 4 GiB of file contents are supported." } else if self.container && transfer.upload { "An existing file at the destination will be replaced. Uploads support files up to 4095 MiB." } else if self.container { "An existing file at the destination will be replaced." } else { "An existing file at the destination will be replaced. Files up to 4 GiB are supported." });
                     });
                 ui.add_space((ui.available_height() - 48.0).max(12.0));
                 ui.separator();

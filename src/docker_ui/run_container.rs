@@ -9,7 +9,7 @@ pub(super) fn platform_picker(
     let before = *selected;
     let label = ui.label(
         RichText::new("Platform")
-            .size(11.5)
+            .size(12.0)
             .color(design::palette(ui).muted),
     );
     egui::ComboBox::from_id_salt("image-platform")
@@ -111,7 +111,7 @@ impl DockerView {
             window = window.open(&mut open);
         }
         window.show(ctx, |ui| {
-            ui.label(RichText::new("Run this image on a local Smol machine.").size(12.0).color(design::palette(ui).muted));
+            design::note(ui, "Run this image on a local Smol machine.");
             ui.add_space(12.0);
             let mut scroll = egui::ScrollArea::vertical().id_salt("run-container-form").max_height((ctx.content_rect().height()-265.0).clamp(160.0,420.0));
             if std::mem::take(&mut form.reset_scroll) { scroll = scroll.vertical_scroll_offset(0.0); }
@@ -119,7 +119,7 @@ impl DockerView {
                 ui.add_enabled_ui(!busy, |ui| {
                     design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new("Image").size(11.5).color(design::palette(ui).muted));
+                        ui.label(RichText::new("Image").size(12.0).color(design::palette(ui).muted));
                         if !form.loaded {
                             ui.horizontal(|ui| { if busy { ui.spinner(); } ui.label(if busy {"Loading local images…"} else {"Couldn’t load local images. Refresh to try again."}); });
                         } else if form.images.is_empty() {
@@ -138,13 +138,13 @@ impl DockerView {
                         ui.add_space(10.0);
                         if platform_picker(ui, &mut form.draft.platform) {form.error=None;}
                         ui.add_space(10.0);
-                        ui.label(RichText::new("Container name").size(11.5).color(design::palette(ui).muted));
+                        ui.label(RichText::new("Container name").size(12.0).color(design::palette(ui).muted));
                         let name=ui.add(egui::TextEdit::singleline(&mut form.draft.name).desired_width(f32::INFINITY).hint_text("my-app"));
                         if form.focus && !busy { name.request_focus(); form.focus=false; }
                     });
                     ui.add_space(12.0);
                     ui.collapsing("Command", |ui| {
-                        ui.label(RichText::new("Leave empty to use the image’s command. Each field is one argument; the image’s entrypoint is preserved.").size(12.0).color(design::palette(ui).muted));
+                        design::note(ui, "Leave empty to use the image’s command. Each field is one argument; the image’s entrypoint is preserved.");
                         let mut remove=None;
                         for (index,arg) in form.draft.command.iter_mut().enumerate() {
                             ui.horizontal(|ui| {
@@ -160,7 +160,7 @@ impl DockerView {
                     });
                     ui.add_space(8.0);
                     ui.collapsing("Ports", |ui| {
-                        ui.label(RichText::new("Published on this computer’s localhost (127.0.0.1).").size(12.0).color(design::palette(ui).muted));
+                        design::note(ui, "Published on this computer’s localhost (127.0.0.1).");
                         let mut remove=None;
                         for (index,port) in form.draft.ports.iter_mut().enumerate() {
                             ui.push_id(index,|ui| { ui.horizontal(|ui| {
@@ -221,7 +221,7 @@ impl DockerView {
                     });
                     ui.add_space(8.0);
                     ui.collapsing("Environment",|ui| {
-                        ui.label(RichText::new("Values override the image’s environment and are stored in the container configuration.").size(12.0).color(design::palette(ui).muted));
+                        design::note(ui, "Values override the image’s environment and are stored in the container configuration.");
                         let mut remove=None;
                         for (index,(key,value)) in form.draft.environment.iter_mut().enumerate() {
                             ui.push_id(index,|ui| { ui.horizontal(|ui| {

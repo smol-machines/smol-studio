@@ -97,14 +97,13 @@ impl DockerView {
                 &self.query,
             );
             if visible.is_empty() && self.valid {
-                ui.label(
-                    RichText::new(if self.rows.is_empty() && self.projects.is_empty() {
+                design::note(
+                    ui,
+                    if self.rows.is_empty() && self.projects.is_empty() {
                         "No containers yet"
                     } else {
-                        "No matching projects or containers"
-                    })
-                    .small()
-                    .color(design::palette(ui).muted),
+                        "No matches"
+                    },
                 );
             }
             if !self.looks_idle() {

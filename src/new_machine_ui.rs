@@ -190,11 +190,7 @@ impl Editor {
             ))
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.label(
-                    RichText::new("Create a virtual machine on this computer.")
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
+                design::note(ui, "Create a virtual machine on this computer.");
                 ui.add_space(12.0);
                 let form_height = (ui.available_height() - 82.0).max(180.0);
                 ui.add_enabled_ui(enabled, |ui| {
@@ -256,11 +252,7 @@ impl Editor {
                         crate::live_access_ui::bindings(ui,&mut self.draft.credentials);
                         ui.add(design::Checkbox::new(&mut self.draft.ssh_agent, "Forward this computer’s SSH agent"));
                         if self.draft.ssh_agent {
-                            ui.label(
-                                RichText::new("Use your loaded SSH keys inside this machine without copying them.")
-                                    .small()
-                                    .color(design::palette(ui).muted),
-                            );
+                            design::note(ui, "Use your loaded SSH keys inside this machine without copying them.");
                         }
                         ui.add_space(8.0);
                         egui::CollapsingHeader::new(format!(
@@ -269,13 +261,7 @@ impl Editor {
                         ))
                         .id_salt("new-shared-folders")
                         .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(
-                                    "Make a folder on your computer available inside the machine.",
-                                )
-                                .small()
-                                .color(design::palette(ui).muted),
-                            );
+                            design::note(ui, "Make a folder on your computer available inside the machine.",);
                             let mut remove = None;
                             let mut pick = None;
                             for (index, folder) in self.draft.folders.iter_mut().enumerate() {
@@ -284,7 +270,7 @@ impl Editor {
                                         ui.set_width(ui.available_width());
                                         ui.label(
                                             RichText::new("On your computer")
-                                                .small()
+                                                .size(12.0)
                                                 .color(design::palette(ui).muted),
                                         );
                                         ui.horizontal(|ui| {
@@ -301,7 +287,7 @@ impl Editor {
                                         });
                                         ui.label(
                                             RichText::new("Inside the machine")
-                                                .small()
+                                                .size(12.0)
                                                 .color(design::palette(ui).muted),
                                         );
                                         ui.add(
@@ -396,21 +382,13 @@ impl Editor {
                                     protocol: Protocol::Tcp,
                                 });
                             }
-                            ui.label(
-                                RichText::new("Published ports also enable networking.")
-                                    .small()
-                                    .color(design::palette(ui).muted),
-                            );
+                            design::note(ui, "Published ports also enable networking.");
                         });
                         ui.add_space(8.0);
                         egui::CollapsingHeader::new("First-start setup")
                             .id_salt("new-first-start")
                             .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new("Run a shell script inside the machine on its first start.")
-                                        .small()
-                                        .color(design::palette(ui).muted),
-                                );
+                                design::note(ui, "Run a shell script inside the machine on its first start.");
                                 ui.add(
                                     egui::TextEdit::multiline(&mut self.draft.init_script)
                                         .id_salt("first-start-script")
@@ -420,11 +398,7 @@ impl Editor {
                                         .char_limit(16 * 1024)
                                         .hint_text("mkdir -p /workspace/project"),
                                 );
-                                ui.label(
-                                    RichText::new("Enable outbound networking above if setup needs to download packages.")
-                                        .small()
-                                        .color(design::palette(ui).muted),
-                                );
+                                design::note(ui, "Enable outbound networking above if setup needs to download packages.");
                             });
                         ui.add_space(8.0);
                         let duplicate = machines.iter().any(|m| m.name == self.draft.name);
@@ -448,15 +422,11 @@ impl Editor {
                         ui.spinner();
                         ui.label(
                             RichText::new("Creating machine…")
-                                .small()
+                                .size(12.0)
                                 .color(design::palette(ui).muted),
                         );
                     } else {
-                        ui.label(
-                            RichText::new("Starts when you’re ready.")
-                                .small()
-                                .color(design::palette(ui).muted),
-                        );
+                        design::note(ui, "Starts when you’re ready.");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let valid = self.draft.validate_local().is_ok()

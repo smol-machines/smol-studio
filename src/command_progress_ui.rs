@@ -143,13 +143,13 @@ impl ProgressView {
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
                         if lines.is_empty() {
-                            ui.label(RichText::new(if !snapshot.text.is_empty() {
+                            design::note(ui, if !snapshot.text.is_empty() {
                                 "No lines match this filter."
                             } else if snapshot.status == Status::Running {
                                 "Waiting for command output…"
                             } else {
                                 "No command output."
-                            }).size(12.0).color(design::palette(ui).muted));
+                            });
                             return;
                         }
                         let row_height = ui.fonts_mut(|fonts|

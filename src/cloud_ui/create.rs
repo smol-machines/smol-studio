@@ -21,12 +21,9 @@ impl CloudView {
         window.show(ctx, |ui| {
             ui.add_space(8.0);
             ui.label(RichText::new(format!("Create in {}", self.account_label())).size(13.0));
-            ui.label(
-                RichText::new(
-                    "Cloud resources are billed to this account. Your machine starts stopped.",
-                )
-                .size(12.0)
-                .color(design::palette(ui).muted),
+            design::note(
+                ui,
+                "Cloud resources are billed to this account. Your machine starts stopped.",
             );
             ui.add_space(16.0);
             egui::ScrollArea::vertical()
@@ -90,11 +87,7 @@ impl CloudView {
                         });
                         ui.add_space(16.0);
                         ui.label(design::heading("App ports", 14.0));
-                        ui.label(
-                            RichText::new("Publish the ports your app listens on.")
-                                .size(12.0)
-                                .color(design::palette(ui).muted),
-                        );
+                        design::note(ui, "Publish the ports your app listens on.");
                         let mut remove = None;
                         for (index, port) in draft.ports.iter_mut().enumerate() {
                             ui.push_id(("cloud-port", index), |ui| {

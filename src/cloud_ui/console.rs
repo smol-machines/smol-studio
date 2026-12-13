@@ -151,7 +151,7 @@ impl Console {
                 } else {
                     "Shell command · 60 second limit · output appears when finished"
                 })
-                .size(11.5)
+                .size(12.0)
                 .color(design::palette(ui).muted),
             );
         });
@@ -203,7 +203,7 @@ impl Console {
             } else if self.running {
                 ui.label(
                     RichText::new("Running…")
-                        .size(11.5)
+                        .size(12.0)
                         .color(design::palette(ui).muted),
                 );
             }
@@ -264,20 +264,17 @@ impl Console {
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 if self.lines.is_empty() {
-                    ui.label(
-                        RichText::new(
-                            if self.output.as_ref().is_some_and(|o| !o.text.is_empty()) {
-                                "No lines match this filter."
-                            } else if self.running {
-                                "Waiting for command output…"
-                            } else if self.output.is_some() {
-                                "The command produced no output."
-                            } else {
-                                "Run a command to see its output here."
-                            },
-                        )
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
+                    design::note(
+                        ui,
+                        if self.output.as_ref().is_some_and(|o| !o.text.is_empty()) {
+                            "No lines match this filter."
+                        } else if self.running {
+                            "Waiting for command output…"
+                        } else if self.output.is_some() {
+                            "The command produced no output."
+                        } else {
+                            "Run a command to see its output here."
+                        },
                     );
                     return;
                 }

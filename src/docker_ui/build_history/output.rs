@@ -155,7 +155,7 @@ impl Output {
         let cached = self.steps.values().filter(|s| s.result == "Cached").count();
         ui.label(
             RichText::new(format!("{} steps · {cached} cached", self.steps.len()))
-                .small()
+                .size(12.0)
                 .color(design::palette(ui).muted),
         );
         let mut rows: Vec<_> = self.steps.iter().collect();

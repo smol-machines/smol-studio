@@ -34,7 +34,7 @@ pub fn show(ui: &mut egui::Ui, usage: &Usage, machine: &Machine) {
         };
         ui.label(
             RichText::new(status)
-                .size(11.5)
+                .size(12.0)
                 .color(design::palette(ui).muted),
         );
     });
@@ -116,7 +116,10 @@ pub fn show(ui: &mut egui::Ui, usage: &Usage, machine: &Machine) {
         });
     });
     ui.add_space(12.0);
-    ui.label(RichText::new("CPU measures the machine’s host process. Memory is reported by Linux inside the machine; it is not host memory consumption.").size(11.5).color(design::palette(ui).muted));
+    design::note(
+        ui,
+        "CPU measures the machine’s host process. Memory is reported by Linux inside the machine; it is not host memory consumption.",
+    );
 }
 
 fn chart(

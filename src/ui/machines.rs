@@ -256,22 +256,24 @@ impl Studio {
         });
         ui.add_space(8.0);
         if rows.is_empty() {
-            ui.add_space(20.0);
-            ui.label(RichText::new("No matching machines").color(design::palette(ui).muted));
+            design::note(
+                ui,
+                if self.query.trim().is_empty() && self.state_filter.is_none() {
+                    "No machines yet"
+                } else {
+                    "No matches"
+                },
+            );
         }
         if rows.is_empty() && self.location != Location::Local && !self.cloud.signed_in() {
-            ui.label(
-                RichText::new("Connect your account to include cloud machines.")
-                    .small()
-                    .color(design::palette(ui).muted),
-            );
+            design::note(ui, "Connect your account to include cloud machines.");
             if ui.button("Connect account").clicked() {
                 self.open_settings_section(settings::Section::Account);
             }
             ui.add_space(8.0);
         }
         if self.location != Location::Cloud && !self.inventory_valid {
-            ui.label("Local runtime unavailable");
+            design::note(ui, "Local runtime unavailable");
             if ui.button("Runtime settings").clicked() {
                 self.open_settings_section(settings::Section::Runtime);
             }
