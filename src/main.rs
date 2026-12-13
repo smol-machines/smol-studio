@@ -264,7 +264,7 @@ fn main() -> eframe::Result {
             .with_title("Smol Studio")
             .with_app_id("com.smolmachines.studio")
             .with_inner_size([1080.0, 720.0])
-            .with_min_inner_size([960.0, 640.0])
+            .with_min_inner_size(MIN_WINDOW_SIZE)
             .with_icon(window_icon()),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
@@ -282,6 +282,9 @@ fn main() -> eframe::Result {
         }),
     )
 }
+
+/// Smallest window the layout tests hold every page to.
+pub(crate) const MIN_WINDOW_SIZE: egui::Vec2 = egui::vec2(960.0, 640.0);
 
 /// eframe replaces the macOS application icon with any non-empty icon, so the
 /// bundle's `SmolStudio.icns` stays the Dock icon only when this one is empty.

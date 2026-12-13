@@ -389,10 +389,16 @@ fn image_label(image: &str) -> String {
 
 /// Height of every standard button.
 pub const BUTTON_HEIGHT: f32 = 28.0;
+/// Height of every sidebar and Go to row.
+pub const NAV_ROW_HEIGHT: f32 = 28.0;
+/// Left inset of a row's icon, a group heading and the brand mark, so all
+/// of them start on one line.
+pub const NAV_INSET: f32 = 8.0;
+const NAV_ICON: f32 = 16.0;
 
 pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::Response {
     let response = ui.add_sized(
-        [ui.available_width(), 34.0],
+        [ui.available_width(), NAV_ROW_HEIGHT],
         egui::Button::selectable(selected, "")
             .fill(if selected {
                 palette(ui).base
@@ -417,15 +423,15 @@ pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::
     let rect = response.rect;
     icon(
         ui.painter(),
-        egui::Rect::from_center_size(
-            egui::pos2(rect.left() + 18.0, rect.center().y),
-            Vec2::splat(18.0),
+        egui::Rect::from_min_size(
+            egui::pos2(rect.left() + NAV_INSET, rect.center().y - NAV_ICON / 2.0),
+            Vec2::splat(NAV_ICON),
         ),
         kind,
         color,
     );
     ui.painter().text(
-        egui::pos2(rect.left() + 36.0, rect.center().y),
+        egui::pos2(rect.left() + NAV_INSET + NAV_ICON + 8.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         FontId::proportional(13.0),
@@ -441,7 +447,7 @@ pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::
 /// Separate label and shortcut anchors keep the command switcher aligned on every OS.
 pub fn switcher_button(ui: &mut egui::Ui, shortcut: &str) -> egui::Response {
     let response = ui.add_sized(
-        [ui.available_width(), 30.0],
+        [ui.available_width(), BUTTON_HEIGHT],
         egui::Button::new("")
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::new(1.0, palette(ui).line)),
@@ -451,14 +457,14 @@ pub fn switcher_button(ui: &mut egui::Ui, shortcut: &str) -> egui::Response {
     });
     let rect = response.rect;
     ui.painter().text(
-        rect.left_center() + egui::vec2(10.0, 0.0),
+        rect.left_center() + egui::vec2(NAV_INSET, 0.0),
         egui::Align2::LEFT_CENTER,
         "Go to",
         FontId::proportional(12.0),
         palette(ui).muted,
     );
     ui.painter().text(
-        rect.right_center() - egui::vec2(10.0, 0.0),
+        rect.right_center() - egui::vec2(NAV_INSET, 0.0),
         egui::Align2::RIGHT_CENTER,
         shortcut,
         FontId::proportional(11.0),
@@ -467,12 +473,76 @@ pub fn switcher_button(ui: &mut egui::Ui, shortcut: &str) -> egui::Response {
     response
 }
 
+/// A sidebar group heading, a fixed 16 points tall so every group keeps the same rhythm.
 pub fn nav_group(ui: &mut egui::Ui, label: &str) {
-    ui.horizontal(|ui| {
-        ui.add_space(10.0);
-        ui.label(heading(label, 11.0).color(palette(ui).muted));
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label));
+    ui.painter().text(
+        egui::pos2(rect.left() + NAV_INSET, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        FontId::new(11.0, egui::FontFamily::Name("studio-heading".into())),
+        palette(ui).muted,
+    );
+}
+
+/// The app's mark, name, Preview badge and byline as one block: the badge sits on
+/// the name's baseline and the mark starts on the sidebar rows' inset.
+pub fn brand(ui: &mut egui::Ui) {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Label,
+            true,
+            "smol studio Preview, by smol machines",
+        )
     });
-    ui.add_space(4.0);
+    let colors = palette(ui);
+    let mark = egui::Rect::from_min_size(
+        egui::pos2(rect.left() + NAV_INSET, rect.top()),
+        Vec2::splat(32.0),
+    );
+    ui.painter().image(
+        brand_texture(ui.ctx()).id(),
+        mark,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    let text = |text: &str, font: FontId, color: Color32| {
+        ui.painter().layout_no_wrap(text.to_owned(), font, color)
+    };
+    let name = text(
+        "smol studio",
+        FontId::new(14.0, egui::FontFamily::Name("studio-heading".into())),
+        colors.ink,
+    );
+    let badge = text("Preview", FontId::proportional(10.0), colors.ink);
+    let byline = text("by smol machines", FontId::proportional(11.0), colors.muted);
+    let left = mark.right() + 8.0;
+    let top = rect.center().y - (name.size().y + byline.size().y) / 2.0;
+    let baseline = top + first_baseline(&name);
+    let badge_min = egui::pos2(
+        left + name.size().x + 6.0,
+        baseline - first_baseline(&badge),
+    );
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(badge_min, badge.size()).expand2(egui::vec2(4.0, 1.0)),
+        0,
+        colors.selected,
+    );
+    ui.painter().galley(badge_min, badge, colors.ink);
+    let byline_top = top + name.size().y;
+    ui.painter().galley(egui::pos2(left, top), name, colors.ink);
+    ui.painter()
+        .galley(egui::pos2(left, byline_top), byline, colors.muted);
+}
+
+fn first_baseline(galley: &egui::Galley) -> f32 {
+    galley.rows.first().map_or(0.0, |row| {
+        row.pos.y + row.row.glyphs.first().map_or(0.0, |glyph| glyph.pos.y)
+    })
 }
 
 /// Height of a compact button, used only inside rows and notices.
