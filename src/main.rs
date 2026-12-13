@@ -263,7 +263,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Smol Studio")
             .with_app_id("com.smolmachines.studio")
-            .with_inner_size([1180.0, 860.0])
+            .with_inner_size([1080.0, 720.0])
             .with_min_inner_size([960.0, 640.0])
             .with_icon(window_icon()),
         renderer: eframe::Renderer::Wgpu,

@@ -248,8 +248,11 @@ impl DockerView {
                 );
             }
             ui.add_enabled_ui(self.pending.is_none(), |ui| {
+                let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt(("storage-list-scroll", self.kind.label()))
+                    .auto_shrink([false, false])
+                    .content_margin(edge)
                     .show_rows(ui, 60.0, rows.len(), |ui, range| {
                         for row in &rows[range] {
                             let id = text(row, key(self.kind));
@@ -443,7 +446,8 @@ impl DockerView {
             && references == 0
             && !matches!(details.machines, Some(Err(_)));
         self.resource_tabs(ui, details.users.len() + references);
-        egui::ScrollArea::vertical().id_salt(("resource-details", self.kind.label(), &details.id, self.resource_tab)).auto_shrink([false, false]).show(ui, |ui| {
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
+        egui::ScrollArea::vertical().id_salt(("resource-details", self.kind.label(), &details.id, self.resource_tab)).auto_shrink([false, false]).content_margin(edge).show(ui, |ui| {
             match self.resource_tab {
                 Tab::Overview => {
             if details.kind == Kind::Volumes {

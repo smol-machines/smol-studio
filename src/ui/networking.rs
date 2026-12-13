@@ -353,8 +353,10 @@ impl Studio {
             })
         });
         let mut open = None;
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
+            .content_margin(edge)
             .show(ui, |ui| {
                 ui.label(design::heading("Workloads", 16.0));
                 ui.add_space(6.0);

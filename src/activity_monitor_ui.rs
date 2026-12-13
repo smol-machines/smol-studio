@@ -472,7 +472,7 @@ impl View {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(22),
+                    .inner_margin(design::PAGE_MARGIN),
             )
             .show(ui, |ui| {
                 ui.label(design::heading(
@@ -534,8 +534,11 @@ impl View {
                 }
                 let last = monitor.history.back();
                 ui.add_space(12.0);
+                let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt("resources-page")
+                    .auto_shrink([false, false])
+                    .content_margin(edge)
                     .show(ui, |ui| {
                         let columns = match ui.available_width() {
                             w if w >= 900.0 => 4,

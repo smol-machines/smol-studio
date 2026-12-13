@@ -463,14 +463,17 @@ impl KubernetesView {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).surface)
-                    .inner_margin(12),
+                    .inner_margin(design::LIST_MARGIN),
             )
             .show(ui, |ui| {
                 design::workspace_search(ui, &mut self.query, "Search clusters…");
                 ui.add_space(12.0);
                 let query = self.query.to_lowercase();
+                let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt("cluster-list")
+                    .auto_shrink([false, false])
+                    .content_margin(edge)
                     .show(ui, |ui| {
                         let clusters = self.clusters.clone();
                         let mut visible = clusters
@@ -512,7 +515,7 @@ impl KubernetesView {
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).base)
-                    .inner_margin(24),
+                    .inner_margin(design::PAGE_MARGIN),
             )
             .show(ui, |ui| {
                 if let Some(error) = &self.error {
@@ -810,8 +813,11 @@ impl KubernetesView {
             return;
         }
         let name_width = (ui.available_width() - 310.0).clamp(180.0, 320.0);
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::both()
             .id_salt("kubernetes-resources")
+            .auto_shrink([false, false])
+            .content_margin(edge)
             .show(ui, |ui| {
                 if !matches!(self.tab, DetailTab::Pods | DetailTab::System) {
                     egui::Grid::new("kubernetes-services")

@@ -1453,7 +1453,8 @@ impl DockerView {
             );
             return;
         }
-        egui::ScrollArea::vertical().id_salt("compose-project-detail").auto_shrink([false, false]).show(ui, |ui| {
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
+        egui::ScrollArea::vertical().id_salt("compose-project-detail").auto_shrink([false, false]).content_margin(edge).show(ui, |ui| {
             ui.horizontal(|ui| { design::badge(ui, project.state()); });
             ui.add_space(12.0);
             ui.horizontal_wrapped(|ui| {
@@ -1730,6 +1731,7 @@ impl DockerView {
             }
             return;
         }
+        let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
         egui::ScrollArea::vertical()
             .id_salt((
                 "container-inspector-scroll",
@@ -1737,6 +1739,7 @@ impl DockerView {
                 self.container_tab,
             ))
             .auto_shrink([false, false])
+            .content_margin(edge)
             .show(ui, |ui| match self.container_tab {
                 ContainerTab::Logs | ContainerTab::Files => {}
                 ContainerTab::Mounts => {
@@ -2170,7 +2173,7 @@ impl DockerView {
         {
             history.show(ui);
         } else {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(24)).show(ui,|ui| {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(design::palette(ui).base).inner_margin(design::PAGE_MARGIN)).show(ui,|ui| {
             if cfg!(windows){ui.label("The Docker API is available on macOS and Linux. Local and cloud machines are available on Windows.");return;}
             if self.kind == Kind::Images && self.build_image.is_some() {
                 self.build_image_form(ui, runtime, frame);
