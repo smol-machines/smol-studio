@@ -55,7 +55,9 @@ impl Editor {
         let mut action = None;
         ui.collapsing("Folders shared until stop", |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                if (!self.requested && enabled) || ui.small_button("Reload folders").clicked() {
+                if (!self.requested && enabled)
+                    || crate::design::small_button(ui, "Reload folders").clicked()
+                {
                     self.folders = None;
                     self.requested = true;
                     action = Some(Access::Folders);
@@ -72,7 +74,7 @@ impl Editor {
                             } else {
                                 "Read and write"
                             });
-                            if ui.small_button("Unshare").clicked() {
+                            if crate::design::small_button(ui, "Unshare").clicked() {
                                 action = Some(Access::Unshare(folder.target.clone()));
                             }
                         });
@@ -87,7 +89,7 @@ impl Editor {
                     ui.label("Host folder");
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut folder.host).desired_width(180.0));
-                        if ui.button("Browse…").clicked() {
+                        if ui.button("Browse").clicked() {
                             self.picker.open_folder(frame, &folder.host, ui.ctx());
                         }
                     });
@@ -113,7 +115,7 @@ impl Editor {
                         self.picker = FilePicker::default();
                         self.share = None;
                     }
-                } else if ui.button("Share folder…").clicked() {
+                } else if ui.button("Share folder").clicked() {
                     self.share = Some(SharedFolder {
                         host: String::new(),
                         guest: "/mnt/project".into(),
@@ -191,7 +193,7 @@ pub fn bindings(ui: &mut egui::Ui, credentials: &mut Vec<Credential>) {
                     ui.add(egui::TextEdit::singleline(&mut c.variable).hint_text("API_TOKEN"));
                     ui.label("Allowed HTTPS host");
                     ui.add(egui::TextEdit::singleline(&mut c.host).hint_text("api.example.com"));
-                    if ui.small_button("Remove credential").clicked() {
+                    if crate::design::small_button(ui, "Remove credential").clicked() {
                         remove = Some(i);
                     }
                     ui.separator();

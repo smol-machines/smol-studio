@@ -325,7 +325,10 @@ pub fn icon_button(
     label: &str,
     enabled: bool,
 ) -> egui::Response {
-    let response = ui.add_enabled(enabled, egui::Button::new("").min_size(Vec2::splat(30.0)));
+    let response = ui.add_enabled(
+        enabled,
+        egui::Button::new("").min_size(Vec2::splat(BUTTON_HEIGHT)),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Button, enabled && ui.is_enabled(), label)
     });
@@ -383,6 +386,9 @@ fn image_label(image: &str) -> String {
         image.to_owned()
     }
 }
+
+/// Height of every standard button.
+pub const BUTTON_HEIGHT: f32 = 28.0;
 
 pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::Response {
     let response = ui.add_sized(
@@ -447,7 +453,7 @@ pub fn switcher_button(ui: &mut egui::Ui, shortcut: &str) -> egui::Response {
     ui.painter().text(
         rect.left_center() + egui::vec2(10.0, 0.0),
         egui::Align2::LEFT_CENTER,
-        "Go to…",
+        "Go to",
         FontId::proportional(12.0),
         palette(ui).muted,
     );
@@ -469,11 +475,25 @@ pub fn nav_group(ui: &mut egui::Ui, label: &str) {
     ui.add_space(4.0);
 }
 
+/// Height of a compact button, used only inside rows and notices.
+pub const SMALL_BUTTON_HEIGHT: f32 = 24.0;
+
 pub fn primary<'a>(ui: &egui::Ui, label: &'a str) -> egui::Button<'a> {
     egui::Button::new(RichText::new(label).color(palette(ui).on_accent))
         .fill(palette(ui).accent)
         .stroke(Stroke::NONE)
-        .min_size(egui::vec2(0.0, 32.0))
+        .min_size(egui::vec2(0.0, BUTTON_HEIGHT))
+}
+
+/// egui's small buttons are only as tall as their text; ours keep a 24 point target.
+pub fn compact(button: egui::Button<'_>) -> egui::Button<'_> {
+    button
+        .small()
+        .min_size(egui::vec2(0.0, SMALL_BUTTON_HEIGHT))
+}
+
+pub fn small_button<'a>(ui: &mut egui::Ui, label: impl egui::IntoAtoms<'a>) -> egui::Response {
+    ui.add(compact(egui::Button::new(label)))
 }
 
 /// Navigation tabs retain button focus and accessibility while using a quiet underline.
@@ -1108,8 +1128,8 @@ pub fn theme(ctx: &egui::Context) {
                 FontId::new(18.0, egui::FontFamily::Name("studio-heading".into())),
             );
             style.spacing.item_spacing = Vec2::new(8.0, 6.0);
-            style.spacing.button_padding = Vec2::new(11.0, 6.0);
-            style.spacing.interact_size.y = 30.0;
+            style.spacing.button_padding = Vec2::new(12.0, 4.0);
+            style.spacing.interact_size.y = BUTTON_HEIGHT;
             style.spacing.window_margin = egui::Margin::same(16);
             style.visuals.override_text_color = Some(colors.ink);
             style.visuals.hyperlink_color = colors.ink;
@@ -1275,6 +1295,31 @@ mod appearance_tests {
             assert!(button.height() >= spacing.interact_size.y, "{button:?}");
         }
         assert!(copy.top() - bounds(&output, "engine detail").bottom() >= spacing.item_spacing.y);
+    }
+
+    #[test]
+    fn standard_buttons_share_one_height_and_compact_buttons_another() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        let mut heights = vec![];
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            ui.horizontal(|ui| {
+                heights.push(ui.button("Run container").rect.height());
+                heights.push(ui.add(primary(ui, "Open project")).rect.height());
+                heights.push(ui.menu_button("More", |_| {}).response.rect.height());
+                heights.push(small_button(ui, "Copy").rect.height());
+            });
+        });
+        output.textures_delta.clear();
+        assert_eq!(
+            heights,
+            [
+                BUTTON_HEIGHT,
+                BUTTON_HEIGHT,
+                BUTTON_HEIGHT,
+                SMALL_BUTTON_HEIGHT
+            ]
+        );
     }
 
     #[test]

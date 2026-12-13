@@ -91,7 +91,7 @@ impl DockerView {
             if matches!(state, "running" | "paused" | "restarting") {
                 entry.add("Stop", &target, Verb::Stop, ready);
                 if state == "running" {
-                    entry.add("Force stop…", &target, Verb::ForceStop, ready);
+                    entry.add("Force stop", &target, Verb::ForceStop, ready);
                 }
             }
             if state == "paused" {

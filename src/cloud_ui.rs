@@ -738,7 +738,7 @@ impl CloudView {
                     && ui
                         .add_enabled(
                             identity.allows("machine:create") && identity.allows("machine:read"),
-                            egui::Button::new("Move to this computer…"),
+                            egui::Button::new("Move to this computer"),
                         )
                         .clicked()
                 {
@@ -764,7 +764,7 @@ impl CloudView {
                             .add_enabled(
                                 identity.allows("machine:delete"),
                                 egui::Button::new(
-                                    RichText::new("Delete machine…").color(design::palette(ui).red),
+                                    RichText::new("Delete machine").color(design::palette(ui).red),
                                 ),
                             )
                             .clicked()
@@ -886,7 +886,7 @@ impl CloudView {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             design::eyebrow(ui, "MACHINE ID");
-                            if ui.small_button("Copy").clicked() {
+                            if design::small_button(ui, "Copy").clicked() {
                                 ctx.copy_text(machine.id.clone());
                             }
                         });

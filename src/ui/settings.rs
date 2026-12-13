@@ -315,7 +315,7 @@ impl Studio {
                     }
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Choose file…").clicked() {
+                        if ui.button("Choose file").clicked() {
                             self.settings_picker
                                 .open_executable(frame, &self.runtime_path, ctx);
                         }
@@ -328,7 +328,7 @@ impl Studio {
                             self.settings_feedback = None;
                         }
 
-                        if ui.small_button("Copy path").clicked() {
+                        if design::small_button(ui, "Copy path").clicked() {
                             ctx.copy_text(self.runtime_path.clone());
                         }
                     });
@@ -389,7 +389,7 @@ impl Studio {
             if ui
                 .add_enabled(
                     !checking && !picking,
-                    egui::Button::new("Installed Studio versions…"),
+                    egui::Button::new("Installed Studio versions"),
                 )
                 .clicked()
             {
@@ -408,7 +408,7 @@ impl Studio {
                 )
                 .wrap(),
             );
-            if ui.small_button("Copy current path").clicked() {
+            if design::small_button(ui, "Copy current path").clicked() {
                 ctx.copy_text(self.runtime.executable.to_string_lossy().into_owned());
             }
             if let Some(path) = &self.runtime.state_dir {

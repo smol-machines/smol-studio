@@ -142,7 +142,7 @@ fn main() {
     );
     assert_eq!(
         status_menu.itemAtIndex(5).unwrap().title().to_string(),
-        "Settings…"
+        "Settings"
     );
     assert_eq!(
         status_menu.itemAtIndex(7).unwrap().title().to_string(),
@@ -217,7 +217,7 @@ fn main() {
         assert_eq!(item.title().to_string(), title);
     }
     let settings = app_menu.itemAtIndex(1).unwrap();
-    assert_eq!(settings.title().to_string(), "Settings…");
+    assert_eq!(settings.title().to_string(), "Settings");
     assert_eq!(settings.keyEquivalent().to_string(), ",");
     assert_ne!(
         quit.action(),
@@ -227,7 +227,7 @@ fn main() {
     let edit = bar.itemAtIndex(1).unwrap().submenu().unwrap();
     let find_index = edit.numberOfItems() - 1;
     let find = edit.itemAtIndex(find_index).unwrap();
-    assert_eq!(find.title().to_string(), "Find…");
+    assert_eq!(find.title().to_string(), "Find");
     assert_eq!(find.keyEquivalent().to_string(), "f");
     let view = bar.itemAtIndex(2).unwrap().submenu().unwrap();
     let window = bar.itemAtIndex(3).unwrap().submenu().unwrap();
@@ -407,7 +407,7 @@ fn main() {
     let mut entry = Entry::new("same-name", "Local", "stopped");
     entry.add("Start", &target, Verb::Start, true);
     entry.add("Stop", &target, Verb::Stop, false);
-    entry.add("Force stop…", &target, Verb::ForceStop, false);
+    entry.add("Force stop", &target, Verb::ForceStop, false);
     let snapshot = Snapshot {
         virtual_machines: vec![entry],
         containers: vec![Entry::notice("Updating containers…")],
@@ -424,7 +424,7 @@ fn main() {
     assert_eq!(virtual_machines.title().to_string(), "Virtual Machines");
     assert_eq!(
         virtual_machines.itemAtIndex(0).unwrap().title().to_string(),
-        "Open virtual machines…"
+        "Open virtual machines"
     );
     let workload = virtual_machines.itemAtIndex(2).unwrap().submenu().unwrap();
     let original_item = virtual_machines.itemAtIndex(2).unwrap();

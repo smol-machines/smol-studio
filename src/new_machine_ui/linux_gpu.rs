@@ -86,7 +86,7 @@ impl Setup {
         ui.label("Guest Vulkan needs virglrenderer and a host Vulkan driver.");
         if let Some(args) = install_command() {
             if Path::new("/usr/bin/pkexec").is_file() {
-                if ui.button("Install Vulkan libraries…").clicked() {
+                if ui.button("Install Vulkan libraries").clicked() {
                     let (tx, rx) = mpsc::channel();
                     self.installer = Some(rx);
                     let ctx = ui.ctx().clone();
@@ -113,7 +113,7 @@ impl Setup {
         if let Some(message) = &self.message {
             ui.label(message);
         }
-        if ui.small_button("Check again").clicked() {
+        if crate::design::small_button(ui, "Check again").clicked() {
             self.available = None;
             self.message = None;
         }
