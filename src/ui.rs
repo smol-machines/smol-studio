@@ -648,7 +648,7 @@ impl Studio {
         use smol_studio::docker::Kind;
         egui::Panel::left("navigation")
             .resizable(false)
-            .default_size(184.0)
+            .default_size(design::SIDEBAR_WIDTH)
             .frame(
                 egui::Frame::new()
                     .fill(design::palette(ui).sidebar)
@@ -927,9 +927,11 @@ impl Studio {
         ui.add_space(16.0);
         match self.tab {
             Tab::Usage => {
+                let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt(("machine-detail", &m.name, self.tab))
                     .auto_shrink([false, false])
+                    .content_margin(edge)
                     .show(ui, |ui| crate::usage_ui::show(ui, &self.usage, &m));
             }
             Tab::Files => {
@@ -1056,9 +1058,11 @@ impl Studio {
             }
 
             Tab::Overview => {
+                let edge = design::reach_panel_edge(ui, design::PAGE_MARGIN);
                 egui::ScrollArea::vertical()
                     .id_salt(("machine-detail", &m.name, self.tab))
                     .auto_shrink([false, false])
+                    .content_margin(edge)
                     .show(ui, |ui| self.machine_overview(ui, frame, &m, enabled));
             }
 
@@ -1750,7 +1754,7 @@ impl eframe::App for Studio {
                     .frame(
                         egui::Frame::new()
                             .fill(design::palette(ui).base)
-                            .inner_margin(20),
+                            .inner_margin(design::PAGE_MARGIN),
                     )
                     .show(ui, |ui| self.networking_overview(ui));
             }
@@ -1793,7 +1797,7 @@ impl eframe::App for Studio {
                     .frame(
                         egui::Frame::new()
                             .fill(design::palette(ui).base)
-                            .inner_margin(24),
+                            .inner_margin(design::PAGE_MARGIN),
                     )
                     .show(ui, |ui| {
                         if self.selected_cloud && self.cloud.selected().is_some() {

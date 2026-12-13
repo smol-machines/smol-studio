@@ -110,8 +110,11 @@ impl DockerView {
             if self.pending.is_some() {
                 ui.disable();
             }
+            let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
             egui::ScrollArea::vertical()
                 .id_salt("container-list-scroll")
+                .auto_shrink([false, false])
+                .content_margin(edge)
                 .show_rows(ui, 60.0, visible.len(), |ui, range| {
                     for entry in &visible[range] {
                         match *entry {

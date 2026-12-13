@@ -121,30 +121,34 @@ impl Studio {
                 ui.weak("Local inventory unavailable");
             }
             ui.add_space(8.0);
-            egui::ScrollArea::vertical().show_rows(ui, 60.0, rows.len(), |ui, range| {
-                for r in &rows[range] {
-                    let selected = self
-                        .workload_selection
-                        .as_ref()
-                        .is_some_and(|(cloud, id)| *cloud == r.cloud && id == &r.id);
-                    if design::resource_row(
-                        ui,
-                        selected,
-                        &r.name,
-                        &r.subtitle,
-                        "",
-                        if images {
-                            Icon::Image
-                        } else {
-                            Icon::Containers
-                        },
-                    )
-                    .clicked()
-                    {
-                        self.workload_selection = Some((r.cloud, r.id.clone()));
+            let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .content_margin(edge)
+                .show_rows(ui, 60.0, rows.len(), |ui, range| {
+                    for r in &rows[range] {
+                        let selected = self
+                            .workload_selection
+                            .as_ref()
+                            .is_some_and(|(cloud, id)| *cloud == r.cloud && id == &r.id);
+                        if design::resource_row(
+                            ui,
+                            selected,
+                            &r.name,
+                            &r.subtitle,
+                            "",
+                            if images {
+                                Icon::Image
+                            } else {
+                                Icon::Containers
+                            },
+                        )
+                        .clicked()
+                        {
+                            self.workload_selection = Some((r.cloud, r.id.clone()));
+                        }
                     }
-                }
-            });
+                });
         });
         if next != location {
             self.set_workload_location(kind, next);
@@ -152,7 +156,11 @@ impl Studio {
             return;
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(colors.base).inner_margin(24))
+            .frame(
+                egui::Frame::new()
+                    .fill(colors.base)
+                    .inner_margin(design::PAGE_MARGIN),
+            )
             .show(ui, |ui| {
                 if let Some((false, id)) = &self.workload_selection {
                     let Some(row) = rows.iter().find(|r| !r.cloud && r.id == *id) else {

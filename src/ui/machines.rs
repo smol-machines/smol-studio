@@ -267,7 +267,11 @@ impl Studio {
             Target::Local(name) => !self.selected_cloud && self.selected.as_ref() == Some(name),
             Target::Cloud(id) => self.selected_cloud && self.cloud.selected() == Some(id.as_str()),
         });
-        let mut list = egui::ScrollArea::vertical().id_salt("machine_inventory");
+        let edge = design::reach_panel_edge(ui, design::LIST_MARGIN);
+        let mut list = egui::ScrollArea::vertical()
+            .id_salt("machine_inventory")
+            .auto_shrink([false, false])
+            .content_margin(edge);
         if position != self.selected_row_position
             && let Some(index) = position
         {

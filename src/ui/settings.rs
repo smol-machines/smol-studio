@@ -118,31 +118,19 @@ impl Studio {
     }
 
     pub(super) fn settings_page(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(design::palette(ui).base)
-                    .inner_margin(22),
-            )
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("studio-settings-page")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width().min(820.0));
-                        let heading = ui.label(design::heading("Settings", 26.0));
-                        if matches!(self.settings_scroll_to, Some(Section::Appearance)) {
-                            heading.scroll_to_me(Some(egui::Align::TOP));
-                        }
-                        ui.add_space(18.0);
-                        #[cfg(target_os = "linux")]
-                        if self.installation.open {
-                            self.installation.show(ui);
-                            return;
-                        }
-                        self.settings_content(ui, frame);
-                    });
-            });
+        design::page(ui, "studio-settings-page", |ui| {
+            let heading = ui.label(design::heading("Settings", 26.0));
+            if matches!(self.settings_scroll_to, Some(Section::Appearance)) {
+                heading.scroll_to_me(Some(egui::Align::TOP));
+            }
+            ui.add_space(18.0);
+            #[cfg(target_os = "linux")]
+            if self.installation.open {
+                self.installation.show(ui);
+                return;
+            }
+            self.settings_content(ui, frame);
+        });
     }
 
     fn settings_content(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
