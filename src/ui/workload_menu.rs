@@ -107,7 +107,7 @@ impl Studio {
         }
     }
 
-    fn workload_menu_action(&mut self, ctx: &egui::Context, action: Action) -> bool {
+    pub(super) fn workload_menu_action(&mut self, ctx: &egui::Context, action: Action) -> bool {
         // Resolve the exact identity again after queued native input, account/runtime
         // changes, inventory completions and modal guards have been processed.
         if !self.workload_menu().permits(&action) {
