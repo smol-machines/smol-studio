@@ -196,6 +196,17 @@ pub const NAV_ROW_HEIGHT: f32 = 32.0;
 pub const NAV_INSET: f32 = 8.0;
 
 pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::Response {
+    nav_with_detail(ui, selected, kind, label, "")
+}
+
+/// A navigation row with muted `detail` at its right; the label is clipped short of it.
+pub fn nav_with_detail(
+    ui: &mut egui::Ui,
+    selected: bool,
+    kind: Icon,
+    label: &str,
+    detail: &str,
+) -> egui::Response {
     let response = ui.add_sized(
         [ui.available_width(), NAV_ROW_HEIGHT],
         egui::Button::selectable(selected, "")
@@ -229,7 +240,16 @@ pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::
         kind,
         color,
     );
-    ui.painter().text(
+    let detail = ui.painter().text(
+        rect.right_center() - Vec2::new(12.0, 0.0),
+        egui::Align2::RIGHT_CENTER,
+        detail,
+        FontId::proportional(12.0),
+        palette(ui).muted,
+    );
+    let mut label_space = rect;
+    label_space.max.x = (detail.left() - 12.0).max(rect.left());
+    ui.painter().with_clip_rect(label_space).text(
         egui::pos2(rect.left() + NAV_INSET + ICON_SIZE + 8.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,

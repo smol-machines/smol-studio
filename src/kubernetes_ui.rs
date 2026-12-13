@@ -144,6 +144,28 @@ impl KubernetesView {
             .unwrap_or(&self.activity)
     }
 
+    pub(crate) fn cluster_names(&self) -> impl Iterator<Item = &str> {
+        self.clusters.iter().map(|cluster| cluster.name.as_str())
+    }
+
+    /// Selects a cluster as clicking its row does.
+    pub(crate) fn open_cluster(&mut self, ctx: &egui::Context, runtime: &Runtime, name: &str) {
+        if self.foreground_available()
+            && self.selected.as_deref() != Some(name)
+            && self.clusters.iter().any(|cluster| cluster.name == name)
+        {
+            self.selected = Some(name.into());
+            self.details = None;
+            self.submit(
+                ctx,
+                runtime,
+                Action::Refresh {
+                    selected: self.selected.clone(),
+                },
+            );
+        }
+    }
+
     fn foreground_available(&self) -> bool {
         self.agent.is_none()
             && self
@@ -495,17 +517,8 @@ impl KubernetesView {
                                     Icon::Kubernetes,
                                 )
                                 .clicked()
-                                    && !selected
                                 {
-                                    self.selected = Some(cluster.name.clone());
-                                    self.details = None;
-                                    self.submit(
-                                        &ctx,
-                                        runtime,
-                                        Action::Refresh {
-                                            selected: self.selected.clone(),
-                                        },
-                                    );
+                                    self.open_cluster(&ctx, runtime, &cluster.name);
                                 }
                             });
                         }
