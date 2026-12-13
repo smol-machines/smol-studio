@@ -769,14 +769,25 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, options:
         });
 }
 
+/// Labels sit in one column, so every value in a card starts on the same edge.
+const PROPERTY_LABEL_WIDTH: f32 = 176.0;
+
 pub fn property(ui: &mut egui::Ui, label: &str, value: &str) {
     ui.horizontal(|ui| {
         ui.set_min_height(28.0);
-        ui.label(RichText::new(label).size(13.0).color(palette(ui).muted));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(egui::Label::new(RichText::new(value).size(13.0)).truncate())
-                .on_hover_text(value);
-        });
+        ui.allocate_ui_with_layout(
+            Vec2::new(PROPERTY_LABEL_WIDTH, 28.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(PROPERTY_LABEL_WIDTH);
+                ui.add(
+                    egui::Label::new(RichText::new(label).size(13.0).color(palette(ui).muted))
+                        .truncate(),
+                );
+            },
+        );
+        ui.add(egui::Label::new(RichText::new(value).size(13.0)).truncate())
+            .on_hover_text(value);
     });
 }
 
@@ -1485,6 +1496,39 @@ mod appearance_tests {
         for left in short.into_iter().chain(long) {
             assert!((left - edge).abs() < 0.5, "{short:?} {long:?} {edge}");
         }
+    }
+
+    #[test]
+    fn property_values_start_on_one_edge_whatever_the_label_length() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        ctx.enable_accesskit();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            ui.set_width(440.0);
+            property(ui, "To", "Team · Smol Cloud");
+            property(ui, "When cloud idles", "Save memory and pause");
+            property(ui, "Resources", "2 CPUs · 4.0 GiB");
+        });
+        output.textures_delta.clear();
+        let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+        let left = |text: &str| {
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.value().or(n.label()) == Some(text))
+                .unwrap_or_else(|| panic!("{text} missing"));
+            node.bounds().unwrap().x0
+        };
+        let edges = [
+            left("Team · Smol Cloud"),
+            left("Save memory and pause"),
+            left("2 CPUs · 4.0 GiB"),
+        ];
+        assert!(
+            edges.iter().all(|x| (x - edges[0]).abs() < 0.5),
+            "{edges:?}"
+        );
+        assert!(edges[0] > left("When cloud idles"), "{edges:?}");
     }
 
     #[test]
