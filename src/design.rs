@@ -938,33 +938,47 @@ pub fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
     );
 }
 
-pub fn notice(ui: &mut egui::Ui, message: &str) {
+fn notice_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::new()
         .fill(palette(ui).error_background)
         .inner_margin(12)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(message).color(palette(ui).red)).wrap());
-        });
+}
+
+pub fn notice(ui: &mut egui::Ui, message: &str) {
+    notice_frame(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add(egui::Label::new(RichText::new(message).color(palette(ui).red)).wrap());
+    });
 }
 
 pub fn error_notice(ui: &mut egui::Ui, title: &str, detail: &str) {
-    egui::Frame::new()
-        .fill(palette(ui).error_background)
-        .inner_margin(12)
+    notice_frame(ui).show(ui, |ui| error_notice_body(ui, title, detail));
+}
+
+/// An error notice whose follow-up actions sit in one row inside its frame.
+pub fn error_notice_with<R>(
+    ui: &mut egui::Ui,
+    title: &str,
+    detail: &str,
+    actions: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    notice_frame(ui)
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(title).color(palette(ui).red));
-            ui.collapsing("Details", |ui| {
-                ui.add(
-                    egui::Label::new(RichText::new(detail).size(12.0).color(palette(ui).muted))
-                        .wrap(),
-                );
-                if ui.small_button("Copy error").clicked() {
-                    ui.ctx().copy_text(detail.to_owned());
-                }
-            });
-        });
+            error_notice_body(ui, title, detail);
+            ui.horizontal(actions).inner
+        })
+        .inner
+}
+
+fn error_notice_body(ui: &mut egui::Ui, title: &str, detail: &str) {
+    ui.set_width(ui.available_width());
+    ui.label(RichText::new(title).color(palette(ui).red));
+    ui.collapsing("Details", |ui| {
+        ui.add(egui::Label::new(RichText::new(detail).size(12.0).color(palette(ui).muted)).wrap());
+        if ui.button("Copy error").clicked() {
+            ui.ctx().copy_text(detail.to_owned());
+        }
+    });
 }
 
 /// The same licensed Inter font and monochrome tokens as smolmachines.com.
@@ -1137,6 +1151,73 @@ mod appearance_tests {
             );
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn notice_actions_sit_inside_the_notice_at_control_height() {
+        let ctx = egui::Context::default();
+        theme(&ctx);
+        ctx.enable_accesskit();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let run = |events| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                error_notice_with(ui, "Request failed.", "engine detail", |ui| {
+                    ui.button("Dismiss")
+                });
+            });
+            output.textures_delta.clear();
+            output
+        };
+        let bounds = |output: &egui::FullOutput, text: &str| {
+            let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.label().or(n.value()) == Some(text))
+                .unwrap_or_else(|| panic!("{text} missing"));
+            let b = node.bounds().unwrap();
+            egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            )
+        };
+        let pos = bounds(&run(vec![]), "Details").center();
+        run(vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        let output = run(vec![]);
+        let notice = Palette::for_theme(egui::Theme::Light).error_background;
+        let frame = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.fill == notice => Some(r.rect),
+                _ => None,
+            })
+            .unwrap();
+        let spacing = ctx.style_of(egui::Theme::Light).spacing.clone();
+        let copy = bounds(&output, "Copy error");
+        for button in [copy, bounds(&output, "Dismiss")] {
+            assert!(frame.contains_rect(button), "{button:?} outside {frame:?}");
+            assert!(button.height() >= spacing.interact_size.y, "{button:?}");
+        }
+        assert!(copy.top() - bounds(&output, "engine detail").bottom() >= spacing.item_spacing.y);
     }
 
     #[test]

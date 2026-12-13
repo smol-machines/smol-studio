@@ -121,8 +121,12 @@ impl CloudView {
                     });
                     if let Some(error) = &self.create_error {
                         ui.add_space(12.0);
-                        design::error_notice(ui, "Machine could not be created.", error);
-                        if !self.valid && !self.pending && ui.button("Refresh account").clicked() {
+                        let title = "Machine could not be created.";
+                        if self.valid || self.pending {
+                            design::error_notice(ui, title, error);
+                        } else if design::error_notice_with(ui, title, error, |ui| {
+                            ui.button("Refresh account").clicked()
+                        }) {
                             self.refresh();
                         }
                     }

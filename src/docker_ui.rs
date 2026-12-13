@@ -1809,12 +1809,12 @@ impl DockerView {
                     if let Some((id, warning)) = &self.run_warning
                         && id == &details.id
                     {
-                        design::error_notice(
+                        if design::error_notice_with(
                             ui,
                             "Container created; startup needs attention.",
                             warning,
-                        );
-                        if ui.small_button("Dismiss notice").clicked() {
+                            |ui| ui.button("Dismiss notice").clicked(),
+                        ) {
                             self.run_warning = None;
                         }
                         ui.add_space(12.0);

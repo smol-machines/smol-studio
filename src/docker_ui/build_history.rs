@@ -219,8 +219,12 @@ impl View {
                             output.show(ui, build, &mut self.raw, &mut self.slowest)
                         }
                         Some(Err(error)) => {
-                            design::error_notice(ui, "Could not load build output.", error);
-                            retry = ui.button("Retry").clicked();
+                            retry = design::error_notice_with(
+                                ui,
+                                "Could not load build output.",
+                                error,
+                                |ui| ui.button("Retry").clicked(),
+                            );
                         }
                         None => {
                             ui.spinner();
