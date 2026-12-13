@@ -2,7 +2,7 @@
 # Assemble the native provider from a fixed revision, without a user installation.
 set -euo pipefail
 output=${1:?Pass an output directory}
-revision=a52d3eaacdb437e33e895780364d11a660ea25ea
+revision=c2108e5c757a9afcd955f228507b20328d1e22e6
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 work=$(mktemp -d)

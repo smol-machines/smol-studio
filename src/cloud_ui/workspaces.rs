@@ -8,7 +8,9 @@ pub(super) struct Panel {
     pub items: Option<Vec<smol_cloud::workspaces::Workspace>>,
     pub mounted: Vec<(String, PathBuf)>,
     pub message: Option<String>,
+    pub status: std::collections::BTreeMap<String, String>,
     pub name: String,
+    pub remember: bool,
 }
 
 impl CloudView {
@@ -47,7 +49,8 @@ impl CloudView {
                 }
             });
             if let Some(items) = &panel.items {
-                ui.small("Keep Studio open while mounted. Unmount before switching machines.");
+                ui.small("Keep Studio open while mounted. One machine can write at a time. Mounting for edits requests a transfer.");
+                ui.checkbox(&mut panel.remember,"Reopen new mounts when Studio starts").on_hover_text("Unmount to forget a folder. Reopening never takes ownership from another machine.");
                 if writable {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(
@@ -68,7 +71,7 @@ impl CloudView {
                         .find(|(name, _)| *name == item.name)
                         .map(|(_, path)| path.as_path());
                     ui.push_id(&item.name, |ui| {
-                        if let Some(action) = workspace_row(ui, item, path, writable) {
+                        if let Some(action) = workspace_row(ui, item, path, writable,panel.remember,panel.status.get(&item.name).map(String::as_str)) {
                             op = Some(action);
                         }
                     });
@@ -90,6 +93,8 @@ fn workspace_row(
     item: &smol_cloud::workspaces::Workspace,
     path: Option<&std::path::Path>,
     writable: bool,
+    remember: bool,
+    status: Option<&str>,
 ) -> Option<Operation> {
     let mut op = None;
     ui.horizontal_wrapped(|ui| {
@@ -97,21 +102,43 @@ fn workspace_row(
         ui.small(format!("{} bytes stored", item.stored_bytes));
         if let Some(path) = path {
             ui.label(path.display().to_string());
-            for (label, action) in [("Publish", "flush"), ("Unmount", "unmount")] {
+            let status = status.unwrap_or("Checking access…");
+            ui.small(status);
+            for (label, action) in [
+                ("Make writable", "take"),
+                ("Publish", "flush"),
+                ("Unmount", "unmount"),
+            ] {
+                if (action == "take" && (!writable || !status.starts_with("Reader ·")))
+                    || (action == "flush" && !status.starts_with("Writer ·"))
+                {
+                    continue;
+                }
                 if ui.button(label).clicked() {
                     op = Some(Operation::Control(item.name.clone(), action));
                 }
             }
-        } else if writable
-            && ui
-                .button("Mount…")
-                .on_hover_text("Choose an empty folder. Mighty targets 20 GiB of local cache.")
-                .clicked()
-            && let Some(folder) = rfd::FileDialog::new()
-                .set_title("Choose an empty mount folder")
-                .pick_folder()
-        {
-            op = Some(Operation::Mount(item.name.clone(), folder));
+        } else {
+            for (reader, label) in [(false, "Mount for edits…"), (true, "Read only…")] {
+                if (reader && cfg!(windows)) || (!reader && !writable) {
+                    continue;
+                }
+                if ui
+                    .button(label)
+                    .on_hover_text("Choose an empty folder. Mighty targets 20 GiB of local cache.")
+                    .clicked()
+                    && let Some(folder) = rfd::FileDialog::new()
+                        .set_title("Choose an empty mount folder")
+                        .pick_folder()
+                {
+                    op = Some(Operation::Mount(
+                        item.name.clone(),
+                        folder,
+                        reader,
+                        remember,
+                    ));
+                }
+            }
         }
     });
     op

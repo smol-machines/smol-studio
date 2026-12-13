@@ -233,8 +233,15 @@ impl CloudView {
     }
     pub fn logic(&mut self, ctx: &egui::Context, active: bool) {
         while let Ok(event) = self.worker.events.try_recv() {
+            if let Event::WorkspaceStatus(tenant, name, status) = event {
+                if self.workspaces.tenant == tenant {
+                    self.workspaces.status.insert(name, status);
+                }
+                continue;
+            }
             if let Event::WorkspaceStopped(tenant, name) = event {
                 if self.workspaces.tenant == tenant {
+                    self.workspaces.status.remove(&name);
                     self.workspaces.mounted.retain(|(n, _)| *n != name);
                     self.workspaces.message = Some(format!(
                         "{name} stopped. Check the last publish before switching machines."
@@ -306,6 +313,7 @@ impl CloudView {
                     }
                 }
                 Event::TransferStarted { .. }
+                | Event::WorkspaceStatus(..)
                 | Event::WorkspaceStopped(..)
                 | Event::ReturnProgress(_)
                 | Event::MoveProgress(_)

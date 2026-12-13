@@ -154,6 +154,7 @@ pub enum OutputKind {
 }
 
 pub enum Event {
+    WorkspaceStatus(String, String, String),
     WorkspaceStopped(String, String),
     Workspaces {
         tenant: String,
@@ -440,6 +441,7 @@ fn segment(id: &str) -> Result<&str> {
 }
 struct Backend {
     mounts: Vec<workspaces::Active>,
+    workspace_account: Option<(String, String, String)>,
     transfer_started:
         Option<Box<dyn FnMut(crate::machine_transfer::TransferRecord, &'static str) + Send>>,
     apps: crate::app_routes::Shared,
@@ -471,6 +473,7 @@ impl Backend {
         let transfer_root = crate::preferences::directory()?.join("transfers");
         Ok(Self {
             mounts: Vec::new(),
+            workspace_account: None,
             transfer_started: None,
             apps: crate::app_routes::Shared::default(),
             app_tenant: None,
@@ -663,6 +666,7 @@ impl Backend {
             self.fail_cloud_apps(&error);
             snapshot.warnings.push(format!("App access: {error}"));
         }
+        self.reopen_workspaces(&identity, &mut snapshot.warnings);
         Ok(Event::Snapshot {
             tenant,
             snapshot: Box::new(snapshot),

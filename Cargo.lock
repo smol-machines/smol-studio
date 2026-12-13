@@ -4287,7 +4287,7 @@ dependencies = [
 [[package]]
 name = "smol-cloud"
 version = "1.40.14"
-source = "git+https://github.com/smol-machines/smol.git?rev=2d37c90623ab376dd899497970ab44156f586dac#2d37c90623ab376dd899497970ab44156f586dac"
+source = "git+https://github.com/smol-machines/smol.git?rev=f1fe0b0cefcb3204475eaedefc997116ad579df7#f1fe0b0cefcb3204475eaedefc997116ad579df7"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4385,7 +4385,7 @@ dependencies = [
 [[package]]
 name = "smolmachines"
 version = "1.40.14"
-source = "git+https://github.com/smol-machines/smol.git?rev=2d37c90623ab376dd899497970ab44156f586dac#2d37c90623ab376dd899497970ab44156f586dac"
+source = "git+https://github.com/smol-machines/smol.git?rev=f1fe0b0cefcb3204475eaedefc997116ad579df7#f1fe0b0cefcb3204475eaedefc997116ad579df7"
 dependencies = [
  "flate2",
  "futures-util",
