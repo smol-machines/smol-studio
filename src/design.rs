@@ -1,6 +1,8 @@
 //! Shared native UI primitives, icons and typography.
 use eframe::egui::{self, Color32, FontId, RichText, Stroke, Vec2};
 
+mod lucide;
+
 /// Semantic colors shared by both native system appearances.
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -107,6 +109,7 @@ pub enum Icon {
     Build,
     Activity,
     Help,
+    Home,
     Machine,
     Cloud,
     Containers,
@@ -117,214 +120,45 @@ pub enum Icon {
     File,
     Network,
     Kubernetes,
-}
-
-pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color32) {
-    let r = rect.shrink(2.0);
-    let stroke = Stroke::new(1.5, color);
-    let point = |x: f32, y: f32| r.min + egui::vec2(x * r.width(), y * r.height());
-    match kind {
-        Icon::Build => {
-            for y in [0.32, 0.57, 0.82] {
-                painter.add(egui::Shape::line(
-                    vec![point(0.04, y), point(0.5, y + 0.17), point(0.96, y)],
-                    stroke,
-                ));
-            }
-            painter.add(egui::Shape::line(
-                vec![point(0.04, 0.32), point(0.5, 0.12), point(0.96, 0.32)],
-                stroke,
-            ));
-        }
-        Icon::Activity => {
-            painter.add(egui::Shape::line(
-                vec![
-                    point(0.0, 0.6),
-                    point(0.25, 0.6),
-                    point(0.4, 0.1),
-                    point(0.6, 0.9),
-                    point(0.75, 0.4),
-                    point(1.0, 0.4),
-                ],
-                stroke,
-            ));
-        }
-        Icon::File => {
-            painter.add(egui::Shape::closed_line(
-                vec![
-                    point(0.15, 0.0),
-                    point(0.62, 0.0),
-                    point(0.88, 0.26),
-                    point(0.88, 1.0),
-                    point(0.15, 1.0),
-                ],
-                stroke,
-            ));
-            painter.line_segment([point(0.62, 0.0), point(0.62, 0.26)], stroke);
-            painter.line_segment([point(0.62, 0.26), point(0.88, 0.26)], stroke);
-        }
-        Icon::Project => {
-            painter.add(egui::Shape::closed_line(
-                vec![
-                    point(0.0, 0.16),
-                    point(0.4, 0.16),
-                    point(0.52, 0.32),
-                    point(1.0, 0.32),
-                    point(1.0, 0.9),
-                    point(0.0, 0.9),
-                ],
-                stroke,
-            ));
-        }
-        Icon::Network => {
-            for (a, b) in [
-                (point(0.5, 0.25), point(0.5, 0.55)),
-                (point(0.15, 0.55), point(0.85, 0.55)),
-                (point(0.15, 0.55), point(0.15, 0.75)),
-                (point(0.85, 0.55), point(0.85, 0.75)),
-            ] {
-                painter.line_segment([a, b], stroke);
-            }
-            for (x, y) in [(0.5, 0.12), (0.15, 0.88), (0.85, 0.88)] {
-                painter.rect_stroke(
-                    egui::Rect::from_center_size(point(x, y), rect.size() * 0.24),
-                    2,
-                    stroke,
-                    egui::StrokeKind::Inside,
-                );
-            }
-        }
-        Icon::Kubernetes => {
-            // A helm wheel: a heptagon around a hub with seven spokes.
-            let spoke = |i: usize, radius: f32| {
-                let angle = std::f32::consts::TAU * i as f32 / 7.0;
-                point(0.5 + radius * angle.sin(), 0.5 - radius * angle.cos())
-            };
-            painter.add(egui::Shape::closed_line(
-                (0..7).map(|i| spoke(i, 0.5)).collect(),
-                stroke,
-            ));
-            painter.circle_stroke(point(0.5, 0.5), r.width().min(r.height()) * 0.14, stroke);
-            for i in 0..7 {
-                painter.line_segment([spoke(i, 0.14), spoke(i, 0.34)], stroke);
-            }
-        }
-        Icon::Image => {
-            painter.add(egui::Shape::line(
-                vec![
-                    point(0.5, 0.0),
-                    point(1.0, 0.25),
-                    point(0.5, 0.5),
-                    point(0.0, 0.25),
-                    point(0.5, 0.0),
-                ],
-                stroke,
-            ));
-            for y in [0.5, 0.75] {
-                painter.add(egui::Shape::line(
-                    vec![point(0.0, y), point(0.5, y + 0.25), point(1.0, y)],
-                    stroke,
-                ));
-            }
-        }
-        Icon::Volume => {
-            painter.rect_stroke(
-                egui::Rect::from_min_max(point(0.0, 0.4), point(1.0, 1.0)),
-                2,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
-            painter.add(egui::Shape::line(
-                vec![
-                    point(0.0, 0.4),
-                    point(0.2, 0.0),
-                    point(0.8, 0.0),
-                    point(1.0, 0.4),
-                ],
-                stroke,
-            ));
-            painter.circle_filled(point(0.75, 0.7), 1.5, color);
-        }
-        Icon::Machine => {
-            painter.image(
-                brand_texture(painter.ctx()).id(),
-                rect,
-                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        }
-        Icon::Cloud => {
-            painter.add(egui::Shape::line(
-                vec![
-                    point(0.22, 0.85),
-                    point(0.1, 0.8),
-                    point(0.02, 0.66),
-                    point(0.04, 0.48),
-                    point(0.18, 0.36),
-                    point(0.3, 0.36),
-                    point(0.34, 0.18),
-                    point(0.5, 0.08),
-                    point(0.68, 0.1),
-                    point(0.8, 0.24),
-                    point(0.81, 0.4),
-                    point(0.95, 0.46),
-                    point(1.0, 0.62),
-                    point(0.95, 0.78),
-                    point(0.8, 0.85),
-                    point(0.22, 0.85),
-                ],
-                stroke,
-            ));
-        }
-        Icon::Containers => {
-            painter.rect_stroke(
-                egui::Rect::from_min_max(point(0.0, 0.18), point(1.0, 0.82)),
-                1,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
-            for x in [0.25, 0.5, 0.75] {
-                painter.line_segment([point(x, 0.32), point(x, 0.68)], stroke);
-            }
-        }
-        Icon::Help => {
-            painter.circle_stroke(r.center(), r.width() * 0.5, stroke);
-            painter.text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                "?",
-                FontId::proportional(r.height() * 0.9),
-                color,
-            );
-        }
-        Icon::Settings => {
-            for (y, x) in [(0.18, 0.3), (0.5, 0.7), (0.82, 0.4)] {
-                painter.line_segment([point(0.0, y), point(1.0, y)], stroke);
-                painter.circle_filled(
-                    point(x, y),
-                    2.5,
-                    Palette::for_theme(painter.ctx().theme()).surface,
-                );
-                painter.circle_stroke(point(x, y), 2.5, stroke);
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum ToolbarIcon {
+    Search,
     Back,
     Forward,
     Up,
     Refresh,
 }
 
-pub fn icon_button(
-    ui: &mut egui::Ui,
-    kind: ToolbarIcon,
-    label: &str,
-    enabled: bool,
-) -> egui::Response {
+/// Every icon is drawn at this size, centred in the space it is given.
+pub const ICON_SIZE: f32 = 16.0;
+
+/// Paints a Lucide icon, ICON_SIZE square with a 1.5 point stroke, at the centre of `rect`.
+pub fn icon(painter: &egui::Painter, rect: egui::Rect, kind: Icon, color: Color32) {
+    use lucide::*;
+    let rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(ICON_SIZE));
+    let elements = match kind {
+        Icon::Build => HAMMER,
+        Icon::Activity => ACTIVITY,
+        Icon::Help => CIRCLE_QUESTION_MARK,
+        Icon::Home => HOUSE,
+        Icon::Machine => SERVER,
+        Icon::Cloud => CLOUD,
+        Icon::Containers => CONTAINER,
+        Icon::Settings => SETTINGS,
+        Icon::Image => LAYERS,
+        Icon::Volume => HARD_DRIVE,
+        Icon::Project => FOLDER,
+        Icon::File => FILE,
+        Icon::Network => NETWORK,
+        Icon::Kubernetes => SHIP_WHEEL,
+        Icon::Search => SEARCH,
+        Icon::Back => ARROW_LEFT,
+        Icon::Forward => ARROW_RIGHT,
+        Icon::Up => ARROW_UP,
+        Icon::Refresh => REFRESH_CW,
+    };
+    lucide::draw(painter, rect, elements, Stroke::new(1.5, color));
+}
+
+pub fn icon_button(ui: &mut egui::Ui, kind: Icon, label: &str, enabled: bool) -> egui::Response {
     let response = ui.add_enabled(
         enabled,
         egui::Button::new("").min_size(Vec2::splat(BUTTON_HEIGHT)),
@@ -337,41 +171,7 @@ pub fn icon_button(
     } else {
         palette(ui).line
     };
-    let center = response.rect.center();
-    let stroke = Stroke::new(1.4, color);
-    let point = |x, y| center + egui::vec2(x, y);
-    match kind {
-        ToolbarIcon::Refresh => {
-            let points = (0..=20)
-                .map(|i| {
-                    let angle = 0.4 + i as f32 / 20.0 * 5.2;
-                    point(angle.cos() * 5.5, angle.sin() * 5.5)
-                })
-                .collect();
-            ui.painter().add(egui::Shape::line(points, stroke));
-            ui.painter().add(egui::Shape::line(
-                vec![point(1.0, -4.0), point(5.0, -3.0), point(5.0, -7.0)],
-                stroke,
-            ));
-        }
-        _ => {
-            let transform = |x: f32, y: f32| match kind {
-                ToolbarIcon::Forward => point(-x, y),
-                ToolbarIcon::Up => point(y, x),
-                _ => point(x, y),
-            };
-            ui.painter()
-                .line_segment([transform(-5.0, 0.0), transform(5.0, 0.0)], stroke);
-            ui.painter().add(egui::Shape::line(
-                vec![
-                    transform(-1.0, -4.0),
-                    transform(-5.0, 0.0),
-                    transform(-1.0, 4.0),
-                ],
-                stroke,
-            ));
-        }
-    }
+    icon(ui.painter(), response.rect, kind, color);
     response.on_hover_text(label)
 }
 
@@ -394,7 +194,6 @@ pub const NAV_ROW_HEIGHT: f32 = 28.0;
 /// Left inset of a row's icon, a group heading and the brand mark, so all
 /// of them start on one line.
 pub const NAV_INSET: f32 = 8.0;
-const NAV_ICON: f32 = 16.0;
 
 pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::Response {
     let response = ui.add_sized(
@@ -424,14 +223,14 @@ pub fn nav(ui: &mut egui::Ui, selected: bool, kind: Icon, label: &str) -> egui::
     icon(
         ui.painter(),
         egui::Rect::from_min_size(
-            egui::pos2(rect.left() + NAV_INSET, rect.center().y - NAV_ICON / 2.0),
-            Vec2::splat(NAV_ICON),
+            egui::pos2(rect.left() + NAV_INSET, rect.center().y - ICON_SIZE / 2.0),
+            Vec2::splat(ICON_SIZE),
         ),
         kind,
         color,
     );
     ui.painter().text(
-        egui::pos2(rect.left() + NAV_INSET + NAV_ICON + 8.0, rect.center().y),
+        egui::pos2(rect.left() + NAV_INSET + ICON_SIZE + 8.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         FontId::proportional(13.0),
@@ -888,15 +687,10 @@ pub fn resource_row(
     let r = response.rect;
     let icon_rect =
         egui::Rect::from_center_size(egui::pos2(r.left() + 25.0, r.center().y), Vec2::splat(30.0));
-    let glyph = if matches!(kind, Icon::Machine) {
-        icon_rect
-    } else {
-        ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
-        icon_rect.shrink(6.0)
-    };
+    ui.painter().rect_filled(icon_rect, 0, palette(ui).base);
     icon(
         ui.painter(),
-        glyph,
+        icon_rect.shrink(6.0),
         kind,
         if selected {
             palette(ui).ink
@@ -949,18 +743,14 @@ pub fn resource_row(
 }
 
 fn framed_icon(ui: &egui::Ui, rect: egui::Rect, kind: Icon, inset: f32, color: Color32) {
-    if matches!(kind, Icon::Machine) {
-        icon(ui.painter(), rect, kind, color);
-    } else {
-        ui.painter().rect_filled(rect, 0, palette(ui).surface);
-        ui.painter().rect_stroke(
-            rect,
-            0,
-            Stroke::new(1.0, palette(ui).line),
-            egui::StrokeKind::Inside,
-        );
-        icon(ui.painter(), rect.shrink(inset), kind, color);
-    }
+    ui.painter().rect_filled(rect, 0, palette(ui).surface);
+    ui.painter().rect_stroke(
+        rect,
+        0,
+        Stroke::new(1.0, palette(ui).line),
+        egui::StrokeKind::Inside,
+    );
+    icon(ui.painter(), rect.shrink(inset), kind, color);
 }
 
 /// A shared identity block keeps machine and container inspectors aligned.
@@ -1043,18 +833,20 @@ fn search_field(
             .hint_text(hint)
             .desired_width(f32::INFINITY)
             .margin(egui::Margin {
-                left: 30,
+                left: 32,
                 right: 10,
                 top: 9,
                 bottom: 9,
             }),
     );
-    let center = egui::pos2(response.rect.left() + 14.0, response.rect.center().y - 1.0);
-    ui.painter()
-        .circle_stroke(center, 4.0, Stroke::new(1.2, palette(ui).muted));
-    ui.painter().line_segment(
-        [center + egui::vec2(3.0, 3.0), center + egui::vec2(6.0, 6.0)],
-        Stroke::new(1.2, palette(ui).muted),
+    icon(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(response.rect.left() + 16.0, response.rect.center().y),
+            Vec2::ZERO,
+        ),
+        Icon::Search,
+        palette(ui).muted,
     );
     crate::search_ui::register(ui, &response, scope, value.chars().count());
     response
