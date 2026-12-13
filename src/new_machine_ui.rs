@@ -396,7 +396,7 @@ impl Editor {
                                         .desired_width(f32::INFINITY)
                                         .desired_rows(6)
                                         .char_limit(16 * 1024)
-                                        .hint_text("mkdir -p /workspace/project"),
+                                        .hint_text(RichText::new("mkdir -p /workspace/project").monospace()),
                                 );
                                 design::note(ui, "Enable outbound networking above if setup needs to download packages.");
                             });

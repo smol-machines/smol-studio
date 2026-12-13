@@ -124,7 +124,9 @@ impl Console {
                                     .desired_rows(2)
                                     .desired_width(f32::INFINITY)
                                     .font(egui::TextStyle::Monospace)
-                                    .hint_text("Enter a shell command…"),
+                                    .hint_text(
+                                        egui::RichText::new("Enter a shell command…").monospace(),
+                                    ),
                             );
                         });
                 });

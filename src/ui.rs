@@ -1037,7 +1037,7 @@ impl Studio {
                                     .desired_rows(2)
                                     .desired_width(f32::INFINITY)
                                     .font(egui::TextStyle::Monospace)
-                                    .hint_text("uname -a"),
+                                    .hint_text(RichText::new("uname -a").monospace()),
                             );
                         });
                     self.live_access.command_secret(ui);
