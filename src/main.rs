@@ -265,10 +265,7 @@ fn main() -> eframe::Result {
             .with_app_id("com.smolmachines.studio")
             .with_inner_size([1180.0, 860.0])
             .with_min_inner_size([960.0, 640.0])
-            .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../assets/brand-mark.png"))
-                    .expect("bundled Studio icon"),
-            ),
+            .with_icon(window_icon()),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
@@ -284,6 +281,19 @@ fn main() -> eframe::Result {
             ))
         }),
     )
+}
+
+/// eframe replaces the macOS application icon with any non-empty icon, so the
+/// bundle's `SmolStudio.icns` stays the Dock icon only when this one is empty.
+#[cfg(target_os = "macos")]
+fn window_icon() -> egui::IconData {
+    egui::IconData::default()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn window_icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../assets/brand-mark.png"))
+        .expect("bundled Studio icon")
 }
 
 #[cfg(target_os = "linux")]
