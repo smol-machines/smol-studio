@@ -1016,6 +1016,8 @@ fn search_field(
         egui::TextEdit::singleline(value)
             .hint_text(hint)
             .desired_width(f32::INFINITY)
+            // Unfilled, so a search box reads as an outline on a list or a page alike.
+            .background_color(Color32::TRANSPARENT)
             .margin(egui::Margin {
                 left: 32,
                 right: 10,
