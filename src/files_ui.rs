@@ -279,7 +279,7 @@ impl FilesView {
                     },
                 );
                 ui.menu_button("View", |ui| {
-                    ui.checkbox(&mut self.hidden, "Show hidden files");
+                    ui.add(design::Checkbox::new(&mut self.hidden, "Show hidden files"));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_enabled_ui(self.listing.is_some() && self.error.is_none(), |ui| {

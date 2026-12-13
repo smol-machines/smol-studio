@@ -95,7 +95,10 @@ impl Editor {
                     });
                     ui.label("Linux path");
                     ui.text_edit_singleline(&mut folder.guest);
-                    ui.checkbox(&mut folder.read_only, "Read only");
+                    ui.add(crate::design::Checkbox::new(
+                        &mut folder.read_only,
+                        "Read only",
+                    ));
                     let mut cancel = false;
                     ui.horizontal(|ui| {
                         if ui
@@ -142,7 +145,10 @@ impl Editor {
     pub fn command_secret(&mut self, ui: &mut egui::Ui) {
         let mut use_secret = self.secret.is_some();
         if ui
-            .checkbox(&mut use_secret, "Use a secret for this command")
+            .add(crate::design::Checkbox::new(
+                &mut use_secret,
+                "Use a secret for this command",
+            ))
             .changed()
         {
             self.secret = use_secret.then(CommandSecret::default);

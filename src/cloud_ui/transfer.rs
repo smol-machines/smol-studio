@@ -592,10 +592,10 @@ fn draw_plan(ui: &mut egui::Ui, plan: &mut Plan, recorded: bool, busy: bool, exp
             ui.label("Cloud machine name");
             ui.add(egui::TextEdit::singleline(&mut plan.cloud_name).desired_width(f32::INFINITY));
             ui.add_space(8.0);
-            ui.checkbox(
+            ui.add(design::Checkbox::new(
                 &mut plan.outbound,
                 "Allow outbound network access in the cloud",
-            );
+            ));
         });
         ui.label(RichText::new("Cloud resources are billed to this account. Saved Studio app URLs reconnect after the cloud machine is ready. Direct localhost port mappings stop while the local copy is paused.").size(12.0).color(design::palette(ui).muted));
         if let Err(error) = machine_transfer::validate_name(&plan.cloud_name) {

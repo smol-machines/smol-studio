@@ -107,7 +107,10 @@ impl Editor {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn gpu(&mut self, ui: &mut egui::Ui) {
-        if ui.checkbox(&mut self.draft.gpu, "Vulkan GPU").changed() {
+        if ui
+            .add(design::Checkbox::new(&mut self.draft.gpu, "Vulkan GPU"))
+            .changed()
+        {
             if self.draft.gpu && self.image_choice == ContainerImage::Bare {
                 self.image_choice = ContainerImage::Ubuntu;
                 self.draft.image = "ubuntu:24.04".into();
@@ -245,13 +248,13 @@ impl Editor {
                             #[cfg(any(target_os = "macos", target_os = "linux"))]
                             self.gpu(ui);
                             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-                            ui.checkbox(&mut self.draft.rosetta, "Run Intel Linux binaries (Rosetta)");
+                            ui.add(design::Checkbox::new(&mut self.draft.rosetta, "Run Intel Linux binaries (Rosetta)"));
                         });
                         ui.add_space(16.0);
                         ui.label(design::heading("Connectivity", 14.0));
-                        ui.checkbox(&mut self.draft.network, "Allow outbound network access");
+                        ui.add(design::Checkbox::new(&mut self.draft.network, "Allow outbound network access"));
                         crate::live_access_ui::bindings(ui,&mut self.draft.credentials);
-                        ui.checkbox(&mut self.draft.ssh_agent, "Forward this computer’s SSH agent");
+                        ui.add(design::Checkbox::new(&mut self.draft.ssh_agent, "Forward this computer’s SSH agent"));
                         if self.draft.ssh_agent {
                             ui.label(
                                 RichText::new("Use your loaded SSH keys inside this machine without copying them.")
@@ -307,7 +310,7 @@ impl Editor {
                                                 .hint_text("/workspace"),
                                         );
                                         ui.horizontal(|ui| {
-                                            ui.checkbox(&mut folder.read_only, "Read only");
+                                            ui.add(design::Checkbox::new(&mut folder.read_only, "Read only"));
                                             ui.with_layout(
                                                 egui::Layout::right_to_left(egui::Align::Center),
                                                 |ui| {

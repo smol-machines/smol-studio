@@ -512,7 +512,10 @@ impl View {
                                     );
                                 }
                                 ui.separator();
-                                ui.checkbox(&mut unfocused, "Keep updating while unfocused");
+                                ui.add(design::Checkbox::new(
+                                    &mut unfocused,
+                                    "Keep updating while unfocused",
+                                ));
                             });
                         ui.label("Refresh");
                         if seconds != monitor.refresh_seconds()

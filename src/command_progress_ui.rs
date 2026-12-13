@@ -119,7 +119,7 @@ impl ProgressView {
                         self.filter.clear();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        jump_to_latest = ui.checkbox(&mut self.follow, "Follow output")
+                        jump_to_latest = ui.add(design::Checkbox::new(&mut self.follow, "Follow output"))
                             .on_hover_text("Keep the newest lines visible. Scrolling up also stops following until you return to the bottom.")
                             .changed() && self.follow;
                     });

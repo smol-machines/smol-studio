@@ -89,7 +89,7 @@ impl DockerView {
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             let mut selected = form.selected.contains(&w.id);
-                            if ui.add_enabled(!busy && w.blockers.is_empty(), egui::Checkbox::new(&mut selected, RichText::new(&w.name).strong())).changed() {
+                            if ui.add_enabled(!busy && w.blockers.is_empty(), design::Checkbox::new(&mut selected, RichText::new(&w.name).strong())).changed() {
                                 if selected {form.selected.insert(w.id.clone());} else {form.selected.remove(&w.id);}
                             }
                             ui.label(RichText::new(format!("{} · {} · {} volumes · {} shared folders",w.image,if w.running {"Running"} else {"Stopped"},w.volumes.len(),w.binds)).small().color(design::palette(ui).muted));

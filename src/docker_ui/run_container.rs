@@ -190,7 +190,7 @@ impl DockerView {
                                 ui.label("Container path");
                                 ui.text_edit_singleline(&mut volume.container);
                                 ui.horizontal(|ui| {
-                                    ui.checkbox(&mut volume.read_only, "Read only");
+                                    ui.add(design::Checkbox::new(&mut volume.read_only, "Read only"));
                                     if design::small_button(ui, "Remove volume").clicked() { remove = Some(index); }
                                 });
                             });
@@ -212,7 +212,7 @@ impl DockerView {
                                         });
                                     });
                                     ui.add(egui::TextEdit::singleline(&mut mount.container).desired_width(f32::INFINITY).hint_text("Container path, e.g. /data"));
-                                    ui.horizontal(|ui| {ui.checkbox(&mut mount.read_only,"Read only"); if design::small_button(ui, "Remove folder").clicked() {remove=Some(index);}});
+                                    ui.horizontal(|ui| {ui.add(design::Checkbox::new(&mut mount.read_only,"Read only")); if design::small_button(ui, "Remove folder").clicked() {remove=Some(index);}});
                                 }); ui.add_space(8.0);
                             });
                         }

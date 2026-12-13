@@ -236,7 +236,10 @@ impl Studio {
         {
             let mut visible = self.desktop_menu.status_visible();
             if ui
-                .checkbox(&mut visible, "Show Smol Studio in the menu bar")
+                .add(design::Checkbox::new(
+                    &mut visible,
+                    "Show Smol Studio in the menu bar",
+                ))
                 .changed()
             {
                 let result = (|| {

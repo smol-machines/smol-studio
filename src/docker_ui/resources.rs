@@ -628,7 +628,7 @@ impl DockerView {
             let label = ui.label("Guest path");
             ui.text_edit_singleline(&mut form.guest)
                 .labelled_by(label.id);
-            ui.checkbox(&mut form.read_only, "Read only");
+            ui.add(design::Checkbox::new(&mut form.read_only, "Read only"));
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(enabled, design::primary(ui, "Attach"))

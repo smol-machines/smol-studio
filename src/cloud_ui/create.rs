@@ -83,7 +83,10 @@ impl CloudView {
                             ui.add_space(12.0);
                             ui.separator();
                             ui.add_space(8.0);
-                            ui.checkbox(&mut draft.network, "Allow outbound network access");
+                            ui.add(design::Checkbox::new(
+                                &mut draft.network,
+                                "Allow outbound network access",
+                            ));
                         });
                         ui.add_space(16.0);
                         ui.label(design::heading("App ports", 14.0));

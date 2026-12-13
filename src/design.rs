@@ -421,6 +421,95 @@ pub fn tab(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
     response
 }
 
+/// The console's square checkbox: a 14 point box on a control-height row,
+/// filled with the accent and a tick when checked.
+pub struct Checkbox<'a> {
+    checked: &'a mut bool,
+    text: egui::WidgetText,
+}
+
+impl<'a> Checkbox<'a> {
+    pub fn new(checked: &'a mut bool, text: impl Into<egui::WidgetText>) -> Self {
+        Self {
+            checked,
+            text: text.into(),
+        }
+    }
+}
+
+impl egui::Widget for Checkbox<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        const BOX: f32 = 14.0;
+        const GAP: f32 = 8.0;
+        let galley = self.text.into_galley(
+            ui,
+            None,
+            ui.available_width() - BOX - GAP,
+            egui::TextStyle::Body,
+        );
+        let size = egui::vec2(
+            BOX + GAP + galley.size().x,
+            galley.size().y.max(ui.spacing().interact_size.y),
+        );
+        let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+        if response.clicked() {
+            *self.checked = !*self.checked;
+            response.mark_changed();
+        }
+        let checked = *self.checked;
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::CheckBox,
+                ui.is_enabled(),
+                checked,
+                galley.text(),
+            )
+        });
+        if !ui.is_rect_visible(rect) {
+            return response;
+        }
+        let colors = palette(ui);
+        let square = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.center().y - BOX / 2.0),
+            Vec2::splat(BOX),
+        );
+        let painter = ui.painter();
+        if checked {
+            painter.rect_filled(square, 0, colors.accent);
+            let at = |x: f32, y: f32| square.min + egui::vec2(x, y);
+            painter.add(egui::Shape::line(
+                vec![at(3.5, 7.0), at(6.0, 9.5), at(10.5, 4.5)],
+                Stroke::new(1.5, colors.on_accent),
+            ));
+        } else {
+            let line = if response.hovered() {
+                colors.hover_line
+            } else {
+                colors.line
+            };
+            painter.rect_filled(square, 0, colors.base);
+            painter.rect_stroke(square, 0, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+        }
+        if response.has_focus() {
+            painter.rect_stroke(
+                square.expand(1.0),
+                0,
+                Stroke::new(2.0, colors.ink),
+                egui::StrokeKind::Outside,
+            );
+        }
+        painter.galley(
+            egui::pos2(
+                square.right() + GAP,
+                rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            colors.ink,
+        );
+        response
+    }
+}
+
 fn row_feedback(ui: &egui::Ui, response: &egui::Response, selected: bool) {
     if response.hovered() && !selected {
         ui.painter()

@@ -275,7 +275,10 @@ impl Editor {
         ui.add_space(16.0);
         design::card(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.checkbox(&mut self.draft.network, "Enable networking");
+            ui.add(design::Checkbox::new(
+                &mut self.draft.network,
+                "Enable networking",
+            ));
             label(
                 ui,
                 "Required for published ports. Existing egress rules are preserved.",
@@ -359,10 +362,10 @@ impl Editor {
         );
         ui.add_space(8.0);
         if !self.draft.network {
-            ui.checkbox(
+            ui.add(design::Checkbox::new(
                 &mut self.draft.network,
                 "Enable networking for published ports",
-            );
+            ));
             ui.add_space(8.0);
         }
         if ui.button("+ Add port").clicked() {

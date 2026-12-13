@@ -126,7 +126,7 @@ impl Output {
                     ui.ctx().copy_text(self.raw.clone());
                 }
             } else {
-                ui.checkbox(slowest, "Slowest first");
+                ui.add(design::Checkbox::new(slowest, "Slowest first"));
             }
         });
         ui.add_space(8.0);
