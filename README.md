@@ -20,11 +20,11 @@ Smol Studio is a Docker Desktop replacement for running containers and testing c
 
 Local containers, Compose, Kubernetes, and Linux VMs work without a Smol account. Sign in to use Smol Cloud.
 
-For accounts with portable workspaces enabled, open **Settings → Account**, select the account and choose **Load** under **Portable workspaces**. Create a workspace or mount an existing one in an empty folder. Studio includes Mighty and prepares it on the first mount. You only need your Smol login. Keep Studio open while working. **Publish** saves pending changes remotely. To switch machines, choose **Mount for edits** on the destination. Wait for **Writer** before editing. The previous machine publishes pending changes and switches to reader access on Linux and macOS. On Windows the previous mount closes.
+For accounts with portable workspaces enabled, open **Settings → Account**, select the account and choose **Load** under **Portable workspaces**. Create a workspace or mount an existing one in an empty folder. Studio includes Mighty and prepares it on the first mount. You only need your Smol login. Keep Studio open while working. **Publish** saves pending changes remotely. To switch machines, choose **Mount for edits** on the destination. Wait for **Writer** before editing. The previous machine publishes pending changes and switches to reader access.
 
-Choose **Read only** on Linux or macOS to follow published changes without requesting ownership. Close open files if refresh is delayed. **Make writable** requests ownership again on a former writer. The cache figure counts allocated slots on Linux and macOS and hydrated data on Windows.
+Choose **Read only** to follow published changes without requesting ownership. Close open files if refresh is delayed. **Make writable** requests ownership again on a former writer. The cache figure counts allocated slots on Linux and macOS and hydrated data on Windows.
 
-Enable **Reopen new mounts when Studio starts** before mounting to remember a folder for this account. Opening Studio leaves an active writer on another machine in control. Windows requires exclusive write access and cannot reopen until it is available. **Unmount** forgets a folder. Publish before going offline. Only published edits are available from another device.
+Enable **Reopen new mounts when Studio starts** before mounting to remember a folder for this account. Opening Studio leaves an active writer on another machine in control. **Unmount** forgets a folder. Publish before going offline. Only published edits are available from another device.
 
 Opening Studio starts the shared Docker and Compose VM in the background. It mounts your home directory for project bind mounts. Choose **Home → Open project…**, select your Compose folder, and click **Run project**. Check the services with `docker --context smol compose ps`.
 

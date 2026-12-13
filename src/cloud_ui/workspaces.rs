@@ -120,7 +120,7 @@ fn workspace_row(
             }
         } else {
             for (reader, label) in [(false, "Mount for edits…"), (true, "Read only…")] {
-                if (reader && cfg!(windows)) || (!reader && !writable) {
+                if !reader && !writable {
                     continue;
                 }
                 if ui
