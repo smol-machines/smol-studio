@@ -89,6 +89,39 @@ fn engine_startup_and_connection_checks_show_distinct_status() {
     }
 }
 
+#[test]
+fn export_dialog_labels_the_selected_image() {
+    let ctx = egui::Context::default();
+    design::theme(&ctx);
+    let mut view = DockerView::new(&ctx);
+    view.archive_image = Some(image_archive::Form::export(
+        "sha256:1234".into(),
+        "alpine:3.20".into(),
+    ));
+    let runtime = Runtime {
+        executable: "unused".into(),
+        state_dir: None,
+    };
+    let frame = eframe::Frame::_new_kittest();
+    let mut texts = Vec::new();
+    // A new window lays itself out invisibly first; the second pass paints.
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            view.image_archive_dialog(ui.ctx(), &runtime, &frame)
+        });
+        output.textures_delta.clear();
+        texts = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+    }
+    assert!(texts.iter().any(|t| t == "SELECTED IMAGE"), "{texts:?}");
+}
+
 #[cfg(unix)]
 #[test]
 fn navigation_during_engine_start_waits_for_the_selected_inventory() {

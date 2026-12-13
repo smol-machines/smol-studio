@@ -97,7 +97,7 @@ impl DockerView {
                     if let Some(id) = &form.image_id {
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            design::eyebrow(ui, "design::palette(ui).selected IMAGE");
+                            design::eyebrow(ui, "SELECTED IMAGE");
                             ui.add(egui::Label::new(RichText::new(&form.label).strong()).wrap());
                             ui.add(
                                 egui::Label::new(
