@@ -231,6 +231,51 @@ fn deleted_cloud_destination_recovers_the_original_local_backup_and_bookmark() {
     assert!(calls.iter().all(|call| call.starts_with("GET ")));
 }
 
+// A move whose cloud start failed left its local copy paused with no way to
+// resume it, even after the cloud machine was deleted.
+#[test]
+fn a_move_that_failed_after_restore_recovers_its_local_copy_once_the_cloud_machine_is_gone() {
+    let root = tempfile::tempdir().unwrap();
+    let (url, requests, join) = server(vec![
+        (200, identity("t-team")),
+        (404, "{}".into()),
+        (404, "{}".into()),
+        (404, "{}".into()),
+        deletion_proof(),
+        (200, identity("t-team")),
+        (404, "{}".into()),
+        deletion_proof(),
+    ]);
+    let (mut b, mut record) = completed(root.path(), &url);
+    record.complete = false;
+    record.stage = "Starting cloud machine".into();
+    record.error = Some("Cloud request failed (HTTP 502).".into());
+    Journal::load(b.transfer_root.clone(), &record.id)
+        .unwrap()
+        .0
+        .save(&record)
+        .unwrap();
+    let Event::MoveInspected(review) = b.inspect_move(&record.id).unwrap() else {
+        panic!("review")
+    };
+    assert!(review.can_recover_local_backup, "{}", review.detail);
+    assert!(review.continuation.is_none());
+    let recovered = finished(
+        b.act(Action::RecoverLocalBackup(record.id.clone()))
+            .unwrap(),
+    );
+    assert_eq!(recovered.stage, "Running locally");
+    assert!(recovered.error.is_none(), "{:?}", recovered.error);
+    assert!(recovered.recovered_local_backup && recovered.kept_local && !recovered.complete);
+    assert_eq!(resume_count(root.path()), 1);
+    join.join().unwrap();
+    assert!(
+        requests
+            .try_iter()
+            .all(|request| request.starts_with("GET "))
+    );
+}
+
 #[test]
 fn backup_recovery_rechecks_absence_and_never_treats_access_or_network_failures_as_deletion() {
     for (status, body) in [(200, json!({"id":"mach-owned","name":"cloud-dev","state":"started","ready":true,"idleAction":"pause"}).to_string()), (403,"{}".into()), (503,"{}".into())] {

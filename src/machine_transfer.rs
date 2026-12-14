@@ -199,8 +199,10 @@ impl Record {
                 ))
     }
 
+    /// A move that reached a cloud restore keeps its source paused at the
+    /// checkpoint, whether or not the move finished, until local recovery.
     pub fn has_local_backup(&self) -> bool {
-        (self.complete || self.recovered_local_backup && self.kept_local)
+        (!self.kept_local || self.recovered_local_backup)
             && self.machine_id.is_some()
             && self.restore_request_id.is_some()
             && self.boot_id.is_some()

@@ -191,8 +191,7 @@ impl Backend {
             detail = "The cloud machine's app ports changed. Inspect its configuration before continuing the transfer.".into();
         }
         let mut can_recover_local_backup = false;
-        if record.complete
-            && record.has_local_backup()
+        if record.has_local_backup()
             && machine.is_none()
             && local.is_ok()
             && record.checkpoint_file.as_ref().is_some_and(|p| p.is_file())

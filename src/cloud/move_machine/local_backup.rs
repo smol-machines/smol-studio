@@ -40,8 +40,8 @@ impl Backend {
     }
 
     fn verify_missing_backup_destination(&mut self, record: &Record) -> Result<()> {
-        if !record.complete || record.kept_local || !record.has_local_backup() {
-            return Err("Only a completed move with its original saved execution can recover a local backup. Check this transfer's status first.".into());
+        if record.kept_local || !record.has_local_backup() {
+            return Err("Only a move that reached the cloud with its original saved execution can recover a local backup. Check this transfer's status first.".into());
         }
         if self.endpoint != record.plan.endpoint {
             return Err(

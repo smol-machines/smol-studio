@@ -117,7 +117,7 @@ fn check_local_identity(
         .find(|record| status["created_at"].as_u64() == Some(record.plan.source.created_at))
     {
         return Err(format!(
-            "This is the local copy retained by transfer {} to {}. Starting it could run an older copy alongside your cloud work. Open Transfers and check this move; use Keep running locally for an unfinished move, or Move to this computer on the cloud environment to bring back its latest work.",
+            "This is the local copy retained by transfer {} to {}. Starting it could run an older copy alongside your cloud work. Open Transfers and check this move: Keep running locally or Recover local backup resumes this copy once the cloud cannot run it, and Move to this computer on the cloud environment brings back its latest work.",
             record.id, record.plan.account_label,
         ));
     }
