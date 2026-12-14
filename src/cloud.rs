@@ -41,8 +41,12 @@ impl Identity {
         self.tenant_status.as_deref() == Some("active")
             && self.scopes.iter().any(|s| s == scope || s == "*")
     }
+    /// A personal account is named after the sign-in subject, which is not a name.
     pub fn label(&self) -> &str {
-        self.tenant_name.as_deref().unwrap_or("Personal account")
+        self.tenant_name
+            .as_deref()
+            .filter(|name| *name != self.subject)
+            .unwrap_or("Personal account")
     }
 }
 #[derive(Clone, Debug, Deserialize)]
@@ -1707,6 +1711,17 @@ mod tests {
             failure_detail(&long, Some("not an id!")),
             format!("\nCloud said: {long}.")
         );
+    }
+    #[test]
+    fn a_personal_account_is_not_named_after_its_sign_in_subject() {
+        let identity = |name: &str| -> Identity {
+            serde_json::from_value(json!({
+                "subject": "google-oauth2|1122", "tenantId": "t-1", "tenantName": name
+            }))
+            .unwrap()
+        };
+        assert_eq!(identity("google-oauth2|1122").label(), "Personal account");
+        assert_eq!(identity("Acme").label(), "Acme");
     }
     #[test]
     fn mutation_is_not_retried_after_server_failure() {
