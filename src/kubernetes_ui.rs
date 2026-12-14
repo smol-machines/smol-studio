@@ -138,10 +138,13 @@ impl KubernetesView {
             || self.image_form.is_some()
     }
     pub fn status(&self) -> &str {
-        self.pending
-            .as_ref()
-            .map(|p| p.action.label())
-            .unwrap_or(&self.activity)
+        match &self.pending {
+            // A refresh over clusters already on screen is the background poll.
+            Some(p) if !(self.valid && matches!(p.action, Action::Refresh { .. })) => {
+                p.action.label()
+            }
+            _ => &self.activity,
+        }
     }
 
     pub(crate) fn cluster_names(&self) -> impl Iterator<Item = &str> {
@@ -1688,5 +1691,26 @@ mod tests {
             cancel: cancel.clone(),
         });
         assert!(cancel.load(Ordering::Acquire));
+    }
+    #[test]
+    fn the_background_poll_leaves_the_status_bar_alone() {
+        for (valid, status) in [
+            (true, "Clusters up to date"),
+            (false, "Refreshing clusters…"),
+        ] {
+            let (_sender, receiver) = mpsc::sync_channel(1);
+            let view = KubernetesView {
+                valid,
+                activity: "Clusters up to date".into(),
+                pending: Some(Pending {
+                    runtime: runtime("test"),
+                    action: Action::Refresh { selected: None },
+                    receiver,
+                    cancel: Arc::new(AtomicBool::new(false)),
+                }),
+                ..Default::default()
+            };
+            assert_eq!(view.status(), status, "valid: {valid}");
+        }
     }
 }
