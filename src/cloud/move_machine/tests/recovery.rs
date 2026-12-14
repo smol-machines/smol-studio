@@ -286,7 +286,7 @@ fn recovered_running_machine_is_observed_without_a_second_start() {
 }
 
 #[test]
-fn missing_receipt_can_be_checked_again_without_repeating_restore() {
+fn inspecting_a_missing_receipt_repeats_no_restore() {
     let root = tempfile::tempdir().unwrap();
     let (url, requests, join) = server(vec![
         (200, identity("t-team")),
@@ -299,9 +299,8 @@ fn missing_receipt_can_be_checked_again_without_repeating_restore() {
     ]);
     let (mut b, record) = owned(root.path(), &url, "Restoring in cloud", false);
     let record = tracked(&b, &record);
-    let pending = inspected(b.continue_move(&record.id, &mut |_| {}).unwrap());
-    assert!(pending.continuation.is_none());
-    assert!(pending.detail.contains("may still finish"));
+    let pending = inspected(b.inspect_move(&record.id).unwrap());
+    assert_eq!(pending.continuation, Some(Continuation::Restore));
     assert!(journal(&b.transfer_root).machine_id.is_none());
     let settled = inspected(b.inspect_move(&record.id).unwrap());
     assert_eq!(settled.continuation, Some(Continuation::Start));
@@ -445,18 +444,43 @@ fn validated_checkpoint_continues_once_and_records_new_machine_before_start() {
 fn refused_restore_shows_the_clouds_reason_on_move_and_continue() {
     let reason = "machine count quota exceeded: your free plan allows 20 machines";
     let refused = (422, json!({"status":422,"detail":reason}).to_string());
-    for continuing in [false, true] {
+    for case in ["move", "continue", "resend"] {
         let root = tempfile::tempdir().unwrap();
-        let record = if continuing {
-            let (url, _, join) = server(vec![
-                (200, identity("t-team")),
+        let record = if case != "move" {
+            let mut replies = vec![(200, identity("t-team"))];
+            if case == "resend" {
+                replies.push((404, "{}".into()));
+            }
+            replies.extend([
                 (200, checkpoint().to_string()),
                 (200, "[]".into()),
                 refused.clone(),
+                (404, "{}".into()),
             ]);
-            let (mut b, record) = owned(root.path(), &url, "Validating cloud checkpoint", false);
-            let record = finished(b.continue_move(&record.id, &mut |_| {}).unwrap());
+            let (url, requests, join) = server(replies);
+            let (mut b, mut record) = if case == "resend" {
+                // A restore stuck with its key and no receipt, as one the
+                // cloud refused before refusals returned to the checkpoint.
+                let (b, record) = owned(root.path(), &url, "Restoring in cloud", false);
+                let record = tracked(&b, &record);
+                (b, record)
+            } else {
+                owned(root.path(), &url, "Validating cloud checkpoint", false)
+            };
+            record = finished(b.continue_move(&record.id, &mut |_| {}).unwrap());
             join.join().unwrap();
+            let posts: Vec<_> = requests
+                .try_iter()
+                .filter(|r| r.starts_with("POST "))
+                .collect();
+            assert_eq!(posts.len(), 1, "{case}");
+            if case == "resend" {
+                assert!(
+                    posts[0].contains("\"requestId\":\"restore-owned\""),
+                    "{}",
+                    posts[0]
+                );
+            }
             record
         } else {
             let (objects, _, object_join) = server(vec![(200, String::new())]);
@@ -467,6 +491,7 @@ fn refused_restore_shows_the_clouds_reason_on_move_and_continue() {
                 (201, upload(&objects)),
                 (200, checkpoint().to_string()),
                 refused.clone(),
+                (404, "{}".into()),
             ]);
             let mut b = backend(&url);
             b.transfer_root = root.path().join("journal");
@@ -478,12 +503,16 @@ fn refused_restore_shows_the_clouds_reason_on_move_and_continue() {
             object_join.join().unwrap();
             record
         };
-        let error = record.error.unwrap();
+        let error = record.error.as_deref().unwrap();
         assert!(
             error.contains(&format!("refused to restore this machine: {reason}.")),
             "{error}"
         );
         assert!(record.machine_id.is_none());
+        // The refused restore created nothing, so the move can still be kept
+        // local; it used to stay at the restore with no way out.
+        assert_eq!(record.stage, "Validating cloud checkpoint");
+        assert!(record.restore_request_id.is_none() && record.can_keep_local());
     }
 }
 

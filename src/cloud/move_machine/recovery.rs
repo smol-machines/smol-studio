@@ -154,6 +154,13 @@ impl Backend {
         ) && checkpoint.as_ref().is_some_and(|c| c.status == "available")
         {
             (Some(Continuation::Restore), "The checkpoint is available and no restore was attempted; continue by creating and starting the cloud machine.".into())
+        } else if record.stage == "Restoring in cloud"
+            && record.restore_request_id.is_some()
+            && checkpoint.as_ref().is_some_and(|c| c.status == "available")
+        {
+            // The cloud keeps one machine per account and restore key, so
+            // sending the restore again under its key cannot create a second.
+            (Some(Continuation::Restore), "Cloud holds no machine for this restore, and Studio will not send it again on its own. Send restore again resends it under the same key, so at most one cloud machine is created.".into())
         } else if record.stage == "Restoring in cloud" {
             (None, if record.restore_request_id.is_some() {
                 "Cloud has not confirmed the restore receipt yet. Check again; the original request may still finish, so recovery will not create another machine or resume the local source."
@@ -309,30 +316,8 @@ impl Backend {
                 .checkpoint_id
                 .as_deref()
                 .ok_or("Missing checkpoint ID.")?;
-            let network = smol_cloud::types::Network {
-                mode: Some(
-                    if record.plan.outbound {
-                        "open"
-                    } else {
-                        "blocked"
-                    }
-                    .into(),
-                ),
-                hosts: vec![],
-                cidrs: vec![],
-            };
-            let machine = client
-                .restore_checkpoint_tracked_with_idle_action(
-                    checkpoint,
-                    &record.plan.cloud_name,
-                    &network,
-                    record
-                        .restore_request_id
-                        .as_deref()
-                        .ok_or("Missing restore recovery key.")?,
-                    smol_cloud::types::IdleAction::Pause,
-                )
-                .map_err(restore_error)?;
+            let checkpoint = checkpoint.to_owned();
+            let machine = super::restore(&client, record, journal, &checkpoint)?;
             record.machine_id = Some(machine.id);
             journal.save(record)?;
             require_move_idle_pause(machine.idle_action.as_deref())?;

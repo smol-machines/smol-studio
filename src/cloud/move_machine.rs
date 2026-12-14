@@ -364,31 +364,12 @@ impl Backend {
             return Ok(());
         }
         stage_restore(record, journal, report)?;
-        let network = smol_cloud::types::Network {
-            mode: Some(
-                if record.plan.outbound {
-                    "open"
-                } else {
-                    "blocked"
-                }
-                .into(),
-            ),
-            hosts: Vec::new(),
-            cidrs: Vec::new(),
-        };
-        let machine = self
-            .transfer_client(&record.plan)?
-            .restore_checkpoint_tracked_with_idle_action(
-                &upload.checkpoint.id,
-                &record.plan.cloud_name,
-                &network,
-                record
-                    .restore_request_id
-                    .as_deref()
-                    .ok_or("Missing restore recovery key.")?,
-                smol_cloud::types::IdleAction::Pause,
-            )
-            .map_err(restore_error)?;
+        let machine = restore(
+            &self.transfer_client(&record.plan)?,
+            record,
+            journal,
+            &upload.checkpoint.id,
+        )?;
         record.machine_id = Some(machine.id.clone());
         // Save ownership before any port mutation, including its progress event.
         journal.save(record)?;
@@ -432,6 +413,53 @@ fn stage_restore(
         record.restore_request_id = Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect());
     }
     stage(record, journal, report, "Restoring in cloud")
+}
+
+/// Restore `checkpoint` under the move's recovery key. A restore the cloud
+/// refused and holds no receipt for created nothing, so the move returns to
+/// its validated checkpoint, where it can be kept local or continued.
+pub(super) fn restore(
+    client: &smol_cloud::blocking::Client,
+    record: &mut Record,
+    journal: &Journal,
+    checkpoint: &str,
+) -> Result<smol_cloud::types::Machine> {
+    let key = record
+        .restore_request_id
+        .clone()
+        .ok_or("Missing restore recovery key.")?;
+    let network = smol_cloud::types::Network {
+        mode: Some(
+            if record.plan.outbound {
+                "open"
+            } else {
+                "blocked"
+            }
+            .into(),
+        ),
+        hosts: Vec::new(),
+        cidrs: Vec::new(),
+    };
+    client
+        .restore_checkpoint_tracked_with_idle_action(
+            checkpoint,
+            &record.plan.cloud_name,
+            &network,
+            &key,
+            smol_cloud::types::IdleAction::Pause,
+        )
+        .or_else(|error| {
+            if matches!(error.status(), Some(400 | 402 | 403 | 404 | 422))
+                && client
+                    .checkpoint_restore(checkpoint, &key)
+                    .is_err_and(|lookup| lookup.status() == Some(404))
+            {
+                record.restore_request_id = None;
+                record.stage = "Validating cloud checkpoint".into();
+                journal.save(record)?;
+            }
+            Err(restore_error(error))
+        })
 }
 
 fn stop_requested(

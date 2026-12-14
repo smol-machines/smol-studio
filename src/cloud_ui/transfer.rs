@@ -268,7 +268,10 @@ impl CloudView {
                             .clicked() {
                             recovery_action = Some(Action::KeepMoveLocal(record.id.clone()));
                         }
-                        if continue_cloud && ui.add_enabled(!self.pending && self.signed_in(), design::primary(ui, "Continue in cloud")).clicked() {
+                        // A restore whose receipt is missing is sent again only when the user chooses it.
+                        let resend = record.stage == "Restoring in cloud";
+                        let button = if resend { egui::Button::new("Send restore again") } else { design::primary(ui, "Continue in cloud") };
+                        if continue_cloud && ui.add_enabled(!self.pending && self.signed_in(), button).clicked() {
                             recovery_action = Some(Action::ContinueMove(record.id.clone()));
                         }
                     });
