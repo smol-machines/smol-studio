@@ -19,7 +19,8 @@ permissions:
 jobs:
   no-ai-attribution:
     name: no-ai-attribution
-    runs-on: ${{ vars.LINUX_RUNNER || 'smol' }}
+    # A pull request from a fork runs on a GitHub-hosted runner, never on ours.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.LINUX_RUNNER || 'smol' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

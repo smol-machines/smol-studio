@@ -14,7 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["${{ vars.LINUX_RUNNER || 'smol' }}", "${{ vars.MACOS_RUNNER || 'macos-latest' }}"]
+        # A pull request from a fork runs on GitHub-hosted runners, never on ours.
+        os:
+          - ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.LINUX_RUNNER || 'smol' }}
+          - ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'macos-latest' || vars.MACOS_RUNNER || 'macos-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +102,8 @@ jobs:
           path: ${{ runner.temp }}/studio-native-window-tests/desktop-menu
           if-no-files-found: error
   linux-credentials-arm:
-    runs-on: ${{ vars.LINUX_ARM_RUNNER || 'smol-arm64' }}
+    # A pull request from a fork runs on a GitHub-hosted runner, never on ours.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04-arm' || vars.LINUX_ARM_RUNNER || 'smol-arm64' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

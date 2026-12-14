@@ -1,13 +1,13 @@
    Compiling smol-studio v1.0.0 (/private/tmp/stgap.BLCn/source)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.95s
-     Running unittests src/lib.rs (/Users/binsquare/Library/Caches/smol-studio-directory-open.UIiASy/target/debug/deps/smol_studio-759f5a120698e90d)
+     Running unittests src/lib.rs (/Users/user/Library/Caches/smol-studio-directory-open.UIiASy/target/debug/deps/smol_studio-759f5a120698e90d)
 
 running 1 test
 test kubernetes::live_deploy_pins_shared_build_and_reports_it_ready ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 507 filtered out; finished in 3.37s
 
-     Running unittests src/lib.rs (/Users/binsquare/Library/Caches/smol-studio-directory-open.UIiASy/target/debug/deps/smol_studio_socket_helper-81b77ef191b84ab6)
+     Running unittests src/lib.rs (/Users/user/Library/Caches/smol-studio-directory-open.UIiASy/target/debug/deps/smol_studio_socket_helper-81b77ef191b84ab6)
 
 running 0 tests
 

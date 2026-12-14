@@ -124,7 +124,7 @@ def self_test():
         "Co-authored-by: Jane Doe <jane@example.com>",
         "Document how to run Claude Code inside a smolvm machine",
         "Add an OpenAI-compatible endpoint to the agent",
-        "Signed-off-by: BinBin He <hebinsquared@gmail.com>",
+        "Signed-off-by: Sam Lee <sam@example.com>",
     ]
     for line in bad:
         assert text_findings(line, "t"), f"missed: {line}"
@@ -133,7 +133,7 @@ def self_test():
     assert identity_findings("author", "claude[bot]", "x@users.noreply.github.com", "t")
     assert identity_findings("author", "Claude", "noreply@anthropic.com", "t")
     assert not identity_findings("committer", "GitHub", "noreply@github.com", "t")
-    assert not identity_findings("author", "BinBin He", "hebinsquared@gmail.com", "t")
+    assert not identity_findings("author", "Sam Lee", "sam@example.com", "t")
     assert not identity_findings("author", "Devin Smith", "devin@example.com", "t")
     print("self-test ok")
     return 0
