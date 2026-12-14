@@ -52,7 +52,7 @@ impl Column {
                 .totals
                 .and_then(|t| t.uptime)
                 .map(format_uptime)
-                .unwrap_or_else(|| "—".into()),
+                .unwrap_or_else(|| "-".into()),
             Self::Battery => number(row.battery_percent, |v| {
                 if v > 0.0 && v < 0.001 {
                     "<0.001%".into()
@@ -121,7 +121,7 @@ pub fn bytes(value: f64) -> String {
     format!("{v:.1} {unit}")
 }
 fn number(value: Option<f64>, format: impl FnOnce(f64) -> String) -> String {
-    value.map(format).unwrap_or_else(|| "—".into())
+    value.map(format).unwrap_or_else(|| "-".into())
 }
 fn plot(
     ui: &mut egui::Ui,

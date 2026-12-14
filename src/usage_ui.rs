@@ -52,7 +52,7 @@ pub fn show(ui: &mut egui::Ui, usage: &Usage, machine: &Machine) {
             design::metric(
                 ui,
                 "Machine CPU",
-                &cpu.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into()),
+                &cpu.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into()),
                 if cpu.is_some() { "%" } else { "" },
             );
             let capacity = f64::from(sample.map(|s| s.cpus).unwrap_or(machine.cpus)) * 100.0;
@@ -84,7 +84,7 @@ pub fn show(ui: &mut egui::Ui, usage: &Usage, machine: &Machine) {
             let memory = sample.and_then(|s| s.memory.as_ref());
             let text = memory
                 .map(|m| byte_size(m.used_bytes))
-                .unwrap_or_else(|| "—".into());
+                .unwrap_or_else(|| "-".into());
             let (value, unit) = text.split_once(' ').unwrap_or((&text, ""));
             design::metric(ui, "Guest memory used", value, unit);
             let max = memory.map(|m| m.total_bytes as f64).unwrap_or(1.0);
@@ -96,7 +96,7 @@ pub fn show(ui: &mut egui::Ui, usage: &Usage, machine: &Machine) {
                 max,
                 &memory
                     .map(|m| byte_size(m.total_bytes))
-                    .unwrap_or_else(|| "—".into()),
+                    .unwrap_or_else(|| "-".into()),
                 |s| s.memory.as_ref().map(|m| m.used_bytes as f64),
             );
             ui.add_space(8.0);
@@ -127,7 +127,7 @@ fn chart(
     value: impl Fn(&Sample) -> Option<f64>,
 ) {
     ui.label(
-        RichText::new(if ceiling == "—" {
+        RichText::new(if ceiling == "-" {
             "No measurement".to_owned()
         } else {
             format!("Range: 0–{ceiling}")

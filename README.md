@@ -68,7 +68,7 @@ The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop
 
 | App | Installed bundle size | Space saved with Studio |
 | --- | ---: | ---: |
-| Smol Studio 1.0.0 (bundled engine) | 450 MiB | — |
+| Smol Studio 1.0.0 (bundled engine) | 450 MiB | - |
 | Docker Desktop 4.99.0 | 2,136 MiB | 79% |
 | OrbStack 2.2.5 | 702 MiB | 36% |
 

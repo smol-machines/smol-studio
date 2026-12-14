@@ -92,7 +92,7 @@ fn network_field(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
                 .halign(egui::Align::Min),
         );
         if value.is_empty() {
-            ui.label("—");
+            ui.label("-");
         } else if copy {
             let response = ui
                 .add(

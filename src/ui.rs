@@ -1170,11 +1170,11 @@ impl Studio {
             let storage = m
                 .storage_gb
                 .map(|v| v.to_string())
-                .unwrap_or_else(|| "—".into());
+                .unwrap_or_else(|| "-".into());
             let overlay = m
                 .overlay_gb
                 .map(|v| v.to_string())
-                .unwrap_or_else(|| "—".into());
+                .unwrap_or_else(|| "-".into());
             let metrics = [
                 (
                     "CPU limit",
@@ -1202,7 +1202,7 @@ impl Studio {
                 ui.columns(column_count, |columns| {
                     for (column, (label, value, unit)) in columns.iter_mut().zip(row) {
                         design::metric(column, label, value, unit);
-                        if *value == "—" {
+                        if *value == "-" {
                             column.label(
                                 RichText::new("Not reported").size(11.0).color(colors.muted),
                             );

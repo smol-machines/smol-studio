@@ -855,7 +855,7 @@ impl CloudView {
                                     &resources
                                         .cpus
                                         .map(|n| n.to_string())
-                                        .unwrap_or_else(|| "—".into()),
+                                        .unwrap_or_else(|| "-".into()),
                                     "cores",
                                 );
                                 design::metric(
@@ -864,7 +864,7 @@ impl CloudView {
                                     &resources
                                         .memory_mb
                                         .map(|n| n.to_string())
-                                        .unwrap_or_else(|| "—".into()),
+                                        .unwrap_or_else(|| "-".into()),
                                     "MB",
                                 );
                             });

@@ -44,8 +44,8 @@ impl DockerView {
             });
             ui.add_space(8.0);
             let values = [
-                ("CPU", sample.map(|(_, s)| s.cpu.as_str()).unwrap_or("—")),
-                ("Memory", sample.map(|(_, s)| s.memory.as_str()).unwrap_or("—")),
+                ("CPU", sample.map(|(_, s)| s.cpu.as_str()).unwrap_or("-")),
+                ("Memory", sample.map(|(_, s)| s.memory.as_str()).unwrap_or("-")),
             ];
             let colors = design::palette(ui);
 ui.columns(2, |columns| {
@@ -73,11 +73,11 @@ ui.columns(2, |columns| {
             ui.separator();
             ui.add_space(8.0);
             let counters = [
-                ("Processes / threads", sample.map(|(_, s)| s.pids.as_str()).unwrap_or("—"),
+                ("Processes / threads", sample.map(|(_, s)| s.pids.as_str()).unwrap_or("-"),
                     "Current kernel task count, including threads."),
-                ("Disk read / written", sample.map(|(_, s)| s.block_io.as_str()).unwrap_or("—"),
+                ("Disk read / written", sample.map(|(_, s)| s.block_io.as_str()).unwrap_or("-"),
                     "Cumulative block-device I/O since this container started; host shared-folder traffic is not block-device I/O."),
-                ("Network received / sent", sample.map(|(_, s)| s.network_io.as_str()).unwrap_or("—"),
+                ("Network received / sent", sample.map(|(_, s)| s.network_io.as_str()).unwrap_or("-"),
                     "Cumulative network-namespace traffic; containers sharing a network namespace share these counters."),
             ];
             ui.columns(3, |columns| {

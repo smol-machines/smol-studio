@@ -185,7 +185,7 @@ impl View {
                 found = true;
             }
             let selected = self.selected_network.as_deref() == Some(id);
-            let scope = row["Scope"].as_str().unwrap_or("—");
+            let scope = row["Scope"].as_str().unwrap_or("-");
             let response = ui
                 .push_id(id, |ui| {
                     network_summary_row(
@@ -604,7 +604,7 @@ fn network_row(
                     for (width, host) in [(widths[1], true), (widths[2], false)] {
                         column(ui, width, |ui| {
                             if w.ports.is_empty() {
-                                ui.weak("—");
+                                ui.weak("-");
                             }
                             for port in &w.ports {
                                 endpoint(
@@ -620,7 +620,7 @@ fn network_row(
                     }
                     column(ui, widths[3], |ui| {
                         if networks.is_empty() {
-                            ui.weak("—");
+                            ui.weak("-");
                         } else {
                             ui.add(egui::Label::new(&networks).wrap());
                         }
