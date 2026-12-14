@@ -66,9 +66,9 @@ fn sidebar_fits_every_row_at_the_minimum_window_height_in_one_rhythm() {
         );
         above = row(*destinations.last().unwrap()).bottom();
     }
-    // Nothing in the brand block, the Preview badge included, passes the rows' right edge.
+    // Nothing in the brand block passes the rows' right edge.
     let brand = bounds(
-        "smol studio Preview, by smol machines",
+        "smol studio, by smol machines",
         egui::accesskit::Role::Label,
     );
     for shape in &shapes {

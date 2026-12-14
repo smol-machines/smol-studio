@@ -308,17 +308,13 @@ pub fn nav_group(ui: &mut egui::Ui, label: &str) {
     );
 }
 
-/// The app's mark, name, Preview badge and byline as one block: the badge sits on
-/// the name's baseline and the mark starts on the sidebar rows' inset.
+/// The app's mark, name and byline as one block: the mark starts on the sidebar
+/// rows' inset.
 pub fn brand(ui: &mut egui::Ui) {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::Role::Label,
-            true,
-            "smol studio Preview, by smol machines",
-        )
+        egui::WidgetInfo::labeled(egui::Role::Label, true, "smol studio, by smol machines")
     });
     let colors = palette(ui);
     let mark = egui::Rect::from_min_size(
@@ -339,31 +335,13 @@ pub fn brand(ui: &mut egui::Ui) {
         FontId::new(14.0, egui::FontFamily::Name("studio-heading".into())),
         colors.ink,
     );
-    let badge = text("Preview", FontId::proportional(10.0), colors.ink);
     let byline = text("by smol machines", FontId::proportional(11.0), colors.muted);
     let left = mark.right() + 8.0;
     let top = rect.center().y - (name.size().y + byline.size().y) / 2.0;
-    let baseline = top + first_baseline(&name);
-    let badge_min = egui::pos2(
-        left + name.size().x + 6.0,
-        baseline - first_baseline(&badge),
-    );
-    ui.painter().rect_filled(
-        egui::Rect::from_min_size(badge_min, badge.size()).expand2(egui::vec2(4.0, 1.0)),
-        0,
-        colors.selected,
-    );
-    ui.painter().galley(badge_min, badge, colors.ink);
     let byline_top = top + name.size().y;
     ui.painter().galley(egui::pos2(left, top), name, colors.ink);
     ui.painter()
         .galley(egui::pos2(left, byline_top), byline, colors.muted);
-}
-
-fn first_baseline(galley: &egui::Galley) -> f32 {
-    galley.rows.first().map_or(0.0, |row| {
-        row.pos.y + row.row.glyphs.first().map_or(0.0, |glyph| glyph.pos.y)
-    })
 }
 
 pub fn primary<'a>(ui: &egui::Ui, label: &'a str) -> egui::Button<'a> {
@@ -578,9 +556,8 @@ pub fn eyebrow(ui: &mut egui::Ui, text: &str) {
 pub const PAGE_MARGIN: i8 = 24;
 /// A page column fills the window up to this width, then stops growing.
 pub const READABLE_WIDTH: f32 = 960.0;
-/// Width of the navigation sidebar, its divider included: the brand's name and
-/// Preview badge end inside the rows' right edge.
-pub const SIDEBAR_WIDTH: f32 = 200.0;
+/// Width of the navigation sidebar, its divider included.
+pub const SIDEBAR_WIDTH: f32 = 184.0;
 
 /// A page that scrolls as a whole: the bar runs the panel's full height on its
 /// right edge, and the margin scrolls with the content instead of framing the bar.
