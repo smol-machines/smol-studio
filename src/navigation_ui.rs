@@ -271,7 +271,7 @@ impl Switcher {
             .show(ctx, |ui| {
                 ui.set_width(440.0);
                 ui.horizontal(|ui| {
-                    ui.label(design::heading("Go to", 18.0));
+                    ui.label(design::heading("Go to", 20.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Close").clicked() {
                             self.open = false;

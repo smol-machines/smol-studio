@@ -108,7 +108,7 @@ impl Editor {
             window = window.open(&mut open);
         }
         window.show(ctx, |ui| {
-            ui.add(egui::Label::new(design::heading(&self.original.name, 16.0)).truncate())
+            ui.add(egui::Label::new(design::heading(&self.original.name, 20.0)).truncate())
                 .on_hover_text(&self.original.name);
             label(
                 ui,

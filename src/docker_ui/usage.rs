@@ -59,7 +59,7 @@ ui.columns(2, |columns| {
                     let (amount, unit) = unit_at.map_or((value, ""), |index| value.split_at(index));
                     column.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(design::heading(amount.trim(), 23.0));
+                        ui.label(design::heading(amount.trim(), 26.0));
                         if !unit.is_empty() {
                             ui.label(RichText::new(unit).size(12.0).color(colors.muted));
                         }

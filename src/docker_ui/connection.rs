@@ -25,13 +25,13 @@ impl DockerView {
                 } else {
                     "Checking engine connection…"
                 };
-                ui.label(design::heading(status, 22.0));
+                ui.label(design::heading(status, 20.0));
                 ui.label(
                     RichText::new("Your local workloads will appear here automatically.")
                         .color(design::palette(ui).muted),
                 );
             } else {
-                ui.label(design::heading("Local workloads couldn’t start", 22.0));
+                ui.label(design::heading("Local workloads couldn’t start", 20.0));
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new("Try again to open your projects and containers.")

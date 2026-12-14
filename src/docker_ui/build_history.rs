@@ -225,7 +225,7 @@ impl View {
             .content_margin(edge)
             .show(ui, |ui| {
                 ui.push_id(&build.reference, |ui| {
-                    ui.label(design::heading(display_name(build), 20.0));
+                    ui.label(design::heading(display_name(build), 21.0));
                     ui.horizontal_wrapped(|ui| {
                         design::badge(ui, status(build));
                         let started = build
@@ -272,7 +272,7 @@ impl View {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(design::heading("Build history", 18.0));
+                    ui.label(design::heading("Build history", 16.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled(

@@ -1453,7 +1453,7 @@ impl DockerView {
             return;
         };
         let enabled = self.projects_valid && self.pending.is_none();
-        ui.add(egui::Label::new(design::heading(&project.name, 22.0)).truncate())
+        ui.add(egui::Label::new(design::heading(&project.name, 21.0)).truncate())
             .on_hover_text(&project.name);
         ui.label(
             RichText::new(format!(

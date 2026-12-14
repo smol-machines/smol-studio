@@ -231,7 +231,7 @@ fn metric_card(ui: &mut egui::Ui, monitor: &Monitor, index: usize) -> egui::Rect
             } else {
                 heading.on_hover_text(detail);
             }
-            ui.add(egui::Label::new(design::heading(&value, 25.0)).truncate());
+            ui.add(egui::Label::new(design::heading(&value, 26.0)).truncate());
             ui.add_space(10.0);
             let color = metric_color(ui, index);
             let max = monitor
@@ -479,7 +479,7 @@ impl View {
             .show(ui, |ui| {
                 ui.label(design::heading(
                     crate::desktop_menu::model::ACTIVITY_MONITOR_TITLE,
-                    24.0,
+                    26.0,
                 ));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {

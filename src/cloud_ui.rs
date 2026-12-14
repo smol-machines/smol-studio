@@ -544,7 +544,7 @@ impl CloudView {
         }
     }
     pub fn account_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(design::heading("Smol Cloud", 18.0));
+        ui.label(design::heading("Smol Cloud", 16.0));
         if !self.signed_in() {
             ui.label("Sign in to create a cloud VM or move a local VM to the cloud. It can keep running when your laptop is closed.");
             design::note(
@@ -667,7 +667,7 @@ impl CloudView {
         else {
             ui.add_space(100.0);
             ui.vertical_centered(|ui| {
-                ui.heading("Select a machine");
+                ui.label(design::heading("Select a machine", 20.0));
                 ui.label("Choose a machine from the list to see its resources and activity.");
             });
             return;

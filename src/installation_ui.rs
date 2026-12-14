@@ -105,7 +105,7 @@ impl View {
         let mut refresh = false;
         let mut restore = None;
         let busy = self.job.is_some();
-        ui.label(design::heading("Installed versions", 18.0));
+        ui.label(design::heading("Installed versions", 16.0));
         ui.label(RichText::new("Restore an installed version of Studio.").size(13.0));
         design::note(
             ui,

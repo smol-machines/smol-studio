@@ -143,7 +143,7 @@ impl CloudView {
                 .max_height((ctx.content_rect().height() - 260.0).max(180.0))
                 .show(ui, |ui| {
                     if let Some((_, name)) = &view.connect_source {
-                        ui.label(design::heading(&format!("Move {name} to cloud"), 16.0));
+                        ui.label(design::heading(&format!("Move {name} to cloud"), 20.0));
                         ui.label("Continue working in the cloud to free resources on this computer.");
                         ui.label("Connect an account to review the destination and what will move.");
                         if self.signed_in() && self.valid && !self.pending {
@@ -393,7 +393,7 @@ fn check_status_button(
 fn draw_history(ui: &mut egui::Ui, history: &History, enabled: bool) -> Option<String> {
     let mut selected = None;
     if history.total == 0 {
-        ui.label(design::heading("No transfers yet", 15.0));
+        ui.label(design::heading("No transfers yet", 16.0));
         design::note(
             ui,
             "Move machines between this computer and the cloud from Machines. Saved transfers will appear here.",
@@ -626,7 +626,7 @@ fn draw_record(ui: &mut egui::Ui, record: &Record) {
         } else {
             "Transfer needs attention"
         },
-        15.0,
+        16.0,
     ));
     if !record.complete {
         ui.label(format!("Last saved step: {}", record.stage));
@@ -668,7 +668,7 @@ fn draw_record(ui: &mut egui::Ui, record: &Record) {
 }
 fn draw_recovery(ui: &mut egui::Ui, recovery: &Recovery) {
     ui.add_space(12.0);
-    ui.label(design::heading("Current status", 15.0));
+    ui.label(design::heading("Current status", 16.0));
     design::card(ui.ctx()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         design::property(ui, "Local machine", &recovery.local);

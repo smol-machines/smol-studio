@@ -35,7 +35,7 @@ impl CloudView {
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 260.0).max(180.0)).show(ui, |ui| {
                 let recorded = view.record.is_some();
                 if let Some(record) = &view.record {
-                    ui.label(design::heading(if record.phase == Phase::Complete { "Return completed" } else if record.stopped { "Transfer stopped" } else { "Transfer needs attention" }, 15.0));
+                    ui.label(design::heading(if record.phase == Phase::Complete { "Return completed" } else if record.stopped { "Transfer stopped" } else { "Transfer needs attention" }, 16.0));
                     if record.phase == Phase::Complete {
                         ui.label("The machine passed execution checks here. Keep the cloud copy paused while working locally.");
                         if !record.plan.ports.is_empty() {

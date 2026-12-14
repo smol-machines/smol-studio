@@ -158,7 +158,7 @@ impl Studio {
         ui.add_space(12.0);
         design::card(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(design::heading("Agent tools", 18.0));
+            ui.label(design::heading("Agent tools", 16.0));
             ui.label("Connect an MCP client to the open Studio app.");
             self.agent_connection(ui);
         });
@@ -190,7 +190,7 @@ impl Studio {
 
     fn desktop_settings(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        ui.label(design::heading("Appearance", 18.0));
+        ui.label(design::heading("Appearance", 16.0));
         let previous = ctx.options(|options| options.theme_preference);
         let mut appearance = previous;
         ui.horizontal(|ui| {
@@ -278,7 +278,7 @@ impl Studio {
         }
         let checking = self.settings_candidate.is_some();
         let picking = self.settings_picker.is_open();
-        ui.label(design::heading("Local runtime", 18.0));
+        ui.label(design::heading("Local runtime", 16.0));
         let status = if self.inventory_valid {
             format!(
                 "Connected · {} {}",

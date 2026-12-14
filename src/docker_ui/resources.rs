@@ -121,7 +121,7 @@ pub(crate) fn network_members(
     enabled: bool,
 ) -> Option<(String, String)> {
     let mut open = None;
-    ui.label(design::heading("Connected containers", 15.0));
+    ui.label(design::heading("Connected containers", 16.0));
     ui.add_space(6.0);
     if details.endpoints.is_empty() {
         DockerView::empty_connections(ui);
@@ -703,7 +703,7 @@ impl DockerView {
             );
             if ui
                 .add(
-                    egui::Button::new(design::heading(&details.name, 20.0))
+                    egui::Button::new(design::heading(&details.name, 21.0))
                         .frame(false)
                         .truncate(),
                 )

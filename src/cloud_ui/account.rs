@@ -27,7 +27,7 @@ impl CloudView {
             .show(ctx, |ui| {
                 ui.set_width(480.0);
                 ui.add_space(8.0);
-                ui.add(egui::Label::new(design::heading(self.account_label(), 20.0)).truncate()).on_hover_text(self.account_label());
+                ui.add(egui::Label::new(design::heading(self.account_label(), 21.0)).truncate()).on_hover_text(self.account_label());
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     for (tab, label) in [(Tab::Overview, "Account"), (Tab::Usage, "Usage"), (Tab::Limits, "Limits")] {

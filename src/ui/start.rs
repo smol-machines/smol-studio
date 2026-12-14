@@ -15,7 +15,7 @@ impl Studio {
 
             design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(design::heading("Give your agent a sandboxed machine", 17.0));
+                        ui.label(design::heading("Give your agent a sandboxed machine", 16.0));
                         ui.label("Connect Claude Code, Codex or another MCP client. Your agent can create machines, run commands in them and move them to the cloud, and you can watch its work here.");
                         ui.add_space(10.0);
                         self.agent_connection(ui);
@@ -24,7 +24,7 @@ impl Studio {
 
             design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(design::heading("Virtual Machines", 17.0));
+                        ui.label(design::heading("Virtual Machines", 16.0));
                         ui.label("Create a machine for your tools, terminal and files, or open an existing local or cloud machine.");
                         ui.add_space(10.0);
                         ui.horizontal_wrapped(|ui| {
@@ -42,7 +42,7 @@ impl Studio {
             if !cfg!(windows) {
                 design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(design::heading("Run a Compose project", 17.0));
+                            ui.label(design::heading("Run a Compose project", 16.0));
                             ui.label("Open your project folder. Studio finds its Compose configuration and runs the services on this computer.");
                             ui.add_space(10.0);
                             if ui.add_enabled(self.docker.can_navigate(), design::primary(ui, "Open project")).clicked() {
@@ -54,7 +54,7 @@ impl Studio {
                 ui.add_space(12.0);
                 design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(design::heading("Bring your work from Docker Desktop", 17.0));
+                            ui.label(design::heading("Bring your work from Docker Desktop", 16.0));
                             ui.label("Choose containers and their data to copy into Smol. Review the import before anything changes.");
                             ui.add_space(10.0);
                             if ui.add_enabled(!self.docker.navigating(), egui::Button::new("Import from Docker Desktop or OrbStack")).clicked() {

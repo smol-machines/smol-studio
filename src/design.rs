@@ -1075,7 +1075,7 @@ pub fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
         egui::Layout::top_down(egui::Align::LEFT),
         |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
-            ui.label(heading(title, 19.0));
+            ui.label(heading(title, 20.0));
             ui.add(
                 egui::Label::new(RichText::new(subtitle).size(12.0).color(palette(ui).muted))
                     .truncate(),
