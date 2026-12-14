@@ -21,7 +21,7 @@ mod navigation_ui;
 mod new_machine_ui;
 mod search_ui;
 mod terminal_ui;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod test_support;
 mod ui;
 mod usage_ui;

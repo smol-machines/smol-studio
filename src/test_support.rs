@@ -1,4 +1,5 @@
 //! Fixtures for tests that share one process with tests spawning children.
+#[cfg(unix)]
 use std::{
     io::{self, Write},
     path::Path,
@@ -10,6 +11,7 @@ use std::{
 /// holds a copy of every open descriptor until it execs, and the kernel
 /// refuses to execute a file that any process has open for writing ("Text
 /// file busy"). Callers set the mode afterwards as they would after `fs::write`.
+#[cfg(unix)]
 pub(crate) fn write_executable(
     path: impl AsRef<Path>,
     contents: impl AsRef<[u8]>,

@@ -72,5 +72,5 @@ pub mod resource_monitor;
 mod config_access;
 pub mod kubeconfig;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod test_support;
