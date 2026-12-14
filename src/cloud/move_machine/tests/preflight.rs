@@ -10,7 +10,10 @@ fn unsupported_cloud_keeps_local_work_and_bookmarks_live_before_review_or_move()
         ),
         (501, "not implemented".to_owned()),
         (403, "account access denied".to_owned()),
-        (503, "no compatible worker".to_owned()),
+        (
+            503,
+            json!({"detail":"no compatible worker","code":"unavailable"}).to_string(),
+        ),
         (200, r#"{"supported":false}"#.to_owned()),
     ] {
         let root = tempfile::tempdir().unwrap();
@@ -51,7 +54,8 @@ fn unsupported_cloud_keeps_local_work_and_bookmarks_live_before_review_or_move()
         for message in [prepared, moved] {
             assert!(message.contains("has not been paused"));
             assert_eq!(
-                message.contains("cannot accept this move right now: no compatible worker."),
+                message.contains("cannot accept this move right now.")
+                    && message.contains("Cloud said: no compatible worker."),
                 reply.0 == 503,
                 "{message}"
             );

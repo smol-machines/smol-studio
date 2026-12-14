@@ -165,9 +165,9 @@ impl Backend {
             .map_err(|error| {
                 let reason = match error.status() {
                     Some(404 | 405 | 501) => "This cloud service does not support checking environment transfers yet. Try again after the cloud service is updated.".to_owned(),
-                    // The cloud explains a refusal in its own words: transfers switched off
+                    // `cloud_error` adds the cloud's own words: transfers switched off
                     // during an update, or no worker that can read this machine.
-                    Some(503) => format!("Smol Cloud cannot accept this move right now: {}.", refusal(error.message())),
+                    Some(503) => "Smol Cloud cannot accept this move right now.".to_owned(),
                     _ => "Cloud could not confirm it can restore this environment.".to_owned(),
                 };
                 format!("{reason} Local work has not been paused.\n{}", cloud_error(error))
@@ -458,7 +458,7 @@ pub(super) fn restore(
                 record.stage = "Validating cloud checkpoint".into();
                 journal.save(record)?;
             }
-            Err(restore_error(error))
+            Err(cloud_error(error))
         })
 }
 
@@ -494,40 +494,39 @@ fn require_move_protocol(identity: &Identity) -> Result<()> {
 }
 
 /// The cloud's one-line reason for a refusal, bounded for display.
-fn refusal(message: &str) -> String {
-    let line: String = message.split_whitespace().collect::<Vec<_>>().join(" ");
-    // The client prefixes the request and status line; keep the cloud's sentence.
-    let line = line
-        .split_once('→')
-        .and_then(|(_, status)| status.split_once(": "))
-        .map_or(line.as_str(), |(_, sentence)| sentence)
-        .trim_end_matches('.');
-    line.chars().take(240).collect()
-}
-
-/// The restore request is a control-plane call, not an object-store one, so its refusal (such
-/// as the account's machine limit) carries the cloud's own reason and no presigned URL.
-fn restore_error(error: smol_cloud::Error) -> String {
-    match error.status() {
-        Some(422) => format!(
-            "Smol Cloud refused to restore this machine: {}.\n{}",
-            refusal(error.message()),
-            cloud_error(error)
-        ),
-        _ => cloud_error(error),
-    }
-}
-
 pub(super) fn cloud_error(error: smol_cloud::Error) -> String {
     // Object-store errors can contain presigned URLs; do not persist them or
     // expose them through the desktop event stream.
     match error.status() {
-        Some(status) => format!("{} ({})", status_error(status), error.kind().code()),
+        Some(status) => format!(
+            "{} ({}){}",
+            status_error(status),
+            error.kind().code(),
+            crate::cloud::failure_detail(&control_reason(&error), error.request_id())
+        ),
         None => format!(
             "Cloud transfer failed ({}). Check the destination account and connection before continuing.",
             error.kind().code()
         ),
     }
+}
+
+/// The reason in a control-plane problem document. An object-store response
+/// is left out: its request line names a presigned URL.
+fn control_reason(error: &smol_cloud::Error) -> String {
+    if error.problem_code().is_none() {
+        return String::new();
+    }
+    error
+        .message()
+        .split_once(" → ")
+        .filter(|(request, _)| {
+            request
+                .split_once(' ')
+                .is_some_and(|(_, path)| path.starts_with("/v1/"))
+        })
+        .and_then(|(_, response)| response.split_once(": "))
+        .map_or_else(String::new, |(_, sentence)| sentence.to_owned())
 }
 
 #[cfg(all(test, unix))]

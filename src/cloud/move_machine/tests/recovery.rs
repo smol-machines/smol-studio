@@ -443,7 +443,10 @@ fn validated_checkpoint_continues_once_and_records_new_machine_before_start() {
 #[test]
 fn refused_restore_shows_the_clouds_reason_on_move_and_continue() {
     let reason = "machine count quota exceeded: your free plan allows 20 machines";
-    let refused = (422, json!({"status":422,"detail":reason}).to_string());
+    let refused = (
+        422,
+        json!({"status":422,"detail":reason,"code":"quota_exceeded"}).to_string(),
+    );
     for case in ["move", "continue", "resend"] {
         let root = tempfile::tempdir().unwrap();
         let record = if case != "move" {
@@ -504,16 +507,34 @@ fn refused_restore_shows_the_clouds_reason_on_move_and_continue() {
             record
         };
         let error = record.error.as_deref().unwrap();
-        assert!(
-            error.contains(&format!("refused to restore this machine: {reason}.")),
-            "{error}"
-        );
+        assert!(error.contains(&format!("Cloud said: {reason}.")), "{error}");
         assert!(record.machine_id.is_none());
         // The refused restore created nothing, so the move can still be kept
         // local; it used to stay at the restore with no way out.
         assert_eq!(record.stage, "Validating cloud checkpoint");
         assert!(record.restore_request_id.is_none() && record.can_keep_local());
     }
+}
+
+// A presigned upload address carries its signature, so an object-store reply
+// keeps only its status even though control-plane replies now show their reason.
+#[test]
+fn object_store_failures_never_show_their_signed_address() {
+    let error = |line: &str| {
+        smol_cloud::Error::new(smol_cloud::ErrorKind::from_status(403), line)
+            .with_response(403, Some("forbidden".into()), false, None)
+            .with_request_id(Some("req-9".into()))
+    };
+    let upload = cloud_error(error(
+        "PUT https://store.example/ckpt?X-Amz-Signature=secret → 403 Forbidden: SignatureDoesNotMatch",
+    ));
+    assert!(!upload.contains("Signature"), "{upload}");
+    assert!(upload.ends_with("\nRequest ID: req-9"), "{upload}");
+    let control = cloud_error(error("POST /v1/checkpoints → 403 Forbidden: missing scope"));
+    assert!(
+        control.contains("\nCloud said: missing scope."),
+        "{control}"
+    );
 }
 
 #[test]

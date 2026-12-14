@@ -373,6 +373,53 @@ fn http_client() -> Result<Client> {
 fn network_error(_: reqwest::Error) -> String {
     "Cloud connection failed or timed out. Check your connection and refresh; an operation may already have completed.".into()
 }
+/// The reason a cloud problem document gives, which the cloud writes for clients
+/// and strips of internal detail. Any other body, such as a proxy's, is not shown.
+pub(crate) fn problem_reason(body: &[u8]) -> String {
+    match serde_json::from_slice::<Value>(body) {
+        Ok(problem) if problem["code"].is_string() => {
+            smol_cloud::body_sentence(&problem.to_string())
+        }
+        _ => String::new(),
+    }
+}
+/// The cloud's reason and request ID, appended to a failure message.
+pub(crate) fn failure_detail(reason: &str, request_id: Option<&str>) -> String {
+    let mut detail = String::new();
+    let reason = one_line(reason);
+    if !reason.is_empty() {
+        detail.push_str(&format!("\nCloud said: {reason}."));
+    }
+    if let Some(id) = request_id.filter(|id| {
+        !id.is_empty()
+            && id.len() <= 128
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    }) {
+        detail.push_str(&format!("\nRequest ID: {id}"));
+    }
+    detail
+}
+/// The whole reason on one line, with signed addresses and credentials removed.
+fn one_line(text: &str) -> String {
+    let mut previous = "";
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .map(|word| {
+            let shown = if word.contains("://") && word.contains('?') {
+                "[address removed]"
+            } else if word.starts_with("smk_") || previous.eq_ignore_ascii_case("bearer") {
+                "[credential removed]"
+            } else {
+                word
+            };
+            previous = word;
+            shown
+        })
+        .collect();
+    words.join(" ").trim_end_matches('.').to_owned()
+}
 fn body(mut response: reqwest::blocking::Response) -> Result<(u16, Vec<u8>)> {
     let status = response.status().as_u16();
     let mut bytes = Vec::new();
@@ -600,12 +647,19 @@ impl Backend {
             if let Some(value) = value {
                 req = req.json(value);
             }
-            let (status, bytes) = body(req.send().map_err(network_error)?)?;
+            let response = req.send().map_err(network_error)?;
+            let request_id = response
+                .headers()
+                .get("x-request-id")
+                .and_then(|id| id.to_str().ok())
+                .map(str::to_owned);
+            let (status, bytes) = body(response)?;
             if status == 401 && attempt == 0 {
                 continue;
             }
             if !(200..300).contains(&status) {
-                return Err(explain_status(status));
+                return Err(explain_status(status)
+                    + &failure_detail(&problem_reason(&bytes), request_id.as_deref()));
             }
             return Ok(bytes);
         }
@@ -1607,6 +1661,52 @@ mod tests {
         b.act(Action::Logout).unwrap();
         assert!(store.load().unwrap().is_none());
         assert!(b.token(false).is_err());
+    }
+    // A failure used to say only its HTTP status, while the reason stayed in the cloud log.
+    #[test]
+    fn failures_carry_the_clouds_reason_but_not_other_text_or_credentials() {
+        let reason = "node could not confirm machine deletion; retry when reachable";
+        let (url, _, join) = server(vec![
+            (
+                503,
+                json!({ "detail": reason, "code": "unavailable" }).to_string(),
+            ),
+            (502, "upstream proxy diagnostics".into()),
+        ]);
+        let mut b = backend(&url);
+        assert_eq!(
+            b.request(Method::GET, "/v1/machines", None, None)
+                .unwrap_err(),
+            format!("{}\nCloud said: {reason}.", status_error(503))
+        );
+        assert_eq!(
+            b.request(Method::GET, "/v1/machines", None, None)
+                .unwrap_err(),
+            status_error(502)
+        );
+        join.join().unwrap();
+        for (reason, id, shown) in [
+            (
+                "SignatureDoesNotMatch for https://store.example/c?X-Amz-Signature=abc",
+                Some("req-7"),
+                "\nCloud said: SignatureDoesNotMatch for [address removed].\nRequest ID: req-7",
+            ),
+            (
+                "key smk_live_123 or Bearer abc is revoked.",
+                None,
+                "\nCloud said: key [credential removed] or Bearer [credential removed] is revoked.",
+            ),
+        ] {
+            assert_eq!(failure_detail(reason, id), shown, "{reason}");
+        }
+        let long = format!(
+            "restore failed: {}the rootfs is not writable",
+            "step: ".repeat(60)
+        );
+        assert_eq!(
+            failure_detail(&long, Some("not an id!")),
+            format!("\nCloud said: {long}.")
+        );
     }
     #[test]
     fn mutation_is_not_retried_after_server_failure() {
