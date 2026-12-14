@@ -311,11 +311,7 @@ pub(crate) fn app_card(
         ui.horizontal(|ui| {
             ui.label(design::heading("App access", 14.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    RichText::new("This computer")
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
+                ui.label(design::caption(ui, "This computer"));
             });
         });
         ui.add_space(12.0);
@@ -403,11 +399,10 @@ fn app_row(ui: &mut egui::Ui, app: &smol_studio::app_gateway::discovery::App) {
             });
         });
     });
-    ui.label(
-        RichText::new(format!("HTTPS · container port {}", app.port))
-            .size(12.0)
-            .color(design::palette(ui).muted),
-    );
+    ui.label(design::caption(
+        ui,
+        format!("HTTPS · container port {}", app.port),
+    ));
 }
 
 #[cfg(target_os = "macos")]

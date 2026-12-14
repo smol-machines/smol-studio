@@ -267,11 +267,7 @@ impl DockerView {
 }
 
 fn command_row(ui: &mut egui::Ui, label: &str, command: &str) {
-    ui.label(
-        RichText::new(label)
-            .size(12.0)
-            .color(design::palette(ui).muted),
-    );
+    ui.label(design::caption(ui, label));
     ui.add_space(5.0);
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

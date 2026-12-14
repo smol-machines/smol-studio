@@ -465,11 +465,7 @@ fn workload_identity(ui: &mut egui::Ui, owner: &Owner, enabled: bool) -> bool {
                 )
                 .on_hover_text(format!("Open {}", owner.name()))
                 .clicked();
-            ui.label(
-                RichText::new(kind)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, kind));
             open
         })
         .inner

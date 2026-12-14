@@ -92,7 +92,7 @@ impl DockerView {
                             if ui.add_enabled(!busy && w.blockers.is_empty(), design::Checkbox::new(&mut selected, RichText::new(&w.name).strong())).changed() {
                                 if selected {form.selected.insert(w.id.clone());} else {form.selected.remove(&w.id);}
                             }
-                            ui.label(RichText::new(format!("{} · {} · {} volumes · {} shared folders",w.image,if w.running {"Running"} else {"Stopped"},w.volumes.len(),w.binds)).size(12.0).color(design::palette(ui).muted));
+                            ui.label(design::caption(ui, format!("{} · {} · {} volumes · {} shared folders",w.image,if w.running {"Running"} else {"Stopped"},w.volumes.len(),w.binds)));
                             if let Some(project) = &w.project {ui.label(format!("Compose project: {project}"));}
                             for error in &w.blockers {ui.add(egui::Label::new(error).wrap());}
                         });

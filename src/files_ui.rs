@@ -310,11 +310,7 @@ impl FilesView {
             }
         }
         if let Some(notice) = &self.notice {
-            ui.label(
-                RichText::new(notice)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, notice));
         }
         if let Some(listing) = &self.listing {
             let query = self.filter.to_lowercase();
@@ -329,8 +325,9 @@ impl FilesView {
             ui.horizontal(|ui| {
                 design::eyebrow(ui, "NAME");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(format!(
+                    ui.label(design::caption(
+                        ui,
+                        format!(
                             "{} of {} {}",
                             entries.len(),
                             listing.entries.len(),
@@ -339,10 +336,8 @@ impl FilesView {
                             } else {
                                 "items"
                             }
-                        ))
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                    );
+                        ),
+                    ));
                 });
             });
             ui.separator();
@@ -465,25 +460,23 @@ impl FilesView {
                                                         );
                                                     }
                                                 }
-                                                ui.label(
-                                                    RichText::new(if entry.kind == "dir" {
+                                                ui.label(design::caption(
+                                                    ui,
+                                                    if entry.kind == "dir" {
                                                         "Folder".into()
                                                     } else {
                                                         byte_size(entry.size)
-                                                    })
-                                                    .size(12.0)
-                                                    .color(design::palette(ui).muted),
-                                                );
+                                                    },
+                                                ));
                                             } else {
-                                                ui.label(
-                                                    RichText::new(match entry.kind.as_str() {
+                                                ui.label(design::caption(
+                                                    ui,
+                                                    match entry.kind.as_str() {
                                                         "dir" => "Folder",
                                                         "symlink" => "Symbolic link",
                                                         _ => "Special file",
-                                                    })
-                                                    .size(12.0)
-                                                    .color(design::palette(ui).muted),
-                                                );
+                                                    },
+                                                ));
                                             }
                                         },
                                     );
@@ -642,11 +635,11 @@ impl FilesView {
                         }
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new("On your computer").size(12.0).color(design::palette(ui).muted));
+                            ui.label(design::caption(ui, "On your computer"));
                             ui.add(egui::Label::new(transfer.local.display().to_string()).wrap().selectable(true));
                             if transfer.folder && !transfer.upload {
                                 ui.add_space(8.0);
-                                ui.label(RichText::new("New folder name").size(12.0).color(design::palette(ui).muted));
+                                ui.label(design::caption(ui, "New folder name"));
                                 ui.add_enabled(!busy, egui::TextEdit::singleline(&mut transfer.folder_name).desired_width(f32::INFINITY));
                                 if let Err(error) = files::validate_folder_name(&transfer.folder_name) {
                                     ui.label(RichText::new(error).small().color(design::palette(ui).red));
@@ -656,7 +649,7 @@ impl FilesView {
                         ui.add_space(12.0);
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new(format!("In {}", self.display_name)).size(12.0).color(design::palette(ui).muted));
+                            ui.label(design::caption(ui, format!("In {}", self.display_name)));
                             ui.add_enabled_ui(!busy, |ui| {
                                 ui.add(egui::TextEdit::singleline(&mut transfer.guest).desired_width(f32::INFINITY));
                             });

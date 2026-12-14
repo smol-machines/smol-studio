@@ -134,7 +134,7 @@ impl View {
                                     }
                                 });
                                 if version.id == inventory.current {
-                                    ui.label(RichText::new("Selected for the next launch").size(12.0).color(design::palette(ui).muted));
+                                    ui.label(design::caption(ui, "Selected for the next launch"));
                                 }
                                 if let Some(age) = version.installed.and_then(|t| t.elapsed().ok()) {
                                     let age = age.as_secs();
@@ -143,7 +143,7 @@ impl View {
                                         else if age < 86400 { format!("Installed {} hr ago", age / 3600) }
                                         else if age < 172800 { "Installed 1 day ago".into() }
                                         else { format!("Installed {} days ago", age / 86400) };
-                                    ui.label(RichText::new(label).size(12.0).color(design::palette(ui).muted));
+                                    ui.label(design::caption(ui, label));
                                 }
                             });
                             ui.add_space(8.0);

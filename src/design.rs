@@ -607,11 +607,11 @@ pub fn card(ctx: &egui::Context) -> egui::Frame {
 
 pub fn metric(ui: &mut egui::Ui, label: &str, value: &str, unit: &str) {
     ui.vertical(|ui| {
-        ui.label(RichText::new(label).size(12.0).color(palette(ui).muted));
+        ui.label(caption(ui, label));
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(heading(value, 26.0));
-            ui.label(RichText::new(unit).size(12.0).color(palette(ui).muted));
+            ui.label(caption(ui, unit));
         });
     });
 }
@@ -925,15 +925,8 @@ pub fn workload_heading(
             if let Some(health) = health {
                 badge(ui, health);
             }
-            ui.add(
-                egui::Label::new(
-                    RichText::new(image_label(image))
-                        .size(12.0)
-                        .color(palette(ui).muted),
-                )
-                .truncate(),
-            )
-            .on_hover_text(image);
+            ui.add(egui::Label::new(caption(ui, image_label(image))).truncate())
+                .on_hover_text(image);
         });
     });
 }
@@ -954,11 +947,8 @@ pub fn resource_heading(ui: &mut egui::Ui, kind: Icon, title: &str, subtitle: &s
             ui.add(egui::Label::new(heading(title, 21.0)).truncate())
                 .on_hover_text(title);
             if !subtitle.is_empty() {
-                ui.add(
-                    egui::Label::new(RichText::new(subtitle).size(12.0).color(palette(ui).muted))
-                        .truncate(),
-                )
-                .on_hover_text(subtitle);
+                ui.add(egui::Label::new(caption(ui, subtitle)).truncate())
+                    .on_hover_text(subtitle);
             }
         });
     });
@@ -1053,11 +1043,8 @@ pub fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
         |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.label(heading(title, 20.0));
-            ui.add(
-                egui::Label::new(RichText::new(subtitle).size(12.0).color(palette(ui).muted))
-                    .truncate(),
-            )
-            .on_hover_text(subtitle);
+            ui.add(egui::Label::new(caption(ui, subtitle)).truncate())
+                .on_hover_text(subtitle);
         },
     );
 }
@@ -1071,15 +1058,12 @@ fn notice_frame(ui: &egui::Ui) -> egui::Frame {
 /// Secondary text under a statement or control: a consequence, a caveat or
 /// an empty list, in the muted colour with room between wrapped lines.
 pub fn note(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .size(12.0)
-                .line_height(Some(17.0))
-                .color(palette(ui).muted),
-        )
-        .wrap(),
-    )
+    ui.add(egui::Label::new(caption(ui, text).line_height(Some(17.0))).wrap())
+}
+
+/// Secondary text in a line or a row, such as a field label or a status: muted at 12 points.
+pub fn caption(ui: &egui::Ui, text: impl Into<String>) -> RichText {
+    RichText::new(text).size(12.0).color(palette(ui).muted)
 }
 
 pub fn notice(ui: &mut egui::Ui, message: &str) {
@@ -1116,10 +1100,7 @@ fn error_notice_body(ui: &mut egui::Ui, title: &str, detail: &str) {
             let width = ui.available_width() - BUTTON_HEIGHT - ui.spacing().item_spacing.x;
             ui.vertical(|ui| {
                 ui.set_width(width.max(0.0));
-                ui.add(
-                    egui::Label::new(RichText::new(detail).size(12.0).color(palette(ui).muted))
-                        .wrap(),
-                );
+                ui.add(egui::Label::new(caption(ui, detail)).wrap());
             });
             if icon_button(ui, Icon::Copy, "Copy error", true).clicked() {
                 ui.ctx().copy_text(detail.to_owned());

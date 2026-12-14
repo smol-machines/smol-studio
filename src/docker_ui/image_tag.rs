@@ -62,7 +62,7 @@ impl DockerView {
                 ui.add_space(12.0);
                 design::card(ui.ctx()).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("New image reference").size(12.0).color(design::palette(ui).muted));
+                    ui.label(design::caption(ui, "New image reference"));
                     let response = ui.add_enabled(!busy, egui::TextEdit::singleline(&mut form.reference).desired_width(f32::INFINITY).hint_text("my-app:dev"));
                     if form.focus_reference && !busy { response.request_focus(); form.focus_reference = false; }
                     if response.changed() {

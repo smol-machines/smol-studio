@@ -298,11 +298,7 @@ impl Studio {
             .open(open_cli.then_some(true))
             .show(ui, |ui| {
                 ui.add_enabled_ui(!checking && !picking, |ui| {
-                    ui.label(
-                        RichText::new("Smol CLI path")
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
+                    ui.label(design::caption(ui, "Smol CLI path"));
                     if ui
                         .add(
                             egui::TextEdit::singleline(&mut self.runtime_path)
@@ -355,11 +351,7 @@ impl Studio {
                     .clicked();
                 if checking {
                     ui.spinner();
-                    ui.label(
-                        RichText::new("Checking CLI…")
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
+                    ui.label(design::caption(ui, "Checking CLI…"));
                 } else if let Some(message) = &self.settings_feedback {
                     ui.label(
                         RichText::new(message)
@@ -367,11 +359,7 @@ impl Studio {
                             .color(design::palette(ui).green),
                     );
                 } else if changed {
-                    ui.label(
-                        RichText::new("Unsaved change")
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
+                    ui.label(design::caption(ui, "Unsaved change"));
                 }
                 clicked
             })
@@ -397,11 +385,7 @@ impl Studio {
             {
                 self.installation.open(ctx);
             }
-            ui.label(
-                RichText::new("Current CLI")
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, "Current CLI"));
             ui.add(
                 egui::Label::new(
                     RichText::new(self.runtime.executable.to_string_lossy())
@@ -415,11 +399,7 @@ impl Studio {
             }
             if let Some(path) = &self.runtime.state_dir {
                 ui.add_space(8.0);
-                ui.label(
-                    RichText::new("Machine data folder")
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
+                ui.label(design::caption(ui, "Machine data folder"));
                 ui.add(
                     egui::Label::new(RichText::new(path.to_string_lossy()).monospace().size(11.5))
                         .wrap(),

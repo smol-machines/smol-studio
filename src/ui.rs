@@ -1041,15 +1041,14 @@ impl Studio {
                             );
                         });
                     self.live_access.command_secret(ui);
-                    ui.label(
-                        RichText::new(if m.state == "running" {
+                    ui.label(design::caption(
+                        ui,
+                        if m.state == "running" {
                             "Shell command · 60 second limit"
                         } else {
                             "Start this machine to run commands."
-                        })
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                    );
+                        },
+                    ));
                 });
                 ui.add_space(16.0);
                 let snapshot = self
@@ -1244,11 +1243,7 @@ impl Studio {
             }
             ui.add_space(8.0);
             ui.separator();
-            ui.label(
-                RichText::new("Saved folders")
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, "Saved folders"));
             if !cfg!(windows)
                 && ui
                     .add_enabled(
@@ -1302,16 +1297,15 @@ impl Studio {
                                 );
                             });
                         }
-                        ui.label(
-                            RichText::new(match folder.mode.as_str() {
+                        ui.label(design::caption(
+                            ui,
+                            match folder.mode.as_str() {
                                 "ro" => "Read only",
                                 "rw" => "Read and write",
                                 "staged" => "Staged copy",
                                 mode => mode,
-                            })
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                        );
+                            },
+                        ));
                     }
                 }
                 _ => {

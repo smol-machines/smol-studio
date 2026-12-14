@@ -153,11 +153,10 @@ impl Output {
             return;
         }
         let cached = self.steps.values().filter(|s| s.result == "Cached").count();
-        ui.label(
-            RichText::new(format!("{} steps · {cached} cached", self.steps.len()))
-                .size(12.0)
-                .color(design::palette(ui).muted),
-        );
+        ui.label(design::caption(
+            ui,
+            format!("{} steps · {cached} cached", self.steps.len()),
+        ));
         let mut rows: Vec<_> = self.steps.iter().collect();
         if *slowest {
             rows.sort_by(|(_, a), (_, b)| {

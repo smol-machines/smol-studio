@@ -1335,15 +1335,14 @@ impl DockerView {
             ui.add_space(16.0);
             design::card(ui.ctx()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(if pulling {
+                ui.label(design::caption(
+                    ui,
+                    if pulling {
                         "Image reference"
                     } else {
                         "Volume name"
-                    })
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-                );
+                    },
+                ));
                 ui.add_enabled_ui(!busy, |ui| {
                     if ui
                         .add(
@@ -1498,12 +1497,7 @@ impl DockerView {
                 self.project_service = None;
             }
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Service")
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                )
-                .on_hover_text(
+                ui.label(design::caption(ui, "Service")).on_hover_text(
                     "One-off job logs are available from their container entries in Overview.",
                 );
                 egui::ComboBox::from_id_salt("project-log-service")
@@ -1552,9 +1546,9 @@ impl DockerView {
                 ui.set_width(ui.available_width());
                 design::eyebrow(ui, "COMPOSE FILES");
                 if let Some(source) = &project.source {
-                    for file in &source.files { ui.add(egui::Label::new(RichText::new(file.display().to_string()).size(12.0).color(design::palette(ui).muted)).truncate()).on_hover_text(file.display().to_string()); }
+                    for file in &source.files { ui.add(egui::Label::new(design::caption(ui, file.display().to_string())).truncate()).on_hover_text(file.display().to_string()); }
                     ui.add_space(8.0);
-                    ui.add(egui::Label::new(RichText::new(format!("Profiles: {}", if source.profiles.is_empty() { "Default services".into() } else { source.profiles.join(", ") })).size(12.0).color(design::palette(ui).muted)).wrap());
+                    ui.add(egui::Label::new(design::caption(ui, format!("Profiles: {}", if source.profiles.is_empty() { "Default services".into() } else { source.profiles.join(", ") }))).wrap());
                     ui.label(RichText::new(if source.env_files.is_empty() { "Environment: project default".into() } else { format!("Environment: {} selected", count(source.env_files.len(), "file")) }).small().color(design::palette(ui).muted));
                     if ui.add_enabled(enabled, egui::Button::new("Review / apply changes")).clicked() {
                         self.compose_files = source.files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
@@ -1568,7 +1562,7 @@ impl DockerView {
                     }
                 } else {
                     if let Ok(recorded) = project.recorded_source() {
-                        ui.label(RichText::new("File locations recorded by Compose").size(12.0).color(design::palette(ui).muted));
+                        ui.label(design::caption(ui, "File locations recorded by Compose"));
                         ui.add(egui::Label::new(RichText::new(&recorded.config_files).small()).truncate()).on_hover_text(&recorded.config_files);
                         if ui.add_enabled(enabled, design::primary(ui, "Review detected files")).clicked() {
                             self.submit(runtime, Action::DiscoverProject(project.name.clone()));
@@ -1596,7 +1590,7 @@ impl DockerView {
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     ui.label(design::heading(service, 14.0));
-                    ui.label(RichText::new(count(containers.len(), "container")).size(12.0).color(design::palette(ui).muted));
+                    ui.label(design::caption(ui, count(containers.len(), "container")));
                     if containers.iter().any(|c| !c.is_job()) && ui.add_enabled(enabled, egui::Button::new("View logs")).clicked() {
                         self.project_service = Some(service.to_owned());
                         self.project_logs_open = true;
@@ -1768,14 +1762,7 @@ impl DockerView {
         }
         if let Some(notice) = details.state_notice() {
             ui.add_space(10.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(notice)
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                )
-                .wrap(),
-            );
+            ui.add(egui::Label::new(design::caption(ui, notice)).wrap());
         }
         ui.add_space(12.0);
         ui.horizontal(|ui| {
@@ -1848,8 +1835,9 @@ impl DockerView {
                                         },
                                     );
                                 });
-                                ui.label(
-                                    RichText::new(format!(
+                                ui.label(design::caption(
+                                    ui,
+                                    format!(
                                         "{} · {}",
                                         mount.kind,
                                         if mount.writable {
@@ -1857,20 +1845,11 @@ impl DockerView {
                                         } else {
                                             "Read only"
                                         }
-                                    ))
-                                    .size(12.0)
-                                    .color(design::palette(ui).muted),
-                                );
+                                    ),
+                                ));
                                 ui.add_space(8.0);
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&mount.source)
-                                            .size(12.0)
-                                            .color(design::palette(ui).muted),
-                                    )
-                                    .wrap(),
-                                )
-                                .on_hover_text(&mount.source);
+                                ui.add(egui::Label::new(design::caption(ui, &mount.source)).wrap())
+                                    .on_hover_text(&mount.source);
                             });
                             ui.add_space(8.0);
                         });
@@ -1909,11 +1888,7 @@ impl DockerView {
                             self.refresh(runtime);
                         }
                         if let Some(service) = &details.service {
-                            ui.label(
-                                RichText::new(format!("Service: {service}"))
-                                    .size(12.0)
-                                    .color(design::palette(ui).muted),
-                            );
+                            ui.label(design::caption(ui, format!("Service: {service}")));
                         }
                     }
                     ui.add_space(20.0);

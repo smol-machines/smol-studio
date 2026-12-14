@@ -1218,15 +1218,8 @@ fn resource_identity(ui: &mut egui::Ui, name: &str, namespace: &str, width: f32)
         |ui| {
             ui.add(egui::Label::new(name).truncate())
                 .on_hover_text(name);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(namespace)
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                )
-                .truncate(),
-            )
-            .on_hover_text(namespace);
+            ui.add(egui::Label::new(design::caption(ui, namespace)).truncate())
+                .on_hover_text(namespace);
         },
     );
 }
@@ -1235,11 +1228,7 @@ fn local_images_ui(ui: &mut egui::Ui, details: &Details, fresh: bool) {
     use kubernetes::{ImageMode, ImageState};
     let Some(snapshot) = &details.local_images else {
         if let Some(error) = &details.images_error {
-            ui.label(
-                RichText::new("Local images unavailable")
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, "Local images unavailable"));
             ui.label(error);
         }
         return;

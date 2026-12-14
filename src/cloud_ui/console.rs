@@ -145,17 +145,16 @@ impl Console {
                     }
                 });
             });
-            ui.label(
-                RichText::new(if !ready {
+            ui.label(design::caption(
+                ui,
+                if !ready {
                     "Start this machine to run commands in it."
                 } else if !allowed {
                     "Your account does not have permission to run commands."
                 } else {
                     "Shell command · 60 second limit · output appears when finished"
-                })
-                .size(12.0)
-                .color(design::palette(ui).muted),
-            );
+                },
+            ));
         });
         ui.add_space(12.0);
         if let Some(error) = &self.error {
@@ -203,11 +202,7 @@ impl Console {
                     ui.ctx().copy_text(self.shown_text());
                 }
             } else if self.running {
-                ui.label(
-                    RichText::new("Running…")
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
+                ui.label(design::caption(ui, "Running…"));
             }
             let search = ui.add(
                 egui::TextEdit::singleline(&mut self.filter)

@@ -96,11 +96,7 @@ pub(super) fn card(ui: &mut egui::Ui, project: &Project, status: Status<'_>) -> 
                     .count()
                     > 1
                 {
-                    ui.label(
-                        RichText::new(&container.name)
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
+                    ui.label(design::caption(ui, &container.name));
                 }
                 ui.add_enabled_ui(!state.refreshing, |ui| app_row(ui, addresses[0]));
                 if addresses.len() > 1 {
@@ -114,11 +110,7 @@ pub(super) fn card(ui: &mut egui::Ui, project: &Project, status: Status<'_>) -> 
             });
         }
         if state.refreshing && has_apps {
-            ui.label(
-                RichText::new("Updating app addresses…")
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, "Updating app addresses…"));
         }
         let problems: Vec<_> = project
             .containers

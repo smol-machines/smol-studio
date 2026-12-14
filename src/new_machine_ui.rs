@@ -269,9 +269,7 @@ impl Editor {
                                     design::card(ui.ctx()).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.label(
-                                            RichText::new("On your computer")
-                                                .size(12.0)
-                                                .color(design::palette(ui).muted),
+                                            design::caption(ui, "On your computer"),
                                         );
                                         ui.horizontal(|ui| {
                                             ui.add(
@@ -286,9 +284,7 @@ impl Editor {
                                             }
                                         });
                                         ui.label(
-                                            RichText::new("Inside the machine")
-                                                .size(12.0)
-                                                .color(design::palette(ui).muted),
+                                            design::caption(ui, "Inside the machine"),
                                         );
                                         ui.add(
                                             egui::TextEdit::singleline(&mut folder.guest)
@@ -403,9 +399,7 @@ impl Editor {
                     if creating {
                         ui.spinner();
                         ui.label(
-                            RichText::new("Creating machine…")
-                                .size(12.0)
-                                .color(design::palette(ui).muted),
+                            design::caption(ui, "Creating machine…"),
                         );
                     } else {
                         design::note(ui, "Starts when you’re ready.");

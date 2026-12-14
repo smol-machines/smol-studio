@@ -869,11 +869,7 @@ impl CloudView {
                                 );
                             });
                             if let Some(disk) = resources.disk_gb {
-                                ui.label(
-                                    RichText::new(format!("Disk limit: {disk} GB"))
-                                        .size(12.0)
-                                        .color(design::palette(ui).muted),
-                                );
+                                ui.label(design::caption(ui, format!("Disk limit: {disk} GB")));
                             }
                         });
                         ui.add_space(24.0);
@@ -918,15 +914,14 @@ impl CloudView {
                     ui.ctx().copy_text(text.clone());
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(if self.loading_logs {
+                    ui.label(design::caption(
+                        ui,
+                        if self.loading_logs {
                             "Fetching logs…"
                         } else {
                             "Console snapshot"
-                        })
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                    );
+                        },
+                    ));
                 });
             });
         });
@@ -938,14 +933,13 @@ impl CloudView {
                 60..3600 => format!("{}m ago", seconds / 60),
                 _ => format!("{}h ago", seconds / 3600),
             };
-            ui.label(RichText::new(format!("Fetched {age} · last 200 lines requested")).size(12.0).color(design::palette(ui).muted))
+            ui.label(design::caption(ui, format!("Fetched {age} · last 200 lines requested")))
                 .on_hover_text("Time this snapshot was received. Timestamps inside the output come from the cloud service.");
         } else {
-            ui.label(
-                RichText::new("Recent console output · last 200 lines requested")
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(
+                ui,
+                "Recent console output · last 200 lines requested",
+            ));
         }
         if let Some(error) = &self.log_error {
             ui.add_space(8.0);
@@ -994,15 +988,14 @@ impl CloudView {
             );
             return;
         }
-        ui.label(
-            RichText::new(if query.is_empty() {
+        ui.label(design::caption(
+            ui,
+            if query.is_empty() {
                 format!("{total} lines")
             } else {
                 format!("{} of {total} lines", lines.len())
-            })
-            .size(12.0)
-            .color(design::palette(ui).muted),
-        );
+            },
+        ));
         design::card(ui.ctx()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().interact_size.y = 18.0;

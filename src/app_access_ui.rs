@@ -9,11 +9,7 @@ pub fn show(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
         ui.horizontal(|ui| {
             ui.label(design::heading("App access", 14.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    RichText::new(location)
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                );
+                ui.label(design::caption(ui, location));
             });
         });
         ui.add_space(12.0);
@@ -72,19 +68,11 @@ pub fn rows(ui: &mut egui::Ui, location: &str, running: bool, endpoints: &[Endpo
                     });
                 });
             });
-            ui.label(
-                RichText::new(&endpoint.detail)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, &endpoint.detail));
         });
     }
     if !running && !endpoints.is_empty() {
         ui.add_space(6.0);
-        ui.label(
-            RichText::new("Available when running")
-                .size(12.0)
-                .color(design::palette(ui).muted),
-        );
+        ui.label(design::caption(ui, "Available when running"));
     }
 }

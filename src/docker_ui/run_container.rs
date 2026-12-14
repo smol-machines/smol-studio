@@ -7,11 +7,7 @@ pub(super) fn platform_picker(
 ) -> bool {
     use smol_studio::storage::ImagePlatform;
     let before = *selected;
-    let label = ui.label(
-        RichText::new("Platform")
-            .size(12.0)
-            .color(design::palette(ui).muted),
-    );
+    let label = ui.label(design::caption(ui, "Platform"));
     egui::ComboBox::from_id_salt("image-platform")
         .selected_text(selected.label())
         .width(ui.available_width())
@@ -119,7 +115,7 @@ impl DockerView {
                 ui.add_enabled_ui(!busy, |ui| {
                     design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new("Image").size(12.0).color(design::palette(ui).muted));
+                        ui.label(design::caption(ui, "Image"));
                         if !form.loaded {
                             ui.horizontal(|ui| { if busy { ui.spinner(); } ui.label(if busy {"Loading local images…"} else {"Couldn’t load local images. Refresh to try again."}); });
                         } else if form.images.is_empty() {
@@ -138,7 +134,7 @@ impl DockerView {
                         ui.add_space(10.0);
                         if platform_picker(ui, &mut form.draft.platform) {form.error=None;}
                         ui.add_space(10.0);
-                        ui.label(RichText::new("Container name").size(12.0).color(design::palette(ui).muted));
+                        ui.label(design::caption(ui, "Container name"));
                         let name=ui.add(egui::TextEdit::singleline(&mut form.draft.name).desired_width(f32::INFINITY).hint_text("my-app"));
                         if form.focus && !busy { name.request_focus(); form.focus=false; }
                     });

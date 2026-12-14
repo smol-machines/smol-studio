@@ -144,11 +144,7 @@ impl LiveLogs {
                     Status::Failed(_) => "Log connection failed".into(),
                 }
             };
-            ui.label(
-                RichText::new(label)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, label));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !self.paused && self.stream.is_some() && self.status == Status::Following {
                     if ui.button("Pause updates").clicked() {

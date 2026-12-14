@@ -32,11 +32,7 @@ pub fn show(ui: &mut egui::Ui, usage: &Usage, machine: &Machine) {
         } else {
             "Measuring CPU and memory…".to_owned()
         };
-        ui.label(
-            RichText::new(status)
-                .size(12.0)
-                .color(design::palette(ui).muted),
-        );
+        ui.label(design::caption(ui, status));
     });
     if let Some(error) = &usage.error {
         ui.add_space(8.0);

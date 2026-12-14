@@ -112,11 +112,10 @@ impl DockerView {
                     }
                     design::card(ui.ctx()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(if exporting { "Save to" } else { "Archive file" })
-                                .size(12.0)
-                                .color(design::palette(ui).muted),
-                        );
+                        ui.label(design::caption(
+                            ui,
+                            if exporting { "Save to" } else { "Archive file" },
+                        ));
                         ui.horizontal(|ui| {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -187,15 +186,14 @@ impl DockerView {
                                 if plan.tags.is_empty() {
                                     ui.label("Untagged image · preserves its image ID.");
                                 } else {
-                                    ui.label(
-                                        RichText::new(format!(
+                                    ui.label(design::caption(
+                                        ui,
+                                        format!(
                                             "{} {} included",
                                             plan.tags.len(),
                                             if plan.tags.len() == 1 { "tag" } else { "tags" }
-                                        ))
-                                        .size(12.0)
-                                        .color(design::palette(ui).muted),
-                                    );
+                                        ),
+                                    ));
                                     for tag in &plan.tags {
                                         ui.add(
                                             egui::Label::new(

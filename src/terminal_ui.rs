@@ -306,11 +306,7 @@ impl TerminalWindow {
         }
         let mut controls_focus = None;
         ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(&state.status)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, &state.status));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let screen = state.parser.screen();
                 let offset = screen.scrollback();
@@ -331,11 +327,7 @@ impl TerminalWindow {
                     ctx.copy_text(copy_text(state.parser.screen(), self.selection));
                 }
                 if offset > 0 {
-                    ui.label(
-                        egui::RichText::new(format!("{offset} lines back"))
-                            .size(12.0)
-                            .color(design::palette(ui).muted),
-                    );
+                    ui.label(design::caption(ui, format!("{offset} lines back")));
                 }
             });
         });

@@ -33,11 +33,7 @@ impl CloudView {
                     ui.add_enabled_ui(!busy, |ui| {
                         design::card(ui.ctx()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(
-                                RichText::new("Name")
-                                    .size(12.0)
-                                    .color(design::palette(ui).muted),
-                            );
+                            ui.label(design::caption(ui, "Name"));
                             ui.add(
                                 egui::TextEdit::singleline(&mut draft.name)
                                     .desired_width(f32::INFINITY)
@@ -45,11 +41,7 @@ impl CloudView {
                                     .margin(egui::Margin::symmetric(10, 9)),
                             );
                             ui.add_space(10.0);
-                            ui.label(
-                                RichText::new("Container image")
-                                    .size(12.0)
-                                    .color(design::palette(ui).muted),
-                            );
+                            ui.label(design::caption(ui, "Container image"));
                             ui.add(
                                 egui::TextEdit::singleline(&mut draft.image)
                                     .desired_width(f32::INFINITY)

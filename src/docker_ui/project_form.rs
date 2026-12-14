@@ -179,12 +179,8 @@ fn paths(ui: &mut egui::Ui, files: &mut Vec<String>, allow_empty: bool) -> bool 
                 .and_then(|s| s.to_str())
                 .unwrap_or("Choose a file");
             ui.add(
-                egui::Label::new(
-                    RichText::new(format!("{}. {filename}", index + 1))
-                        .size(12.0)
-                        .color(design::palette(ui).muted),
-                )
-                .truncate(),
+                egui::Label::new(design::caption(ui, format!("{}. {filename}", index + 1)))
+                    .truncate(),
             );
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

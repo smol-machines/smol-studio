@@ -95,10 +95,10 @@ impl DockerView {
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
                     if let Some(failures) = details.health_failures.filter(|n| *n > 0) {
-                        ui.label(RichText::new(format!("{failures} consecutive failed checks")).size(12.0).color(design::palette(ui).muted));
+                        ui.label(design::caption(ui, format!("{failures} consecutive failed checks")));
                     }
                     if let Some(code) = details.health_probe.as_ref().and_then(|p| p.exit_code) {
-                        ui.label(RichText::new(format!("{}Last check: exit {code}", if details.health_failures.is_some_and(|n| n > 0) { "· " } else { "" })).size(12.0).color(design::palette(ui).muted));
+                        ui.label(design::caption(ui, format!("{}Last check: exit {code}", if details.health_failures.is_some_and(|n| n > 0) { "· " } else { "" })));
                     }
                 });
                 if let Some(probe) = &details.health_probe {

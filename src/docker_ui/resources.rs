@@ -28,11 +28,7 @@ fn field(details: &smol_studio::storage::Details, label: &str) -> String {
 fn metadata(ui: &mut egui::Ui, label: &str, value: &str, copy: bool) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(label)
-                    .size(12.0)
-                    .color(design::palette(ui).muted),
-            );
+            ui.label(design::caption(ui, label));
             if copy && !value.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
