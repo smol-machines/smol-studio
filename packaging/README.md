@@ -25,6 +25,7 @@ In Bash, from a Studio checkout on Apple Silicon, use Rust 1.95+, Xcode Command 
 
 ```sh
 studio="$PWD"
+python3 -m pip install --require-hashes -r packaging/requirements-macos.txt
 work=$(mktemp -d)
 cd "$work"
 bash "$studio/packaging/fetch-macos-inputs.sh" "$work"

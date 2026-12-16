@@ -232,10 +232,45 @@ def resume(work, profile, execute=run):
         return output / image_name
 
 
+# The Finder window a user sees on opening the disk image: a small window with
+# the application on the left, Applications on the right, and a background that
+# says what to do. Finder reads this from a .DS_Store on the volume that refers
+# to the background by the volume's own file records, so it is written afresh
+# into each image, not copied from one made earlier.
+BACKGROUND = Path(__file__).resolve().parent / 'dmg' / 'background.tiff'
+WINDOW = ('.DS_Store', '.background.tiff')
+
+
 def create_image(stage, image, execute=run):
-    (stage / 'Applications').symlink_to('/Applications')
-    execute(['hdiutil', 'create', '-volname', 'Smol Studio', '-srcfolder', stage,
-             '-format', 'UDZO', image], timeout=600)
+    try:
+        import dmgbuild
+    except ImportError as error:
+        raise ValueError('Install the disk image tools first: '
+                         'pip install -r packaging/requirements-macos.txt') from error
+    applications = [entry for entry in stage.iterdir() if entry.suffix == '.app']
+    if len(applications) != 1:
+        raise ValueError('The disk image holds exactly one application.')
+    application = applications[0]
+    dmgbuild.build_dmg(str(image), 'Smol Studio', settings={
+        'format': 'UDZO',
+        'files': [str(application)],
+        'symlinks': {'Applications': '/Applications'},
+        'background': str(BACKGROUND),
+        'window_rect': ((200, 140), (620, 400)),
+        'default_view': 'icon-view',
+        'show_icon_preview': False,
+        'show_status_bar': False,
+        'show_tab_view': False,
+        'show_toolbar': False,
+        'show_pathbar': False,
+        'show_sidebar': False,
+        'include_icon_view_settings': True,
+        'arrange_by': None,
+        'icon_size': 112,
+        'text_size': 13,
+        'label_pos': 'bottom',
+        'icon_locations': {application.name: (170, 206), 'Applications': (450, 206)},
+    })
 
 
 def verify_image(image, app, workspace, execute=run, assess=False):
@@ -248,6 +283,8 @@ def verify_image(image, app, workspace, execute=run, assess=False):
             raise ValueError('The disk image changed application contents or permissions.')
         if not (mount / 'Applications').is_symlink() or os.readlink(mount / 'Applications') != '/Applications':
             raise ValueError('The disk image is missing its Applications installation shortcut.')
+        if not all((mount / name).is_file() for name in WINDOW):
+            raise ValueError('The disk image is missing its installation window layout.')
         execute(['codesign', '--verify', '--deep', '--strict', restored])
         if assess:
             execute(['spctl', '--assess', '--type', 'execute', restored])
