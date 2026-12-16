@@ -10,7 +10,7 @@
 
 # Smol Studio
 
-Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by smolvm. In our M4 Max idle web server test, Studio had **61% lower memory usage** and **82% lower CPU utilization** than Docker Desktop.
+Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by smolvm. In our idle web server test on an M-series MacBook, Studio had **61% lower memory usage** and **82% lower CPU utilization** than Docker Desktop.
 
 ![Linux VM console in Smol Studio](assets/machine-console.png)
 
@@ -28,7 +28,7 @@ To run from source, use Rust 1.95+ and `cargo run --locked --bin smol-studio`. C
 
 ## Smol Studio vs. Docker Desktop and OrbStack
 
-Tested on a 36 GB M4 Max MacBook Pro. [M1 Mac mini results](benchmarks/m1-mini/README.md) · [Raw samples and reproduction scripts](benchmarks/README.md)
+Tested on an M-series MacBook. [Results on a second M-series Mac](benchmarks/m1-mini/README.md) · [Raw samples and reproduction scripts](benchmarks/README.md)
 
 ### Idle memory, CPU, and energy
 
@@ -52,7 +52,7 @@ Compose starts use a cached image. The hash row times the full Compose command, 
 | Edit one C file, rebuild, and serve the updated page | 4.63 s | 4.45 s | 4% slower | 4.69 s | 1% faster |
 | First HTTP response after NGINX reuses a released port | 18.5 ms | 25 ms | 35% faster | 17 ms | 8% slower |
 
-The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop ran three build trials and six port-reuse checks per trial on the same M4 Max with 14 vCPUs and 8 GiB. [Method and samples](benchmarks/application-performance/results/nginx-1.37.3/README.md)
+The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop ran three build trials and six port-reuse checks per trial on the same MacBook, each limited to 14 vCPUs and 8 GiB. [Method and samples](benchmarks/application-performance/results/nginx-1.37.3/README.md)
 
 ### Filesystem performance
 
@@ -64,7 +64,7 @@ The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop
 | Overwrite 1,000 host-mounted files | 319.5 ms | 242.4 ms | 24% slower | 84.8 ms | 73% slower |
 | Host edit to file watcher acknowledgment | 12.0 ms | 12.3 ms | 3% faster | 100.4 ms | 737% faster |
 
-### Installed app size on the M1 Mac mini
+### Installed app size
 
 | App | Installed bundle size | Space saved with Studio |
 | --- | ---: | ---: |
