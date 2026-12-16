@@ -283,12 +283,38 @@ trait SessionStore: Send {
         self.save(session)
     }
 }
+/// What to say when the saved sign-in cannot be read (or, with `saving`, written).
+/// With a keychain present the user can authorize access and is told how. With none,
+/// as for an account whose home folder holds no login keychain, there is nothing to
+/// authorize, and the same advice sent people to a button that could not help.
+fn credential_access_message(keychain_present: bool, saving: bool) -> &'static str {
+    match (keychain_present, saving) {
+        (true, false) => {
+            "Saved cloud sign-in needs credential access. Choose Restore saved session to authorize it; local work remains available."
+        }
+        (true, true) => {
+            "Cannot save sign-in without credential access. Choose Restore saved session to authorize it."
+        }
+        (false, false) => {
+            "This macOS account has no login keychain, so Studio cannot read a saved cloud sign-in. Local work remains available."
+        }
+        (false, true) => {
+            "This macOS account has no login keychain, so Studio cannot keep a cloud sign-in. Local work remains available."
+        }
+    }
+}
+
 struct Keychain;
 impl Keychain {
     fn read(&self, interaction: crate::credential_store::Interaction) -> Result<Option<Session>> {
         crate::credential_store::load("cloud-session", interaction)
-            .map_err(|_| "Saved cloud sign-in needs credential access. Choose Restore saved session to authorize it; local work remains available.".to_string())?
-            .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| "Saved sign-in is invalid. Sign in again.".into()))
+            .map_err(|_| {
+                credential_access_message(crate::credential_store::present(), false).to_string()
+            })?
+            .map(|bytes| {
+                serde_json::from_slice(&bytes)
+                    .map_err(|_| "Saved sign-in is invalid. Sign in again.".into())
+            })
             .transpose()
     }
     fn write(
@@ -300,7 +326,7 @@ impl Keychain {
             serde_json::to_vec(session).map_err(|_| "Cannot encode sign-in.".to_string())?,
         );
         crate::credential_store::save("cloud-session", &bytes, interaction)
-            .map_err(|_| "Cannot save sign-in without credential access. Choose Restore saved session to authorize it.".into())
+            .map_err(|_| credential_access_message(crate::credential_store::present(), true).into())
     }
 }
 impl SessionStore for Keychain {
@@ -1892,6 +1918,18 @@ mod tests {
         entry.delete_credential().unwrap();
         assert_eq!(result.unwrap(), "temporary-studio-test-value");
         assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
+    }
+    /// With no login keychain there is nothing to authorize, so the message must not
+    /// point at Restore saved session; with one, it still does.
+    #[test]
+    fn a_missing_keychain_is_not_reported_as_needing_authorization() {
+        for saving in [false, true] {
+            let missing = credential_access_message(false, saving);
+            assert!(missing.contains("no login keychain"), "{missing}");
+            assert!(!missing.contains("Restore saved session"), "{missing}");
+            let locked = credential_access_message(true, saving);
+            assert!(locked.contains("Restore saved session"), "{locked}");
+        }
     }
 }
 

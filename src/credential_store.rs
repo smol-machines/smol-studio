@@ -15,7 +15,14 @@ pub(crate) struct Unavailable;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{load, remove, save};
+pub(crate) use macos::{load, present, remove, save};
+
+/// Whether there is a credential store to authorize. Off macOS a failure is
+/// reported by the store itself, so it always counts as present.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn present() -> bool {
+    true
+}
 
 #[cfg(not(target_os = "macos"))]
 fn entry(account: &str) -> Result<keyring::Entry, Unavailable> {

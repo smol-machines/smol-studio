@@ -87,6 +87,22 @@ fn query(account: &str, interaction: Interaction, keychain: &SecKeychain, add: b
 fn login() -> Result<SecKeychain, Unavailable> {
     SecKeychain::default_for_domain(SecPreferencesDomain::User).map_err(|_| Unavailable)
 }
+
+unsafe extern "C" {
+    fn SecKeychainGetStatus(keychain: <SecKeychain as TCFType>::Ref, status: *mut u32) -> i32;
+}
+
+/// Whether this user has a login keychain to authorize at all. An account with a
+/// relocated or freshly made home folder has none: every read and write fails
+/// there, and asking the user to authorize access would send them to a dialog
+/// that never comes.
+pub(crate) fn present() -> bool {
+    login().is_ok_and(|keychain| exists(&keychain))
+}
+fn exists(keychain: &SecKeychain) -> bool {
+    let mut status = 0;
+    unsafe { SecKeychainGetStatus(keychain.as_concrete_TypeRef(), &mut status) == SUCCESS }
+}
 pub(crate) fn load(
     account: &str,
     interaction: Interaction,
@@ -205,6 +221,22 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    #[ignore = "creates only a disposable native Keychain; requires a macOS login session"]
+    fn a_keychain_whose_file_is_gone_is_not_present() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("gone.keychain");
+        let keychain = CreateOptions::new()
+            .password("studio-disposable-test-only")
+            .create(&path)
+            .unwrap();
+        assert!(exists(&keychain));
+        unsafe {
+            SecKeychainDelete(keychain.as_concrete_TypeRef());
+        }
+        assert!(!exists(&keychain));
     }
 
     #[test]
