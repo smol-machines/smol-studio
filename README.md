@@ -16,7 +16,7 @@ Smol Studio is a Docker Desktop replacement for running containers and testing c
 
 ## Try Studio
 
-[Download the Apple Silicon preview (DMG)](https://github.com/smol-machines/smol-studio-downloads/releases/download/v1.0.0-preview.1/smol-studio-1.0.0-darwin-arm64.dmg). Open the DMG and drag **Smol Studio** to **Applications**. This build is ad hoc signed and has not been notarized by Apple. [First-launch instructions and checksum](https://github.com/smol-machines/smol-studio-downloads#apple-silicon-preview)
+[Download for Apple Silicon (DMG)](https://github.com/smol-machines/smol-studio-downloads/releases/download/v1.0.1/smol-studio-1.0.1-darwin-arm64.dmg). Open the DMG and drag **Smol Studio** to **Applications**. The app is signed with a Developer ID and notarized by Apple, and needs macOS 13 or later. [Checksum](https://github.com/smol-machines/smol-studio-downloads#apple-silicon)
 
 Local containers, Compose, Kubernetes, and Linux VMs work without a Smol account. Sign in to use Smol Cloud.
 

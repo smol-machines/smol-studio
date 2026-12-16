@@ -1,4 +1,4 @@
-name: Build Apple Silicon preview
+name: Build Apple Silicon release
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ jobs:
     env:
       # A step cannot read a secret in its own `if`, so the job says once
       # whether a Developer ID certificate is configured. Without one the
-      # build stays an ad hoc signed preview.
+      # build is ad hoc signed and is published only as a test build.
       DEVELOPER_ID_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +109,7 @@ jobs:
             id=$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$record")
             [[ -n "$id" ]] && xcrun notarytool log "$id" --keychain-profile studio-notary || true
           done
-      - name: Upload preview to GitHub Releases
+      - name: Upload to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -120,18 +120,23 @@ jobs:
             files=(*.dmg *.dmg.sha256 release.json)
           else
             cd "$WORK/dist"
-            notes='Apple Silicon preview with an ad hoc signature. Apple has not notarized this build.'
+            notes='Apple Silicon test build with an ad hoc signature. Apple has not notarized this build.'
             files=(*.dmg *.dmg.sha256 *.zip *.zip.sha256)
           fi
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
             tag="$GITHUB_REF_NAME"
             flags=(--verify-tag --draft)
           else
-            tag="preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            tag="build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             flags=(--target "$GITHUB_SHA")
           fi
+          # Only a notarized build of a version tag is a release; anything
+          # else is marked as a test build so nobody takes it for one.
+          if [[ "$DEVELOPER_ID_SIGNING" != true || "$tag" != v* ]]; then
+            flags+=(--prerelease)
+          fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
-            --prerelease --latest=false --title "Smol Studio $tag (Apple Silicon)" \
+            --latest=false --title "Smol Studio $tag (Apple Silicon)" \
             --notes "$notes" "${files[@]}"
       - name: Remove the signing keychain
         if: always() && env.DEVELOPER_ID_SIGNING == 'true'
