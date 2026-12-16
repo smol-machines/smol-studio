@@ -10,7 +10,7 @@
 
 # Smol Studio
 
-Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by smolvm. In our idle web server test on an M-series MacBook, Studio had **68% lower memory usage** and **76% lower CPU utilization** than Docker Desktop.
+Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by [smolvm](https://github.com/smol-machines/smolvm). In our idle web server test on an M-series MacBook, Studio had **68% lower memory usage** and **76% lower CPU utilization** than Docker Desktop.
 
 ![Linux VM console in Smol Studio](assets/machine-console.png)
 
