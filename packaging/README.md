@@ -2,7 +2,7 @@
 
 In GitHub, open **Actions → Build Apple Silicon release → Run workflow**. Download the DMG under **Releases**, open it, and drag **Smol Studio** to **Applications**. Each download has a SHA-256 checksum. Anyone with read access to the private repo can download it. A manual run makes a test build. Without the signing secrets below it has an ad hoc signature, and on a personal Mac testers who trust it can use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
 
-Studio bundles Smol CLI and smolvm v1.40.5 from their upstream releases and verifies their [pinned checksums](macos-arm64-inputs.sha256). A Studio version tag matching Cargo.toml attaches the notarized DMG and its checksum to a draft release.
+Studio bundles Smol CLI and smolvm v1.41.3 from their upstream releases and verifies their [pinned checksums](macos-arm64-inputs.sha256). A Studio version tag matching Cargo.toml attaches the notarized DMG and its checksum to a draft release.
 
 The Apple Silicon and Linux packages include the [Docker engine image](container-engine-image.txt) for their architecture so new container workspaces can start offline. The packager downloads the image by digest and checks the archive checksum. Workload images can be pulled, built, or loaded separately.
 
