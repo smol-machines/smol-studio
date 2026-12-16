@@ -6,6 +6,30 @@ We built Smol Studio 1.0.0 in release mode with its shared container VM (smolvm 
 
 ## Results
 
+### Studio with its bundled smolvm 1.40.5
+
+On 2026-12-15 we measured Smol Studio 1.0.0 again, built from commit `6d8c81d` with the engine it now bundles (smolvm 1.40.5, Docker Engine 29.10.0, 4 CPUs and 4 GiB), on the same machine and with the same runner. Docker Desktop and OrbStack were not measured again: their columns are the earlier results below. The app ran hidden with a profile of its own; other programs were running on the host, which the sampler does not count but which can slow the timed rows.
+
+|  | Smol Studio 1.0.0, smolvm 1.40.5 | Earlier Studio build |
+| --- | ---: | ---: |
+| Memory with the server idle | 618 MiB (605–619) | 752 MiB (567–794) |
+| CPU with the server idle | 1.24% (1.23–1.31) | 0.96% (0.92–1.55) |
+| Start container and serve first request | 0.59 s (0.58–0.65) | 0.72 s (0.63–1.00) |
+| Hash 8 GiB (one-CPU limit) | 4.69 s (4.65–4.71) | 5.04 s (4.56–5.22) |
+| CPU energy to hash 8 GiB | 4.51 J (4.51–4.52) | 4.64 J (4.59–4.65) |
+| CPU energy with the server idle for 30 seconds | 0.021 J (0.019–0.021) | 0.047 J (0.044–0.066) |
+| Empty desktop: memory | 603.3 MiB | 597.2 MiB |
+| Empty desktop: CPU | 1.052% | 0.872% |
+| Empty desktop: CPU energy | 0.01960 J | 0.04363 J |
+
+Idle CPU is higher than in the earlier build and idle memory lower. [Trial results](studio-1.40.5/trials.csv) · [Sampled counters](studio-1.40.5/samples.csv) · [Process breakdown](studio-1.40.5/processes.csv)
+
+```sh
+bash report.sh studio-1.40.5/trials.csv
+```
+
+### Earlier three-way comparison
+
 These measurements used an earlier Studio development build. [Studio preview hash results](hash/refill/README.md)
 
 With the Compose server idle for 30 seconds, macOS estimated 0.047 J of CPU energy for Studio and 0.975 J for Docker Desktop. The 95% difference amounts to about 31 mW during this 30-second sample, which began five seconds after startup. The VM allocations also differed. [Ten-minute energy comparison with matched VM allocations](../energy/README.md)

@@ -1,0 +1,22 @@
+trial,app,phase,executable,mean_footprint_MiB,cpu_ns,cpu_energy_nJ
+S1,Smol Studio,idle_service,smol-studio,60.305739578,5538959,365615
+S1,Smol Studio,idle_service,smol-studio (bind watcher),3.141036987,0,0
+S1,Smol Studio,idle_service,smolvm-bin,542.236939566,366064832,20934831
+S1,Smol Studio,hash_8GiB,smol-studio,60.266517639,610125,24149
+S1,Smol Studio,hash_8GiB,smol-studio (bind watcher),3.141036987,217292,36660
+S1,Smol Studio,hash_8GiB,smolvm-bin,547.958542718,4419115250,4521791863
+S2,Smol Studio,idle_service,smol-studio,60.297767639,3807334,257488
+S2,Smol Studio,idle_service,smol-studio (bind watcher),3.203536987,0,0
+S2,Smol Studio,idle_service,smolvm-bin,554.885555189,370655042,18661312
+S2,Smol Studio,hash_8GiB,smol-studio,60.297767639,832041,32439
+S2,Smol Studio,hash_8GiB,smol-studio (bind watcher),3.203536987,277125,47650
+S2,Smol Studio,hash_8GiB,smolvm-bin,559.298820496,4417584292,4512453169
+S3,Smol Studio,idle_service,smol-studio,60.313392639,598125,30567
+S3,Smol Studio,idle_service,smol-studio (bind watcher),3.281661987,0,0
+S3,Smol Studio,idle_service,smolvm-bin,556.182284037,393781250,20769805
+S3,Smol Studio,hash_8GiB,smol-studio,60.313392639,28709,21207
+S3,Smol Studio,hash_8GiB,smol-studio (bind watcher),3.281661987,206333,27807
+S3,Smol Studio,hash_8GiB,smolvm-bin,562.128681607,4409368833,4507130104
+S-empty,Smol Studio,empty_desktop,smol-studio,60.313392639,1971625,323927
+S-empty,Smol Studio,empty_desktop,smol-studio (bind watcher),3.234786987,0,0
+S-empty,Smol Studio,empty_desktop,smolvm-bin,539.798820496,315453999,19280828

@@ -10,7 +10,7 @@
 
 # Smol Studio
 
-Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by smolvm. In our idle web server test on an M-series MacBook, Studio had **61% lower memory usage** and **82% lower CPU utilization** than Docker Desktop.
+Smol Studio is a Docker Desktop replacement for running containers and testing code in local Linux sandboxes powered by smolvm. In our idle web server test on an M-series MacBook, Studio had **68% lower memory usage** and **76% lower CPU utilization** than Docker Desktop.
 
 ![Linux VM console in Smol Studio](assets/machine-console.png)
 
@@ -34,11 +34,11 @@ Tested on an M-series MacBook. [Results on a second M-series Mac](benchmarks/m1-
 
 | Workload | Smol Studio 1.0.0 | Docker Desktop 4.56.0 | Studio vs. Docker Desktop | OrbStack 2.2.5 | Studio vs. OrbStack |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Memory usage with an idle HTTP server | 752 MiB | 1,946 MiB | 61% lower memory usage | 1,016 MiB | 26% lower memory usage |
-| CPU utilization with an idle HTTP server (% of one core) | 0.96% | 5.22% | 82% lower CPU utilization | 1.79% | 46% lower CPU utilization |
+| Memory usage with an idle HTTP server | 618 MiB | 1,946 MiB | 68% lower memory usage | 1,016 MiB | 39% lower memory usage |
+| CPU utilization with an idle HTTP server (% of one core) | 1.24% | 5.22% | 76% lower CPU utilization | 1.79% | 31% lower CPU utilization |
 | Average CPU power from macOS counters, idle database API (two 10-minute runs) | 1.8 mW | 34.3 mW | 95% lower CPU power | 4.1 mW | 56% lower CPU power |
 
-VM memory limits for the HTTP test were 4 GiB (Studio), 8 GiB (Docker Desktop), and 16 GiB (OrbStack). The power test used 8 GiB each. [Energy measurements](benchmarks/resources/energy/README.md#results) · [Empty-desktop results](benchmarks/resources/http/README.md#results)
+Studio's idle memory, idle CPU and Compose startup were re-measured on 2026-12-15 with its bundled smolvm 1.40.5; the Docker Desktop and OrbStack figures, and the other rows, are from the earlier runs on the same machine. VM memory limits for the HTTP test were 4 GiB (Studio), 8 GiB (Docker Desktop), and 16 GiB (OrbStack). The power test used 8 GiB each. [Energy measurements](benchmarks/resources/energy/README.md#results) · [Empty-desktop results](benchmarks/resources/http/README.md#results)
 
 ### Application performance
 
@@ -46,7 +46,7 @@ Compose starts use a cached image. The hash row times the full Compose command, 
 
 | Workload | Smol Studio 1.0.0 | Docker Desktop 4.56.0 | Studio vs. Docker Desktop | OrbStack 2.2.5 | Studio vs. OrbStack |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compose startup to first HTTP response (engine running) | 0.72 s | 0.79 s | 10% faster | 0.51 s | 29% slower |
+| Compose startup to first HTTP response (engine running) | 0.59 s | 0.79 s | 26% faster | 0.51 s | 15% slower |
 | [Hash 8 GiB (one-CPU limit)](benchmarks/resources/http/hash/refill/README.md) | 4.64 s | 4.68 s | 1% faster | 5.27 s | 14% faster |
 | Build NGINX from source and load the image | 7.53 s | 8.39 s | 11% faster | 8.14 s | 8% faster |
 | Edit one C file, rebuild, and serve the updated page | 4.63 s | 4.45 s | 4% slower | 4.69 s | 1% faster |
