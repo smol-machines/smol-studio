@@ -41,6 +41,7 @@ enum ContainerTab {
     Logs,
     Files,
     Mounts,
+    Terminal,
 }
 
 /// How long a read-only load may run before the page shows that it is busy.
@@ -125,7 +126,12 @@ pub struct DockerView {
     container_tab: ContainerTab,
     live_logs: crate::live_logs_ui::LiveLogs,
     files: crate::files_ui::FilesView,
-    terminal_request: Option<(String, String)>,
+    /// Shells shown in a container's Terminal tab. They stay open while the user
+    /// looks at another tab or another container.
+    consoles: crate::terminal_ui::Terminals,
+    console_error: Option<String>,
+    /// A container whose Terminal tab was asked for before its details loaded.
+    console_pending: Option<String>,
 }
 impl DockerView {
     fn select_compose_files(&mut self, paths: &[std::path::PathBuf]) {
@@ -316,7 +322,9 @@ impl DockerView {
             container_tab: ContainerTab::Overview,
             live_logs: crate::live_logs_ui::LiveLogs::default(),
             files: crate::files_ui::FilesView::default(),
-            terminal_request: None,
+            consoles: Default::default(),
+            console_error: None,
+            console_pending: None,
         }
     }
     pub fn app_restart_requested(&self) -> bool {
@@ -1294,8 +1302,52 @@ impl DockerView {
             ctx.request_repaint_after(delay);
         }
     }
-    pub fn take_terminal_request(&mut self) -> Option<(String, String)> {
-        self.terminal_request.take()
+    /// Whether a container's shell in the Terminal tab holds the keyboard.
+    pub fn console_focused(&self, ctx: &egui::Context) -> bool {
+        self.container_tab == ContainerTab::Terminal && self.consoles.focused(ctx)
+    }
+
+    /// Stop every container shell from repainting except the one on screen.
+    pub fn console_visibility(&self, page_visible: bool) {
+        let shown = self.selected.as_deref().filter(|_| {
+            page_visible
+                && !self.compose
+                && self.kind == Kind::Containers
+                && self.container_tab == ContainerTab::Terminal
+        });
+        self.consoles.inline_container_visibility(shown);
+    }
+
+    /// Show a running container's shell in its Terminal tab.
+    fn open_console(&mut self, ctx: &egui::Context, id: &str, name: &str) {
+        self.container_tab = ContainerTab::Terminal;
+        self.live_logs.set_visible(false);
+        self.console_error = self.consoles.open_inline_container(ctx, id, name).err();
+    }
+
+    fn container_console(
+        &mut self,
+        ui: &mut egui::Ui,
+        details: &smol_studio::container_details::ContainerDetails,
+        enabled: bool,
+    ) {
+        if details.state != "running" {
+            design::note(ui, "Start this container to open a shell in it.");
+            return;
+        }
+        if self.consoles.inline_container_contents(ui, &details.id) {
+            return;
+        }
+        if let Some(error) = &self.console_error {
+            design::note(ui, error.clone());
+            ui.add_space(8.0);
+        }
+        if ui
+            .add_enabled(enabled, design::primary(ui, "Start shell"))
+            .clicked()
+        {
+            self.open_console(ui.ctx(), &details.id, &details.name);
+        }
     }
     fn resource_dialog(&mut self, ctx: &egui::Context, runtime: &Runtime) {
         if matches!(self.pending, Some(Action::PullImage { .. })) {
@@ -1702,7 +1754,7 @@ impl DockerView {
                 .add_enabled(enabled, design::primary(ui, "Open terminal"))
                 .clicked()
             {
-                self.terminal_request = Some((details.id.clone(), details.name.clone()));
+                self.open_console(ui.ctx(), &details.id, &details.name);
             }
         } else if details.state == "paused" {
             if ui
@@ -1771,15 +1823,29 @@ impl DockerView {
                 (ContainerTab::Logs, "Logs"),
                 (ContainerTab::Files, "Files"),
                 (ContainerTab::Mounts, "Mounts"),
+                (ContainerTab::Terminal, "Terminal"),
             ] {
                 if design::tab(ui, self.container_tab == tab, label).clicked() {
                     self.container_tab = tab;
                     self.live_logs.set_visible(tab == ContainerTab::Logs);
+                    if tab == ContainerTab::Terminal && details.state == "running" {
+                        self.open_console(ui.ctx(), &details.id, &details.name);
+                    }
                 }
             }
         });
         ui.separator();
         ui.add_space(16.0);
+        if self.console_pending.as_deref() == Some(details.id.as_str()) {
+            self.console_pending = None;
+            if details.state == "running" {
+                self.open_console(ui.ctx(), &details.id, &details.name);
+            }
+        }
+        if self.container_tab == ContainerTab::Terminal {
+            self.container_console(ui, &details, enabled);
+            return;
+        }
         if self.container_tab == ContainerTab::Logs {
             self.live_logs.show(ui, &details.id, enabled);
             return;
@@ -1800,7 +1866,7 @@ impl DockerView {
             .auto_shrink([false, false])
             .content_margin(edge)
             .show(ui, |ui| match self.container_tab {
-                ContainerTab::Logs | ContainerTab::Files => {}
+                ContainerTab::Logs | ContainerTab::Files | ContainerTab::Terminal => {}
                 ContainerTab::Mounts => {
                     ui.label(design::heading("Shared folders & volumes", 14.0));
                     ui.add_space(8.0);

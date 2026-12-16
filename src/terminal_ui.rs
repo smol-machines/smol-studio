@@ -108,13 +108,68 @@ impl Terminals {
         true
     }
 
-    pub fn open_container(
+    fn container_index(&self, id: &str) -> Option<usize> {
+        self.sessions.iter().position(
+            |session| matches!(&session.source, Source::Container(container, _) if container == id),
+        )
+    }
+
+    /// Open a container's shell for its Terminal tab, or return to the one
+    /// already open there. A shell that has exited is replaced.
+    pub fn open_inline_container(
         &mut self,
         ctx: &egui::Context,
-        id: String,
-        name: String,
+        id: &str,
+        name: &str,
     ) -> Result<(), String> {
-        self.add(ctx, Source::Container(id, name))
+        if let Some(index) = self.container_index(id) {
+            self.selected = index;
+            if !self.sessions[index]
+                .view
+                .terminal
+                .state
+                .lock()
+                .unwrap()
+                .exited
+            {
+                self.sessions[index].view.focus_next = true;
+                return Ok(());
+            }
+            self.end_selected();
+        }
+        self.add(ctx, Source::Container(id.to_owned(), name.to_owned()))
+    }
+
+    /// Only the shell of the container whose Terminal tab is on screen repaints.
+    pub fn inline_container_visibility(&self, id: Option<&str>) {
+        let index = id.and_then(|id| self.container_index(id));
+        for (i, session) in self.sessions.iter().enumerate() {
+            session
+                .view
+                .visible
+                .store(Some(i) == index, Ordering::Relaxed);
+        }
+    }
+
+    /// Draw a container's shell in place. False when it has none open.
+    pub fn inline_container_contents(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
+        let Some(index) = self.container_index(id) else {
+            return false;
+        };
+        self.selected = index;
+        if ui
+            .button("End shell")
+            .on_hover_text("Close this shell. The container keeps running.")
+            .clicked()
+        {
+            self.end_selected();
+            return false;
+        }
+        let session = &mut self.sessions[index];
+        ui.push_id(("container-console", session.id), |ui| {
+            session.view.contents(ui)
+        });
+        true
     }
     fn add(&mut self, ctx: &egui::Context, source: Source) -> Result<(), String> {
         self.open = true;
@@ -1357,6 +1412,50 @@ mod tests {
         let mut output = ctx.run_ui(Default::default(), |ui| {
             assert!(terminals.inline_contents(ui, &runtime, "one"));
             assert!(!terminals.inline_contents(ui, &runtime, "three"));
+        });
+        output.textures_delta.clear();
+    }
+    /// A container's shell lives in its Terminal tab: asking for it again returns
+    /// to the same shell, and only the container on screen draws and repaints.
+    #[test]
+    #[cfg(unix)]
+    fn a_containers_tab_keeps_and_shows_only_its_own_shell() {
+        let (_root, runtime) = shell_fixture();
+        let ctx = egui::Context::default();
+        let mut terminals = Terminals::default();
+        for (id, container) in [(1, "web-id"), (2, "cache-id")] {
+            terminals.sessions.push(Session {
+                id,
+                source: Source::Container(container.into(), container.into()),
+                view: TerminalWindow::new(&ctx, runtime.clone(), "one".into()),
+            });
+        }
+        terminals.open = true;
+
+        terminals
+            .open_inline_container(&ctx, "web-id", "web")
+            .unwrap();
+        assert_eq!(terminals.sessions.len(), 2, "the open shell is reused");
+        assert_eq!(terminals.sessions[terminals.selected].id, 1);
+
+        terminals.inline_container_visibility(Some("cache-id"));
+        let shown: Vec<bool> = terminals
+            .sessions
+            .iter()
+            .map(|s| s.view.visible.load(Ordering::Relaxed))
+            .collect();
+        assert_eq!(shown, [false, true]);
+        terminals.inline_container_visibility(None);
+        assert!(
+            terminals
+                .sessions
+                .iter()
+                .all(|s| !s.view.visible.load(Ordering::Relaxed))
+        );
+
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            assert!(terminals.inline_container_contents(ui, "cache-id"));
+            assert!(!terminals.inline_container_contents(ui, "no-such-container"));
         });
         output.textures_delta.clear();
     }

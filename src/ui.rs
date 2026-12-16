@@ -232,6 +232,7 @@ fn sidebar_panel(
 impl Studio {
     fn shell_focused(&self, ctx: &egui::Context) -> bool {
         self.terminals.focused(ctx)
+            || (self.workspace == Workspace::Containers && self.docker.console_focused(ctx))
             || (self.workspace == Workspace::Machines
                 && !self.selected_cloud
                 && self.tab == Tab::Console
@@ -1511,6 +1512,8 @@ impl eframe::App for Studio {
             &self.runtime,
             self.selected.as_deref().filter(|_| visible_console),
         );
+        self.docker
+            .console_visibility(visible && self.workspace == Workspace::Containers);
         self.receive();
         if let Some(snapshot) = self.worker.console.snapshot_after(self.console_revision) {
             self.console_revision = snapshot.revision;
@@ -1684,11 +1687,6 @@ impl eframe::App for Studio {
             if let Some(choice) = self.switcher.show(&ctx, &items, self.docker.navigating()) {
                 self.go_to(&ctx, choice);
             }
-        }
-        if let Some((id, name)) = self.docker.take_terminal_request()
-            && let Err(error) = self.terminals.open_container(&ctx, id, name)
-        {
-            self.terminals.show_error(error);
         }
         self.terminals.ui(&ctx, !self.modal_open() && !switching);
         if self.modal_open() || switching {

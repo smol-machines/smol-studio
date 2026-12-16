@@ -201,14 +201,9 @@ impl DockerView {
                         );
                     }
                     Verb::Terminal => {
-                        let name = self
-                            .menu_rows
-                            .iter()
-                            .find(|r| field(r, "ID") == id)
-                            .map(|r| field(r, "Names").to_owned())
-                            .unwrap_or_else(|| id.clone());
-                        self.terminal_request = Some((id.clone(), name));
                         self.select_container(runtime, id.clone());
+                        self.container_tab = ContainerTab::Terminal;
+                        self.console_pending = Some(id.clone());
                     }
                     _ => {
                         self.select_container(runtime, id.clone());
