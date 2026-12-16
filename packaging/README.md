@@ -6,6 +6,19 @@ Studio bundles Smol CLI and smolvm v1.40.5 from their upstream releases and veri
 
 The Apple Silicon and Linux packages include the [Docker engine image](container-engine-image.txt) for their architecture so new container workspaces can start offline. The packager downloads the image by digest and checks the archive checksum. Workload images can be pulled, built, or loaded separately.
 
+## Sign and notarize
+
+The workflow signs with a Developer ID and has Apple notarize the disk image when the repository has these secrets: `APPLE_CERTIFICATE_P12` (the Developer ID Application certificate and key, base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_PASSWORD` (an app-specific password). It then publishes only the notarized DMG, its checksum, and `release.json`. Without the secrets it publishes the ad hoc preview.
+
+To do the same on a Mac that has the certificate in its keychain, save the notary credentials once with `xcrun notarytool store-credentials studio-notary`, then:
+
+```sh
+python3 packaging/release_macos.py --app "path/to/Smol Studio.app" --output signed \
+  --identity CERTIFICATE_SHA1 --team TEAM_ID --keychain-profile studio-notary
+```
+
+Apple can take hours over a team's first submission. If the wait ends first, nothing is lost: run the command again with `--resume` and the staging directory it printed, and it waits for the same submission without uploading again.
+
 ## Build locally with the release inputs
 
 In Bash, from a Studio checkout on Apple Silicon, use Rust 1.95+, Xcode Command Line Tools, GitHub CLI, and Python 3.11+.

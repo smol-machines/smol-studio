@@ -12,6 +12,11 @@ jobs:
   build:
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 90
+    env:
+      # A step cannot read a secret in its own `if`, so the job says once
+      # whether a Developer ID certificate is configured. Without one the
+      # build stays an ad hoc signed preview.
+      DEVELOPER_ID_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,13 +54,75 @@ jobs:
             --output "$WORK/dist"
           cd "$WORK/dist"
           shasum -a 256 -c *.dmg.sha256 *.zip.sha256
+      - name: Import the Developer ID certificate
+        if: env.DEVELOPER_ID_SIGNING == 'true'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/studio-signing.keychain-db"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "PREVIOUS_KEYCHAIN=$(security default-keychain -d user | sed -e 's/^ *"//' -e 's/"$//')" >> "$GITHUB_ENV"
+          password=$(openssl rand -hex 24)
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          # release_macos.py finds the identity and the notary profile through
+          # the default keychain, so this one takes that place for the job.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -d user -s "$keychain"
+          xcrun notarytool store-credentials studio-notary --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+      - name: Sign, notarize and verify the disk image
+        if: env.DEVELOPER_ID_SIGNING == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          identity=$(security find-identity -v -p codesigning "$SIGNING_KEYCHAIN" \
+            | awk '/"Developer ID Application: /{print $2; exit}')
+          if [[ -z "$identity" ]]; then
+            echo "::error::APPLE_CERTIFICATE_P12 holds no valid Developer ID Application identity"
+            exit 1
+          fi
+          archive=("$WORK"/dist/*.zip)
+          ditto -x -k "${archive[0]}" "$WORK/unpacked"
+          app=("$WORK"/unpacked/*/"Smol Studio.app")
+          cd "$GITHUB_WORKSPACE/packaging"
+          python release_macos.py --app "${app[0]}" --output "$WORK/signed" \
+            --identity "$identity" --team "$APPLE_TEAM_ID" --keychain-profile studio-notary
+          cd "$WORK/signed"
+          shasum -a 256 -c *.dmg.sha256
+      - name: Show why Apple refused the build
+        if: failure() && env.DEVELOPER_ID_SIGNING == 'true'
+        run: |
+          for record in "$WORK"/.studio-distribution-*/notarization.json; do
+            [[ -f "$record" ]] || continue
+            cat "$record"
+            id=$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$record")
+            [[ -n "$id" ]] && xcrun notarytool log "$id" --keychain-profile studio-notary || true
+          done
       - name: Upload preview to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           export PATH="$PATH:/opt/homebrew/bin"
-          cd "$WORK/dist"
-          notes='Apple Silicon preview with an ad hoc signature. Apple has not notarized this build.'
+          if [[ "$DEVELOPER_ID_SIGNING" == true ]]; then
+            cd "$WORK/signed"
+            notes='Apple Silicon build signed with a Developer ID and notarized by Apple.'
+            files=(*.dmg *.dmg.sha256 release.json)
+          else
+            cd "$WORK/dist"
+            notes='Apple Silicon preview with an ad hoc signature. Apple has not notarized this build.'
+            files=(*.dmg *.dmg.sha256 *.zip *.zip.sha256)
+          fi
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
             tag="$GITHUB_REF_NAME"
             flags=(--verify-tag --draft)
@@ -65,4 +132,9 @@ jobs:
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             --prerelease --latest=false --title "Smol Studio $tag (Apple Silicon)" \
-            --notes "$notes" *.dmg *.dmg.sha256 *.zip *.zip.sha256
+            --notes "$notes" "${files[@]}"
+      - name: Remove the signing keychain
+        if: always() && env.DEVELOPER_ID_SIGNING == 'true'
+        run: |
+          [[ -n "${PREVIOUS_KEYCHAIN:-}" ]] && security default-keychain -d user -s "$PREVIOUS_KEYCHAIN" || true
+          [[ -n "${SIGNING_KEYCHAIN:-}" && -f "$SIGNING_KEYCHAIN" ]] && security delete-keychain "$SIGNING_KEYCHAIN" || true
