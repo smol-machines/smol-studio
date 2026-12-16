@@ -38,7 +38,7 @@ Tested on an M-series MacBook. [Results on a second M-series Mac](benchmarks/m1-
 | CPU utilization with an idle HTTP server (% of one core) | 1.24% | 5.22% | 76% lower CPU utilization | 1.79% | 31% lower CPU utilization |
 | Average CPU power from macOS counters, idle database API (two 10-minute runs) | 1.8 mW | 34.3 mW | 95% lower CPU power | 4.1 mW | 56% lower CPU power |
 
-Studio's idle memory, idle CPU and Compose startup were re-measured on 2026-12-15 with its bundled smolvm 1.40.5; the Docker Desktop and OrbStack figures, and the other rows, are from the earlier runs on the same machine. VM memory limits for the HTTP test were 4 GiB (Studio), 8 GiB (Docker Desktop), and 16 GiB (OrbStack). The power test used 8 GiB each. [Energy measurements](benchmarks/resources/energy/README.md#results) · [Empty-desktop results](benchmarks/resources/http/README.md#results)
+VM memory limits for the HTTP test were 4 GiB (Studio), 8 GiB (Docker Desktop), and 16 GiB (OrbStack). The power test used 8 GiB each. [Energy measurements](benchmarks/resources/energy/README.md#results) · [Empty-desktop results](benchmarks/resources/http/README.md#results)
 
 ### Application performance
 
@@ -52,7 +52,7 @@ Compose starts use a cached image. The hash row times the full Compose command, 
 | Edit one C file, rebuild, and serve the updated page | 4.63 s | 4.45 s | 4% slower | 4.69 s | 1% faster |
 | First HTTP response after NGINX reuses a released port | 18.5 ms | 25 ms | 35% faster | 17 ms | 8% slower |
 
-The NGINX tests used Smol Studio 1.0.0 with external smolvm 1.37.3. Each desktop ran three build trials and six port-reuse checks per trial on the same MacBook, each limited to 14 vCPUs and 8 GiB. [Method and samples](benchmarks/application-performance/results/nginx-1.37.3/README.md)
+Each desktop ran three build trials and six port-reuse checks per trial on the same MacBook, each limited to 14 vCPUs and 8 GiB. [Method and samples](benchmarks/application-performance/results/nginx-1.37.3/README.md)
 
 ### Filesystem performance
 
