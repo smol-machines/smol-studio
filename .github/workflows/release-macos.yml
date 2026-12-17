@@ -132,18 +132,23 @@ jobs:
           fi
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
             tag="$GITHUB_REF_NAME"
-            flags=(--verify-tag --draft)
+            flags=(--verify-tag)
           else
             tag="build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             flags=(--target "$GITHUB_SHA")
           fi
-          # Only a notarized build of a version tag is a release; anything
-          # else is marked as a test build so nobody takes it for one.
-          if [[ "$DEVELOPER_ID_SIGNING" != true || "$tag" != v* ]]; then
-            flags+=(--prerelease)
+          # Only a notarized build of a version tag is a release, and it is
+          # published as the latest at once: by this step the app and the disk
+          # image are notarized, stapled and passed Gatekeeper, or the job has
+          # already failed. Anything else is a test build nobody should take
+          # for a release.
+          if [[ "$DEVELOPER_ID_SIGNING" == true && "$tag" == v* ]]; then
+            flags+=(--latest)
+          else
+            flags+=(--prerelease --latest=false)
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
-            --latest=false --title "Smol Studio $tag (Apple Silicon)" \
+            --title "Smol Studio $tag (Apple Silicon)" \
             --notes "$notes" "${files[@]}"
       - name: Remove the signing keychain
         if: always() && env.DEVELOPER_ID_SIGNING == 'true'
