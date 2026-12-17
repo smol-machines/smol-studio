@@ -269,7 +269,7 @@ def create_image(stage, image, execute=run):
         'icon_size': 112,
         'text_size': 13,
         'label_pos': 'bottom',
-        'icon_locations': {application.name: (170, 206), 'Applications': (450, 206)},
+        'icon_locations': {application.name: (170, 212), 'Applications': (450, 212)},
     })
 
 

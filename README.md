@@ -16,15 +16,16 @@ Smol Studio is a Docker Desktop replacement for running containers and testing c
 
 ## Try Studio
 
-[Download for Apple Silicon (DMG)](https://github.com/smol-machines/smol-studio/releases/download/v1.0.3/smol-studio-1.0.3-darwin-arm64.dmg). Open the DMG and drag **Smol Studio** to **Applications**. The app is signed with a Developer ID and notarized by Apple, and needs macOS 13 or later. [Checksum](https://github.com/smol-machines/smol-studio/releases/download/v1.0.3/smol-studio-1.0.3-darwin-arm64.dmg.sha256) · [All releases](https://github.com/smol-machines/smol-studio/releases)
+**[Download for Apple Silicon](https://github.com/smol-machines/smol-studio/releases/download/v1.0.3/smol-studio-1.0.3-darwin-arm64.dmg)** · macOS 13 or later · [All releases](https://github.com/smol-machines/smol-studio/releases)
 
-Local containers, Compose, Kubernetes, and Linux VMs work without a Smol account. Sign in to use Smol Cloud.
+1. Open the download and drag **Smol Studio** onto **Applications**.
+2. Open **Smol Studio** from Applications.
 
-Opening Studio starts the shared Docker and Compose VM in the background. It mounts your home directory for project bind mounts. Choose **Home → Open project…**, select your Compose folder, and click **Run project**. Check the services with `docker --context smol compose ps`.
+Containers, Compose, Kubernetes and Linux VMs work right away, with no account. Sign in only if you want Smol Cloud.
 
-For a separate sandbox, choose **Machines → New machine → On this computer**. Each machine has its own Linux kernel. Host folder sharing is opt-in. To run offline, turn off **Allow outbound network access** and leave published ports empty.
-
-To run from source, use Rust 1.95+ and `cargo run --locked --bin smol-studio`. Containers require the Smol CLI, a compatible smolvm engine, and Docker CLI with Compose. The macOS package bundles them. Local VMs on Linux require access to `/dev/kvm`. [macOS build instructions](packaging/README.md)
+- **Run a Compose project:** choose **Home → Open project…**, pick your folder, and click **Run project**.
+- **Start a Linux sandbox:** choose **Machines → New machine → On this computer**.
+- **Use your terminal:** `docker --context smol ps`
 
 ## Smol Studio vs. Docker Desktop and OrbStack
 
@@ -79,5 +80,7 @@ The Studio candidate includes its engine image. VM disks, user images and volume
 Choose **Home → Import from Docker Desktop or OrbStack…**. Confirming stops the selected containers and copies their writable files and volumes. [Compose migration walkthrough](benchmarks/compatibility/README.md#move-a-compose-project-with-database-records)
 
 ## Development
+
+Run from source with Rust 1.95+ and `cargo run --locked --bin smol-studio`. Containers need the Smol CLI, a compatible smolvm engine, and the Docker CLI with Compose, which the macOS package bundles. Local VMs on Linux need access to `/dev/kvm`. [macOS build instructions](packaging/README.md)
 
 Studio uses Rust, egui, and wgpu for GPU-accelerated rendering. [Build and test commands](.github/workflows/studio.yml) · [Tested workflows](benchmarks/compatibility/README.md) · [Smol documentation](https://www.smolmachines.com/docs/)
