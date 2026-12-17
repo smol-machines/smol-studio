@@ -530,8 +530,7 @@ pub fn state_color(ui: &egui::Ui, state: &str) -> Color32 {
 pub fn badge(ui: &mut egui::Ui, state: &str) {
     let color = state_color(ui, state);
     egui::Frame::new()
-        .fill(color.gamma_multiply(0.09))
-        .inner_margin(egui::Margin::symmetric(9, 4))
+        .inner_margin(egui::Margin::symmetric(0, 4))
         .show(ui, |ui| {
             ui.spacing_mut().interact_size.y = 16.0;
             ui.horizontal(|ui| {
