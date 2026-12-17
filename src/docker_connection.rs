@@ -432,6 +432,7 @@ case "$*" in
   'machine create --name smol-studio-containers '*)
     echo created > "$root/machine"; echo create >> "$root/changes" ;;
   'machine update --name smol-studio-containers --rosetta') test "$(cat "$root/machine")" = stopped ;;
+  'machine update --name smol-studio-containers -v /private/var/folders:/var/folders') test "$(cat "$root/machine")" = stopped ;;
   'machine start --name smol-studio-containers')
     echo running > "$root/machine"; echo start >> "$root/changes" ;;
   'machine data-dir --name smol-studio-containers') echo "$root/shared" ;;
