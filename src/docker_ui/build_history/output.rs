@@ -167,7 +167,15 @@ impl Output {
         }
         for (id, step) in rows {
             let label = format!("{}   {}", step.name, step.result);
-            egui::CollapsingHeader::new(label)
+            // The header lays its text out unwrapped, so a long step name is cut here instead.
+            let width = ui.available_width() - ui.spacing().indent;
+            let text = egui::WidgetText::from(label.as_str()).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                width,
+                egui::TextStyle::Button,
+            );
+            egui::CollapsingHeader::new(text)
                 .id_salt(id)
                 .show(ui, |ui| {
                     if step.lines.is_empty() && step.failure.is_none() {
