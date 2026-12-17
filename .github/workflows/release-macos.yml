@@ -119,6 +119,11 @@ jobs:
           if [[ "$DEVELOPER_ID_SIGNING" == true ]]; then
             cd "$WORK/signed"
             notes='Apple Silicon build signed with a Developer ID and notarized by Apple.'
+            # The same installer under a name without the version, so a link to
+            # the latest release's download never needs editing.
+            versioned=(smol-studio-*-darwin-arm64.dmg)
+            cp "${versioned[0]}" smol-studio-darwin-arm64.dmg
+            shasum -a 256 smol-studio-darwin-arm64.dmg > smol-studio-darwin-arm64.dmg.sha256
             files=(*.dmg *.dmg.sha256 release.json)
           else
             cd "$WORK/dist"
