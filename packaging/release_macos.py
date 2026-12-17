@@ -132,6 +132,19 @@ def notarize(image, profile, evidence, execute=run):
     return accepted(image, profile, evidence, execute)
 
 
+def staple_app(app, work, profile, execute=run):
+    """Notarize the signed app on its own and staple its ticket to it, before it
+    goes into the disk image. The image's ticket covers the app only while the
+    image is around: an app dragged to Applications and first opened offline
+    has no ticket of its own to show Gatekeeper (found on 1.0.4)."""
+    archive = work / 'app-notarization.zip'
+    execute(['ditto', '-c', '-k', '--keepParent', app, archive])
+    notarize(archive, profile, work / 'app-notarization.json', execute)
+    execute(['xcrun', 'stapler', 'staple', app])
+    execute(['xcrun', 'stapler', 'validate', app])
+    archive.unlink(missing_ok=True)
+
+
 def manifest_digest(app):
     return hashlib.sha256(json.dumps(_asset_manifest(app), sort_keys=True).encode()).hexdigest()
 
@@ -339,6 +352,7 @@ def release(app, output, identity, team, profile, execute=run):
     candidate = stage / app.name
     execute(['ditto', app, candidate])
     sign_app(candidate, identity, team, execute)
+    staple_app(candidate, work, profile, execute)
     image = work / ('smol-studio-' + version + '-darwin-' + arch + '.dmg')
     create_image(stage, image, execute)
     execute(['codesign', '--force', '--sign', identity, '--timestamp', image])

@@ -173,7 +173,9 @@ class NativeDistributionTests(unittest.TestCase):
                 def interrupted_notary(args, **kwargs):
                     calls.append([str(arg) for arg in args])
                     if 'notarytool' in args:
-                        if 'wait' in args and sum('wait' in call for call in calls) == 1:
+                        # The app's own notarization (the first wait) goes through; the
+                        # disk image's first wait times out and is resumed.
+                        if 'wait' in args and sum('wait' in call for call in calls) == 2:
                             raise subprocess.TimeoutExpired(args, 1250)
                         return result(json.dumps({'id': submission, 'status': 'Accepted'}).encode())
                     if 'stapler' in args or 'spctl' in args:
@@ -190,8 +192,11 @@ class NativeDistributionTests(unittest.TestCase):
                     work, = root.glob('.studio-distribution-*')
                     artifact = release.resume(work, 'fixture', interrupted_notary)
                     self.assertTrue(artifact.is_file())
-                    self.assertEqual(sum('submit' in call for call in calls), 1)
-                    self.assertEqual(sum('wait' in call for call in calls), 2)
+                    # The app and the disk image are each submitted once.
+                    self.assertEqual(sum('submit' in call for call in calls), 2)
+                    self.assertEqual(sum('wait' in call for call in calls), 3)
+                    self.assertTrue(any('stapler' in call and 'staple' in call and call[-1].endswith('.app')
+                                        for call in calls), 'the app itself is stapled')
                     self.assertEqual(release.resume(work, 'fixture', interrupted_notary), artifact)
             finally:
                 release.remove_stage(app)
