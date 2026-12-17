@@ -397,16 +397,19 @@ impl TerminalWindow {
         }
         let font = FontId::monospace(14.0);
         let cell = egui::vec2(ui.fonts_mut(|f| f.glyph_width(&font, 'M')), 18.0);
-        let cols = ((ui.available_width() / cell.x) as u16).clamp(10, 240);
-        let rows = ((ui.available_height() / cell.y) as u16).clamp(2, 100);
+        // The dark field keeps the text 8 points off its edges, as the machine console does.
+        let inset = 8.0;
+        let cols = (((ui.available_width() - 2.0 * inset) / cell.x) as u16).clamp(10, 240);
+        let rows = (((ui.available_height() - 2.0 * inset) / cell.y) as u16).clamp(2, 100);
         if self.size != (rows, cols) && self.terminal.resize(rows, cols) {
             self.size = (rows, cols);
             self.selection = None;
         }
-        let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(cols as f32 * cell.x, rows as f32 * cell.y),
+        let (field, response) = ui.allocate_exact_size(
+            egui::vec2(cols as f32 * cell.x, rows as f32 * cell.y) + egui::Vec2::splat(2.0 * inset),
             egui::Sense::click_and_drag(),
         );
+        let rect = field.shrink(inset);
         self.focus_id = Some(response.id);
         if self.focus_next && ui.is_enabled() {
             response.request_focus();
@@ -453,8 +456,8 @@ impl TerminalWindow {
                 },
             )
         });
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0, Color32::from_rgb(24, 27, 34));
+        let painter = ui.painter_at(field);
+        painter.rect_filled(field, 0, Color32::from_rgb(24, 27, 34));
         let screen = state.parser.screen();
         response.widget_info(|| {
             let mut info = egui::WidgetInfo::labeled(

@@ -308,7 +308,8 @@ impl View {
                     }
                     return;
                 }
-                if ui.available_width() >= 680.0 {
+                let wide = ui.available_width() >= 680.0;
+                if wide {
                     egui::Panel::left("build-history-list")
                         .resizable(true)
                         .default_size(260.0)
@@ -330,7 +331,14 @@ impl View {
                         .show(ui, |ui| self.history(ui));
                 }
                 ui.add_space(6.0);
-                self.inspector(ui);
+                // Beside the list, the details start a page margin away from the divider.
+                let left = if wide { design::PAGE_MARGIN } else { 0 };
+                egui::Frame::new()
+                    .inner_margin(egui::Margin {
+                        left,
+                        ..Default::default()
+                    })
+                    .show(ui, |ui| self.inspector(ui));
             });
     }
 }
@@ -359,9 +367,10 @@ mod tests {
                     records: vec![build],
                     warnings: vec![],
                 }),
-                output: Some(Ok(Output::parse(
-                    "#1 RUN test\n#1 0.1 assertion failed\n#1 ERROR: exit code 1\n".into(),
-                ))),
+                output: Some(Ok(Output::parse(format!(
+                    "#1 RUN test\n#1 0.1 assertion failed\n#1 ERROR: exit code 1\n#2 [1/2] FROM docker.io/library/alpine:latest@sha256:{}\n#2 DONE 0.0s\n",
+                    "f".repeat(64)
+                )))),
                 ..Default::default()
             };
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 640.0));
@@ -383,7 +392,7 @@ mod tests {
                                 screen.contains_rect(rect) && s.clip_rect.contains_rect(rect),
                                 "{label} clipped at {width}: {rect:?}"
                             );
-                            Some(rect.center())
+                            Some(rect)
                         }
                         _ => None,
                     })
@@ -394,9 +403,42 @@ mod tests {
             position("0.1 assertion failed");
             position("exit code 1");
             if width > 680.0 {
-                assert!(failure.x > list.x + 140.0);
+                let step = position(
+                    format!(
+                        "[1/2] FROM docker.io/library/alpine:latest@sha256:{}   0.0s",
+                        "f".repeat(64)
+                    )
+                    .as_str(),
+                );
+                assert!(step.right() <= width - f32::from(design::PAGE_MARGIN));
+                assert!(failure.center().x > list.center().x + 140.0);
+                // The details keep a page margin from the list's divider.
+                let divider = out
+                    .shapes
+                    .iter()
+                    .find_map(|s| match s.shape {
+                        egui::Shape::LineSegment { points: [a, b], .. }
+                            if a.x == b.x && a.x > list.right() =>
+                        {
+                            Some(a.x)
+                        }
+                        _ => None,
+                    })
+                    .expect("list divider");
+                let heading = out
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.text() == "web-api" => Some(t.pos.x),
+                        _ => None,
+                    })
+                    .fold(f32::MIN, f32::max);
+                assert!(
+                    heading >= divider + f32::from(design::PAGE_MARGIN),
+                    "{heading} beside {divider}"
+                );
             } else {
-                assert!(failure.y > list.y + 80.0);
+                assert!(failure.center().y > list.center().y + 80.0);
             }
         }
     }
