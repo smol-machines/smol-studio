@@ -846,7 +846,7 @@ fn apply_compose(
             )
         });
     let empty = (!unshared.is_empty()).then(|| format!(
-        "Project {name} is running, but these folders are outside your home folder, so its containers see them empty: {}. Move them into your home folder, then run the project again.",
+        "Project {name} is running, but these folders are not shared with containers (only your home folder and macOS temporary folders are), so its containers see them empty: {}. Move them into your home folder, then run the project again.",
         unshared.join(", ")
     ));
     let warning = [saved, empty]

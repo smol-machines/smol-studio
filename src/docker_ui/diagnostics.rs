@@ -31,7 +31,7 @@ impl DockerView {
                 ui,
                 "A shared folder is outside your home folder.",
                 &format!(
-                    "{}\nOnly your home folder is shared with containers. Move the folder into it, then recreate the container.",
+                    "{}\nOnly your home folder and macOS temporary folders ($TMPDIR) are shared with containers; /tmp is the engine's own. Move the folder into your home folder, then recreate the container.",
                     lines.join("\n")
                 ),
             );

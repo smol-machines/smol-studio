@@ -43,10 +43,13 @@ impl Mount {
     }
 }
 
-/// The engine shares only the home folder; Linux system paths name the engine's own on purpose.
+/// The engine shares the home folder and macOS's temporary folders (`$TMPDIR`,
+/// under `/var/folders`); Linux system paths name the engine's own on purpose.
 pub fn unshared_folder(source: &str, home: &Path) -> bool {
     let source = Path::new(source);
     !source.starts_with(home)
+        && !source.starts_with("/var/folders")
+        && !source.starts_with("/private/var/folders")
         && !["/proc", "/sys", "/dev", "/run", "/var/run", "/etc", "/lib"]
             .iter()
             .any(|system| source.starts_with(system))
@@ -397,5 +400,23 @@ mod tests {
         assert_eq!(parse(&v).ports[0].host_port, "49152");
         v["NetworkSettings"]["Ports"] = serde_json::json!({});
         assert!(parse(&v).ports.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod shared_folder_tests {
+    use std::path::Path;
+
+    #[test]
+    fn the_home_and_mac_temporary_folders_are_shared_and_tmp_is_not() {
+        let home = Path::new("/Users/pat");
+        assert!(!super::unshared_folder("/Users/pat/project", home));
+        assert!(!super::unshared_folder(
+            "/var/folders/ab/xyz/T/tc-123",
+            home
+        ));
+        assert!(super::unshared_folder("/tmp/scratch", home));
+        assert!(super::unshared_folder("/opt/data", home));
+        assert!(!super::unshared_folder("/var/run/docker.sock", home));
     }
 }
