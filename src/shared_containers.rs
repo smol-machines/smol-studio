@@ -18,12 +18,15 @@ pub(crate) const LABEL: &str = "studio.smolmachines.com/containers";
 const IMAGE: &str = include_str!("../packaging/container-engine-image.txt");
 
 /// macOS's per-user temporary folders (`$TMPDIR` lives under `/var/folders`),
-/// shared at the path tools pass to Docker. Linux has no `/var/folders`, so it
-/// cannot shadow the engine's own files; `/tmp` stays the engine's own.
-pub(crate) const MAC_TEMP_SHARE: &str = "/private/var/folders:/var/folders";
+/// shared at the path tools pass to Docker. This leaves the guest's `/tmp`
+/// untouched.
+#[cfg(target_os = "macos")]
+const MAC_TEMP_SHARE: &str = "/private/var/folders:/var/folders";
+#[cfg(target_os = "macos")]
 const MAC_TEMP_GUEST: &str = "/var/folders";
 
 /// Whether the shared machine already has the macOS temporary folders.
+#[cfg(target_os = "macos")]
 fn shares_mac_temp(machine: &Machine) -> bool {
     machine
         .shared_folders
@@ -175,9 +178,9 @@ pub(crate) fn prepare(
             "/var/lib/containerd",
             "-v",
             &mount,
-            "-v",
-            MAC_TEMP_SHARE,
         ];
+        #[cfg(target_os = "macos")]
+        args.extend(["-v", MAC_TEMP_SHARE]);
         if rosetta {
             args.extend(["--rosetta", "--oci-platform", "linux/arm64"]);
         }
@@ -211,6 +214,7 @@ pub(crate) fn prepare(
     // Machines made before the temporary folders were shared get them on their
     // next start, as Rosetta above: a container mounting `$TMPDIR` (test
     // containers, `go test`, Python's tempfile) otherwise saw an empty folder.
+    #[cfg(target_os = "macos")]
     if machine.is_some_and(|m| m.state == "stopped" && !shares_mac_temp(m)) {
         run(
             &["machine", "update", "--name", NAME, "-v", MAC_TEMP_SHARE],

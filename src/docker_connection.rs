@@ -430,9 +430,14 @@ case "$*" in
       printf '[{"name":"smol-studio-containers","state":"%s","labels":{"studio.smolmachines.com/containers":"1"},"cpus":4,"memory_mib":4096}]' "$(cat "$root/machine")"
     else echo '[]'; fi ;;
   'machine create --name smol-studio-containers '*)
+    case " $* " in
+      *' -v /private/var/folders:/var/folders '*) echo create >> "$root/mac-temp-changes" ;;
+    esac
     echo created > "$root/machine"; echo create >> "$root/changes" ;;
   'machine update --name smol-studio-containers --rosetta') test "$(cat "$root/machine")" = stopped ;;
-  'machine update --name smol-studio-containers -v /private/var/folders:/var/folders') test "$(cat "$root/machine")" = stopped ;;
+  'machine update --name smol-studio-containers -v /private/var/folders:/var/folders')
+    test "$(cat "$root/machine")" = stopped || exit 96
+    echo update >> "$root/mac-temp-changes" ;;
   'machine start --name smol-studio-containers')
     echo running > "$root/machine"; echo start >> "$root/changes" ;;
   'machine data-dir --name smol-studio-containers') echo "$root/shared" ;;
@@ -485,6 +490,8 @@ esac
         }
         let (dir, runtime, docker) = local_fixture();
         let cancel = AtomicBool::new(false);
+        let temp_changes = dir.path().join("mac-temp-changes");
+        std::fs::write(&temp_changes, "").unwrap();
         for _ in 0..2 {
             assert_eq!(
                 prepare_with(&runtime, &docker, &cancel).unwrap().state,
@@ -504,6 +511,15 @@ esac
         assert_eq!(
             std::fs::read_to_string(dir.path().join("changes")).unwrap(),
             "create\nstart\ncontext-create\nstart\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&temp_changes).unwrap(),
+            if cfg!(target_os = "macos") {
+                "create\nupdate\n"
+            } else {
+                ""
+            },
+            "the macOS temporary folder share is macOS-only on create and update"
         );
         std::fs::write(dir.path().join("replaced"), "").unwrap();
         assert_eq!(check_with(&docker, &cancel).state, State::WrongEngine);
