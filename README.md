@@ -18,6 +18,8 @@ Smol Studio is a Docker Desktop replacement for running containers and testing c
 
 **[Download for Apple Silicon](https://github.com/smol-machines/smol-studio/releases/latest/download/smol-studio-darwin-arm64.dmg)** · macOS 13 or later · [All releases](https://github.com/smol-machines/smol-studio/releases)
 
+**[Download for Linux x86_64](https://github.com/smol-machines/smol-studio/releases/latest/download/smol-studio-linux-x86_64.tar.gz)** · needs `/dev/kvm` · install with `tar -xzf smol-studio-linux-x86_64.tar.gz && ./smol-studio-*-linux-x86_64/smol-studio --install`
+
 1. Open the download and drag **Smol Studio** onto **Applications**.
 2. Open **Smol Studio** from Applications.
 

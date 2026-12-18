@@ -1,0 +1,96 @@
+name: Build Linux x86_64 release
+
+on:
+  push:
+    tags: ['v*']
+  # A change to Linux packaging builds and installs the package, without publishing.
+  pull_request:
+    paths:
+      - '.github/workflows/release-linux.yml'
+      - 'packaging/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    # Forks build on GitHub-hosted runners, never ours.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.LINUX_RUNNER || 'smol' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libvulkan-dev libfontconfig1-dev libsecret-1-0 desktop-file-utils libglib2.0-bin
+      - name: Check architecture and version
+        run: |
+          test "$(uname -sm)" = "Linux x86_64"
+          version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Release tag must match Cargo.toml (v$version)"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Fetch pinned runtime archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/studio-release.XXXXXX")
+          echo "WORK=$work" >> "$GITHUB_ENV"
+          bash packaging/fetch-linux-inputs.sh "$work"
+      - name: Build the package
+        run: |
+          cd "$WORK"
+          inputs="$GITHUB_WORKSPACE/packaging/linux-x86_64-inputs.sha256"
+          python "$GITHUB_WORKSPACE/packaging/package.py" \
+            --cli-archive smol-*-linux-x86_64.tar.gz --cli-checksums "$inputs" \
+            --runtime-archive smolvm-*-linux-x86_64.tar.gz --checksums "$inputs" \
+            --output "$WORK/dist"
+          cd "$WORK/dist"
+          sha256sum -c ./*.tar.gz.sha256
+          ls -la
+      - name: Install it as a user would
+        # A package that does not install is not released: extract it and run the
+        # per-user installer under a throwaway home, then check what it left.
+        run: |
+          home=$(mktemp -d "$RUNNER_TEMP/studio-home.XXXXXX")
+          extract=$(mktemp -d "$RUNNER_TEMP/studio-extract.XXXXXX")
+          tar -xzf "$WORK"/dist/smol-studio-*-linux-x86_64.tar.gz -C "$extract"
+          package=("$extract"/smol-studio-*-linux-x86_64)
+          HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_BIN_HOME="$home/.local/bin" \
+            "${package[0]}/smol-studio" --install
+          find "$home" -maxdepth 4 \( -name 'smol-studio*' -o -name '*.desktop' \) | sort
+          find "$home" -name '*.desktop' -exec desktop-file-validate {} +
+      - name: Upload to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$WORK/dist"
+          # The same package under a name without the version, so a link to the
+          # latest release's download never needs editing.
+          versioned=(smol-studio-*-linux-x86_64.tar.gz)
+          cp "${versioned[0]}" smol-studio-linux-x86_64.tar.gz
+          sha256sum smol-studio-linux-x86_64.tar.gz > smol-studio-linux-x86_64.tar.gz.sha256
+          files=(*.tar.gz *.tar.gz.sha256)
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
+            tag="$GITHUB_REF_NAME"
+            # The macOS job creates the tag's release; join it once it exists.
+            for _ in $(seq 1 90); do
+              gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+              sleep 60
+            done
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+          else
+            tag="build-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title "Smol Studio $tag (Linux x86_64)" \
+              --notes 'Linux x86_64 test build.' "${files[@]}"
+          fi
