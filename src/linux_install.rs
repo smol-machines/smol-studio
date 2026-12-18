@@ -394,7 +394,7 @@ fn desktop_entry(root: &Path) -> io::Result<String> {
     // installation path in argv so a literal percent in the home path works;
     // env replaces itself with Studio, without a shell or persistent helper.
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=Smol Studio\nComment=Local and cloud development with Smol Machines\nExec=/usr/bin/env -- \"{quoted}\"\nIcon={}\nTerminal=false\nCategories=Development;System;\nStartupWMClass=com.smolmachines.studio\n",
+        "[Desktop Entry]\nType=Application\nName=Smol Studio\nComment=Local and cloud development with Smol Machines\nExec=/usr/bin/env -- \"{quoted}\"\nIcon={}\nTerminal=false\nCategories=Development;\nStartupWMClass=com.smolmachines.studio\n",
         value(&root.join("current/smol-studio.svg"))?
     ))
 }
