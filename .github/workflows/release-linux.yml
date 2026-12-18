@@ -68,6 +68,13 @@ jobs:
             "${package[0]}/smol-studio" --install
           find "$home" -maxdepth 4 \( -name 'smol-studio*' -o -name '*.desktop' \) | sort
           find "$home" -name '*.desktop' -exec desktop-file-validate {} +
+      - name: Keep the package from a pull request for inspection
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smol-studio-linux-x86_64
+          path: ${{ env.WORK }}/dist/smol-studio-*-linux-x86_64.tar.gz*
+          retention-days: 3
       - name: Upload to GitHub Releases
         if: github.event_name != 'pull_request'
         env:
