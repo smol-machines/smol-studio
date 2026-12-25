@@ -94,6 +94,16 @@ def verify_identity(path, team, hardened, execute=run):
         raise ValueError('Code lacks the expected Developer ID or hardened runtime: ' + str(path))
 
 
+def record_signed_tools(app):
+    """Signing rewrites the bundled Docker tools, and Studio refuses a tool whose
+    hash differs from the one in their manifest."""
+    path = app / 'Contents/Resources/docker/manifest.json'
+    manifest = json.loads(path.read_text())
+    for tool in manifest['artifacts']:
+        tool['installed_sha256'] = digest(path.parent / tool['destination'])
+    path.write_text(json.dumps(manifest, indent=2) + '\n')
+
+
 def sign_app(app, identity, team, execute=run):
     """Sign host code inside out while preserving sealed runtime file modes."""
     app = app.resolve()
@@ -118,6 +128,8 @@ def sign_app(app, identity, team, execute=run):
     finally:
         for path, mode in modes.items():
             path.chmod(mode)
+    # The outer signature seals the manifest, so update it first.
+    record_signed_tools(app)
     execute(['codesign', '--force', '--sign', identity, '--timestamp', '--options', 'runtime',
              '--preserve-metadata=identifier,entitlements', '--generate-entitlement-der', app])
     execute(['codesign', '--verify', '--deep', '--strict', app])
