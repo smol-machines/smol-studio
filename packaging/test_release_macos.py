@@ -134,6 +134,14 @@ class NativeDistributionTests(unittest.TestCase):
                 'CFBundleIdentifier': 'com.smolmachines.studio', 'CFBundleExecutable': 'smol-studio',
                 'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '0.1.0',
                 'LSMinimumSystemVersion': '99.0'}))
+            tools = app / 'Contents/Resources/docker'
+            destinations = ['bin/docker', 'cli-plugins/docker-compose']
+            for destination in destinations:
+                (tools / destination).parent.mkdir(parents=True)
+                shutil.copy2(compiled, tools / destination)
+            unsigned = release.digest(compiled)
+            (tools / 'manifest.json').write_text(json.dumps({'schema': 1, 'artifacts': [
+                {'destination': destination, 'installed_sha256': unsigned} for destination in destinations]}))
             release.run(['codesign', '--force', '--sign', '-', app])
             for path in paths[1:]:
                 path.chmod(0o555)
@@ -160,6 +168,12 @@ class NativeDistributionTests(unittest.TestCase):
                     self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o555)
                     self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o555)
                     release.run([path])
+                # Studio refuses a bundled tool whose hash differs from the manifest's.
+                manifest = json.loads((tools / 'manifest.json').read_text())
+                self.assertEqual(manifest, {'schema': 1, 'artifacts': [
+                    {'destination': destination, 'installed_sha256': release.digest(tools / destination)}
+                    for destination in destinations]})
+                self.assertNotIn(unsigned, [item['installed_sha256'] for item in manifest['artifacts']])
                 self.assertIn(release.architecture(app), ('arm64', 'x86_64', 'universal'))
                 contents = root / 'image-contents'
                 contents.mkdir()
