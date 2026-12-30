@@ -74,24 +74,6 @@ impl Gateway {
         Self::start_task(listeners, routes, std::future::pending())
     }
 
-    /// Inventory and lifecycle handling share the gateway's runtime and exit
-    /// with it. The caller supplies the verified engine and configured HTTPS
-    /// authority; this never changes system trust or starts another daemon.
-    #[cfg(unix)]
-    pub fn start_local<S: super::certificates::SecretStore + Send + 'static>(
-        listeners: Vec<Listener>,
-        client: super::engine::Client,
-        authority: super::certificates::Authority<S>,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> io::Result<(Self, super::session::Session)> {
-        Self::start_local_with_signer(
-            listeners,
-            client,
-            super::certificates::Signer::new(authority)?,
-            wake,
-        )
-    }
-
     /// Reuse Studio's certificate worker across engine changes and retries,
     /// including when the OS has an outstanding credential-store prompt.
     #[cfg(unix)]
