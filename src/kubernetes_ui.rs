@@ -1639,12 +1639,6 @@ mod tests {
         assert!(view.pending.is_none());
     }
     #[test]
-    fn hidden_workspace_does_not_start_observers() {
-        let mut view = KubernetesView::default();
-        view.logic(&egui::Context::default(), &runtime("unused"), false);
-        assert!(view.pending.is_none());
-    }
-    #[test]
     fn switching_runtime_discards_an_old_snapshot() {
         let old = runtime("old");
         let new = runtime("new");

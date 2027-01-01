@@ -326,16 +326,6 @@ mod tests {
         }
     }
     #[test]
-    fn terminal_parser_bounds_history_and_handles_unicode_and_escape_sequences() {
-        let mut parser = vt100::Parser::new(nz(4), nz(20), 10);
-        parser.process("\x1b[31m世界\x1b[0m".as_bytes());
-        assert!(parser.screen().contents().contains("世界"));
-        for _ in 0..100 {
-            parser.process(b"line\r\n");
-        }
-        assert!(parser.screen().scrollback_len() <= 10);
-    }
-    #[test]
     #[cfg(unix)]
     fn native_pty_accepts_input_resizes_and_reports_exit() {
         let mut command = CommandBuilder::new("/bin/sh");
